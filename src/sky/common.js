@@ -1,0 +1,137 @@
+// Uniformes et GLSL partagés : modèle de luminance du ciel (pollution, Lune, Soleil),
+// magnitude limite et extinction atmosphérique.
+import * as THREE from 'three';
+
+export const skyUniforms = {
+  uSunDir: { value: new THREE.Vector3(0, -1, 0) },
+  uMoonDir: { value: new THREE.Vector3(0, -1, 0) },
+  uMoonPhase: { value: 180 },
+  uSkyB: { value: 60 },        // luminance du ciel noir local (nL) selon Bortle
+  uAtmo: { value: 1 },         // 1 = atmosphère terrestre, 0 = aucune (Lune)
+  uMagGain: { value: 0 },      // gain de magnitude dû au zoom
+  uPx: { value: 1 },           // facteur taille de point (pixel ratio)
+  uZoom: { value: 1 },
+};
+
+const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];
+export function bortleToNl(b) {
+  const i = Math.max(0, Math.min(7.999, b - 1));
+  const s = SQM[Math.floor(i)] * (1 - (i % 1)) + SQM[Math.floor(i) + 1] * (i % 1);
+  return 3.393e10 * Math.pow(10, -0.4 * s);
+}
+
+export const SKY_GLSL = /* glsl */`
+uniform vec3 uSunDir;
+uniform vec3 uMoonDir;
+uniform float uMoonPhase;
+uniform float uSkyB;
+uniform float uAtmo;
+uniform float uMagGain;
+uniform float uPx;
+uniform float uZoom;
+const float NAT_B = 54.0;
+float airmass(float sinAlt) { float s = max(sinAlt, 0.0); return min(1.0 / (s + 0.025 * exp(-11.0 * s)), 40.0); }
+float ksScatter(float rho) {
+  float c = cos(radians(rho));
+  return 229086.8 * (1.06 + c * c) + pow(10.0, 6.15 - rho / 40.0);
+}
+float skyB(vec3 d) {
+  if (uAtmo < 0.5) return 0.0;
+  const float k = 0.172;
+  float sAlt = d.y;
+  float X = airmass(sAlt);
+  float scat = 1.0 - pow(10.0, -0.4 * k * X);
+  float B = NAT_B + max(uSkyB - NAT_B, 0.0) * (1.0 + 2.0 * pow(1.0 - max(sAlt, 0.0), 4.0));
+  float mAlt = uMoonDir.y;
+  if (mAlt > -0.03) {
+    float rho = degrees(acos(clamp(dot(d, uMoonDir), -1.0, 1.0)));
+    float a = uMoonPhase;
+    float I = pow(10.0, -0.4 * (3.84 + 0.026 * a + 4e-9 * a * a * a * a));
+    B += ksScatter(max(rho, 1.0)) * I * pow(10.0, -0.4 * k * airmass(mAlt)) * scat * smoothstep(-0.03, 0.02, mAlt);
+  }
+  float sunAlt = degrees(asin(clamp(uSunDir.y, -1.0, 1.0)));
+  float rhoS = degrees(acos(clamp(dot(d, uSunDir), -1.0, 1.0)));
+  if (sunAlt > -1.0) {
+    B += ksScatter(max(rhoS, 1.0)) * 11694.8 * pow(10.0, -0.4 * k * airmass(uSunDir.y)) * scat * smoothstep(-1.0, 2.0, sunAlt);
+  }
+  if (sunAlt < 4.0 && sunAlt > -19.0) {
+    float L = pow(10.0, 2.5 + 0.45 * min(sunAlt, 0.0)) / 3.183e-6;
+    float dirf = 1.0 + 3.0 * exp(-rhoS / 35.0);
+    float hor = 1.0 + 1.5 * pow(1.0 - max(sAlt, 0.0), 3.0);
+    B += L * dirf * hor * (1.0 - smoothstep(0.0, 4.0, sunAlt));
+  }
+  return B;
+}
+float limMag(float B) {
+  float c1 = B < 1500.0 ? 1.585e-10 : 4.467e-9;
+  float c2 = B < 1500.0 ? 0.012589 : 1.2589e-6;
+  float s = 1.0 + sqrt(c2 * B);
+  float I = c1 * s * s;
+  return -16.57 - 2.5 * log(I) / log(10.0) + 0.6 + uMagGain;
+}
+float extinction(vec3 d) {
+  if (uAtmo < 0.5) return 0.0;
+  return 0.2 * (airmass(d.y) - 1.0);
+}
+`;
+
+// Couleur d'une étoile à partir de l'indice B-V
+export function bvToRgb(bv) {
+  bv = Math.max(-0.4, Math.min(2.0, bv));
+  const t = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62));
+  // approximation du corps noir (Tanner Helland)
+  const T = t / 100;
+  let r, g, b;
+  if (T <= 66) { r = 255; g = 99.47 * Math.log(T) - 161.12; b = T <= 19 ? 0 : 138.52 * Math.log(T - 10) - 305.04; }
+  else { r = 329.7 * Math.pow(T - 60, -0.1332); g = 288.12 * Math.pow(T - 60, -0.0755); b = 255; }
+  const c = (x) => Math.max(0, Math.min(255, x)) / 255;
+  // désaturation légère : l'œil perçoit les étoiles peu colorées
+  const R = c(r), G = c(g), B = c(b);
+  const m = (R + G + B) / 3;
+  const s = 0.75;
+  return [m + (R - m) * s, m + (G - m) * s, m + (B - m) * s];
+}
+
+// Matériau « point lumineux » (étoiles, planètes vues comme points, satellites de Jupiter)
+export function makeStarMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...skyUniforms },
+    vertexShader: /* glsl */`
+      ${SKY_GLSL}
+      attribute float aMag;
+      attribute vec3 aColor;
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec3 d = normalize(wp.xyz - cameraPosition * 0.0);
+        float B = skyB(d);
+        float m = aMag + extinction(d);
+        float lim = limMag(B);
+        float delta = lim - m;
+        vColor = aColor;
+        if (delta <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
+        float size = 2.4 + 0.9 * delta + 0.16 * delta * delta;
+        size = min(size, 30.0);
+        vAlpha = clamp(delta / 1.2, 0.0, 1.0);
+        gl_PointSize = size * uPx;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        vec2 p = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(p, p);
+        if (r2 > 1.0) discard;
+        float core = exp(-r2 * 7.0);
+        float halo = exp(-r2 * 2.2) * 0.4;
+        float a = (core * 1.4 + halo) * vAlpha;
+        gl_FragColor = vec4(vColor * a, 1.0);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+  });
+}

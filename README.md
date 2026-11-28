@@ -1,1 +1,83 @@
-# sideris
+# Sideris — planétarium 3D en réalité virtuelle
+
+Application web (WebGL / Three.js) à utiliser avec un **casque de réalité virtuelle pour téléphone** (type Cardboard / VR Box) : l'écran est coupé en deux images stéréoscopiques et l'orientation de la tête est lue par les capteurs du téléphone. Elle fonctionne aussi sur ordinateur (souris + clavier) pour la préparer ou la tester.
+
+![Planétarium en vue stéréo](docs/planetarium.jpg)
+![Sur la Lune, vue stéréo](docs/lune.jpg)
+
+## Deux expériences
+
+### 1. Planétarium (sur Terre)
+Le ciel réel pour un lieu et une date donnés (catalogue HYG : ~25 800 étoiles jusqu'à la magnitude 7,5, avec leurs vraies distances).
+
+Éléments affichables à la demande (menu de lancement **ou** menu VR) :
+
+| Élément | Détail |
+|---|---|
+| Lignes des constellations | 88 constellations (Stellarium « modern ») |
+| Dessins des constellations | illustrations Stellarium, calées sur les étoiles |
+| Noms des étoiles | niveau réglable selon la magnitude (≤ 0,5 … ≤ 4,8) |
+| Grille équatoriale | méridiens/parallèles partant des pôles célestes |
+| Grille azimutale | partant du zénith, + points cardinaux |
+| Écliptique | plan de l'écliptique J2000 |
+| Voie lactée | contours d3-celestial (5 niveaux de densité) |
+| Planètes | positions astronomy-engine, phases, textures, satellites galiléens, anneaux de Saturne |
+| Sol (la Terre) | masquable pour voir les étoiles sous l'horizon |
+| Pollution lumineuse | échelle de Bortle 1→9, **plus** la lumière de la Lune (phase, hauteur, distance angulaire, modèle Krisciunas & Schaefer), le crépuscule et le jour |
+| Station spatiale, satellites | TLE CelesTrak (SGP4), ombre de la Terre |
+| Galaxies, nébuleuses, amas | catalogue Messier + quelques objets célèbres, rendus procéduraux |
+
+Autres fonctions :
+- **Temps** : pause, accélérer (jusqu'à 1 jour/s), remonter le temps, ±1 h, +1 j, « Maintenant ».
+- **Relief** : les étoiles proches se détachent du fond selon leurs vraies distances (vision stéréo).
+- **Zoom** : jusqu'à ×4000 — on voit les satellites de Jupiter, les anneaux de Saturne, les cratères de la Lune (carte de normales).
+- **Recherche** : une flèche au centre de la vue indique la direction de l'objet. Pour un objet « grossissable » (Lune, planètes, galaxies, nébuleuses…), le zoom démarre tout seul quand on arrive dessus jusqu'à ce qu'il remplisse la vue, puis se défait quand on regarde ailleurs.
+
+### 2. Sur la Lune
+- Le même ciel (sans atmosphère : étoiles visibles en plein jour), avec la **Terre** (phases, lumières des villes la nuit) et le Soleil.
+- Sol lunaire procédural : cratères à 5 échelles, micro-cratères, régolithe, cailloux, rochers et blocs (plus nombreux sur les rebords des cratères), courbure de la Lune, ombres dures.
+- Une **base lunaire** (module d'habitation, sas ouvert d'où l'on sort, dôme, panneaux solaires qui suivent le Soleil, antenne).
+- **Marche** : marchez sur place, le téléphone détecte vos pas (accéléromètre) et vous avancez dans la direction du regard. On laisse des **empreintes de bottes**.
+- **Jeep** : regardez-la et fixez « Monter dans la jeep ». Un pavé tactile est fixé devant vous sous l'horizon : placez le pointeur dessus — haut = avancer, bas = reculer, gauche/droite = tourner. Les roues laissent des **traces**.
+- Sites : Mer de la Tranquillité (Apollo 11), Copernic, Mer des Pluies, pôle Sud (Terre rasant l'horizon).
+
+## Utilisation dans le casque
+- **Pointeur** : le réticule au centre de la vue. Fixez un bouton ~1,4 s (réglable) pour l'activer, ou touchez l'écran / appuyez sur un bouton de la manette Bluetooth.
+- **Menu** : baissez les yeux sous l'horizon (sur la Lune : fixez le bouton « ☰ Menu » qui apparaît quand on regarde le sol).
+- « Caler le nord devant moi » si la boussole du téléphone est imprécise.
+- Manette Bluetooth : le stick sert à marcher ou conduire.
+
+Sur ordinateur : glisser la souris (ou flèches) pour regarder, Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, clic pour valider, Échap pour revenir au menu.
+
+## Installation / lancement
+
+```bash
+npm install
+npm run dev        # serveur de développement
+npm run build      # version statique dans dist/
+```
+
+Les capteurs d'orientation du téléphone exigent **HTTPS**. Le plus simple : GitHub Pages (workflow fourni dans `.github/workflows/pages.yml`, à activer dans *Settings → Pages → Source : GitHub Actions* ; il se déclenche à chaque push sur `main`). Ouvrez ensuite l'URL dans Chrome (Android) ou Safari (iOS), appuyez sur **Lancer** puis placez le téléphone dans le casque.
+
+## Organisation du code
+
+```
+src/
+  main.js            menu de lancement
+  app.js             scènes, rendu stéréo (ciel / monde / HUD), zoom, recherche
+  astro.js           repères Terre & Lune, positions des astres (astronomy-engine)
+  sky/               étoiles, constellations, dessins, étiquettes, grilles, Voie lactée,
+                     ciel profond, planètes, satellites, atmosphère/pollution, sol terrestre
+  vr/                capteurs de tête, panneau à fixation, menu VR, pointeur et flèche
+  moon/              terrain, matériaux (régolithe, empreintes, traces), rochers, station, jeep, podomètre, monde
+scripts/build_data.py  génération des données compactes de public/data
+```
+
+## Données et licences
+- Étoiles : [HYG Database v4.1](https://codeberg.org/astronexus/hyg) — CC BY-SA 4.0.
+- Constellations, illustrations (Johan Meuris, Free Art License) et textures planétaires : [Stellarium](https://stellarium.org) — GPL.
+- Voie lactée, objets Messier : [d3-celestial](https://github.com/ofrohn/d3-celestial) — BSD-3.
+- Terre : textures des exemples three.js (NASA).
+- Calculs : [astronomy-engine](https://github.com/cosinekitty/astronomy) (MIT), [satellite.js](https://github.com/shashwatak/satellite-js) (MIT), éléments orbitaux [CelesTrak](https://celestrak.org).
+
+Le code est publié sous GPL-2.0-or-later (compatible avec les données Stellarium).

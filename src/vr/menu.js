@@ -1,0 +1,127 @@
+// Menu VR situé sous l'horizon.
+import { Panel } from './panel.js';
+import { state, setState, STAR_NAME_MAGS } from '../state.js';
+
+const W = 1280, H = 960;
+const SPEEDS = [-3600, -600, -60, -10, -1, 1, 10, 60, 600, 3600, 86400];
+
+export class VRMenu {
+  constructor(app) {
+    this.app = app;
+    this.panel = new Panel(W, H, 1.5);
+    this.page = 'main';
+    this.searchCat = 'planets';
+    this.searchPage = 0;
+    this.build();
+  }
+
+  fmtSpeed(s) {
+    if (state.paused) return 'Pause';
+    const a = Math.abs(s), sign = s < 0 ? '−' : '';
+    if (a === 1) return sign + 'Temps réel';
+    if (a < 60) return `${sign}×${a}`;
+    if (a < 3600) return `${sign}${a / 60} min/s`;
+    if (a < 86400) return `${sign}${a / 3600} h/s`;
+    return `${sign}${a / 86400} j/s`;
+  }
+
+  build() {
+    const items = [];
+    const app = this.app;
+    const moon = state.mode === 'moon';
+    const d = app.simDate;
+    const pad = (n) => String(n).padStart(2, '0');
+    const when = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    items.push({ kind: 'text', x: 40, y: 22, h: 50, label: moon ? `Lune — ${app.siteName()}` : `${state.placeName || 'Lieu'} (${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°)`, size: 32, bold: true });
+    items.push({ kind: 'text', x: W - 40, y: 22, h: 50, label: when, size: 32, align: 'right', bold: true, color: '#ffd166' });
+    if (app.target) items.push({ kind: 'text', x: 40, y: 70, h: 36, label: `Cible : ${app.target.name}`, size: 26, color: '#8cff9a' });
+
+    const grid = (defs, y0, cols = 4, bh = 86, gap = 14) => {
+      const bw = (W - 80 - gap * (cols - 1)) / cols;
+      defs.forEach((def, i) => {
+        if (!def) return;
+        const c = i % cols, r = Math.floor(i / cols);
+        items.push({ id: def.id || def.label, x: 40 + c * (bw + gap), y: y0 + r * (bh + gap), w: bw * (def.span || 1) + gap * ((def.span || 1) - 1), h: bh, size: 27, ...def });
+      });
+    };
+    const toggle = (key, label, extra = {}) => ({ id: key, label, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); this.build(); }, ...extra });
+
+    if (this.page === 'main') {
+      grid([
+        toggle('constLines', 'Lignes des\nconstellations'),
+        toggle('constArt', 'Dessins des\nconstellations'),
+        toggle('constNames', 'Noms des\nconstellations'),
+        { id: 'starNames', label: state.starNames ? `Noms d'étoiles\nmag ≤ ${STAR_NAME_MAGS[state.starNameLevel]}` : "Noms d'étoiles\n(non)", active: state.starNames,
+          onClick: () => { if (!state.starNames) setState({ starNames: true, starNameLevel: 0 }); else if (state.starNameLevel < 4) setState({ starNameLevel: state.starNameLevel + 1 }); else setState({ starNames: false }); this.build(); } },
+        toggle('gridEq', 'Grille\néquatoriale'),
+        toggle('gridAz', 'Grille\nazimutale'),
+        toggle('ecliptic', 'Écliptique'),
+        toggle('milkyWay', 'Voie lactée'),
+        toggle('planets', 'Planètes'),
+        moon ? { id: 'station', label: 'Retour à\nla station', onClick: () => app.moon && app.moon.respawn() } : toggle('ground', 'Sol (Terre)'),
+        moon ? { id: 'jeep', label: app.moon && app.moon.inRover ? 'Descendre\nde la jeep' : 'Aller à\nla jeep', onClick: () => { app.moon && (app.moon.inRover ? app.moon.exitRover() : app.moon.walkToRover()); this.build(); } } : toggle('atmosphere', 'Atmosphère'),
+        toggle('galaxies', 'Galaxies'),
+        toggle('nebulae', 'Nébuleuses\n& amas'),
+        toggle('iss', 'Station spatiale\n(ISS)', { disabled: moon }),
+        toggle('satellites', 'Satellites', { disabled: moon }),
+        { id: 'north', label: 'Caler le nord\ndevant moi', onClick: () => app.head.alignYawTo(0) },
+      ], 120);
+      const y = 120 + 4 * 100 + 10;
+      const lbl = (x, label) => items.push({ kind: 'text', x, y, h: 80, label, size: 28, color: '#9fb8e8' });
+      const btn = (id, x, w, label, onClick, extra = {}) => items.push({ id, x, y, w, h: 80, label, onClick: () => { onClick(); this.build(); }, size: 32, repeat: true, ...extra });
+      lbl(40, 'Pollution');
+      btn('bm', 190, 80, '−', () => setState({ bortle: Math.max(1, state.bortle - 1) }), { disabled: moon });
+      items.push({ kind: 'text', x: 315, y, h: 80, label: moon ? '—' : `${state.bortle}`, size: 34, align: 'center', bold: true });
+      btn('bp', 350, 80, '+', () => setState({ bortle: Math.min(9, state.bortle + 1) }), { disabled: moon });
+      lbl(470, 'Relief');
+      btn('rm', 580, 80, '−', () => setState({ relief: Math.max(0, +(state.relief - 0.1).toFixed(1)) }));
+      items.push({ kind: 'text', x: 705, y, h: 80, label: `${Math.round(state.relief * 100)}%`, size: 30, align: 'center', bold: true });
+      btn('rp', 750, 80, '+', () => setState({ relief: Math.min(1, +(state.relief + 0.1).toFixed(1)) }));
+      lbl(870, 'Zoom');
+      btn('zm', 960, 80, '−', () => app.zoomBy(1 / 1.6));
+      items.push({ kind: 'text', x: 1095, y, h: 80, label: `×${app.zoomTarget < 10 ? app.zoomTarget.toFixed(1) : Math.round(app.zoomTarget)}`, size: 30, align: 'center', bold: true });
+      btn('zp', 1140, 100, '+', () => app.zoomBy(1.6));
+
+      const y2 = y + 100;
+      const tb = (id, x, w, label, onClick, extra) => items.push({ id, x, y: y2, w, h: 84, label, onClick: () => { onClick(); this.build(); }, size: 30, ...extra });
+      tb('rew', 40, 120, '⏪', () => this.shiftSpeed(-1), { repeat: true });
+      tb('play', 175, 120, state.paused ? '▶' : '⏸', () => setState({ paused: !state.paused }), { active: state.paused });
+      tb('fwd', 310, 120, '⏩', () => this.shiftSpeed(1), { repeat: true });
+      items.push({ kind: 'text', x: 445, y: y2, h: 84, label: this.fmtSpeed(state.timeSpeed), size: 30, bold: true, color: '#ffd166' });
+      tb('now', 640, 190, 'Maintenant', () => { app.setNow(); setState({ timeSpeed: 1, paused: false }); });
+      tb('hour', 845, 120, '+1 h', () => app.shiftTime(3600e3), { repeat: true });
+      tb('day', 980, 120, '+1 j', () => app.shiftTime(86400e3), { repeat: true });
+      tb('hourm', 1115, 125, '−1 h', () => app.shiftTime(-3600e3), { repeat: true });
+
+      const y3 = y2 + 104;
+      const nb = (id, x, w, label, onClick, extra) => items.push({ id, x, y: y3, w, h: 90, label, onClick: () => { onClick(); this.build(); }, size: 30, ...extra });
+      nb('search', 40, 380, '🔍 Rechercher', () => { this.page = 'search'; this.searchPage = 0; });
+      nb('untarget', 440, 300, 'Annuler cible', () => app.setTarget(null), { disabled: !app.target });
+      nb('mode', 760, 480, moon ? '🌍 Revenir sur Terre' : '🌙 Aller sur la Lune', () => app.switchMode(moon ? 'earth' : 'moon'));
+    } else if (this.page === 'search') {
+      const cats = [['planets', 'Système solaire'], ['stars', 'Étoiles'], ['dso', 'Ciel profond'], ['const', 'Constellations']];
+      cats.forEach(([id, label], i) => items.push({ id: 'cat' + id, x: 40 + i * 302, y: 120, w: 290, h: 76, label, size: 28, active: this.searchCat === id,
+        onClick: () => { this.searchCat = id; this.searchPage = 0; this.build(); } }));
+      const list = app.searchList(this.searchCat);
+      const per = 15;
+      const pages = Math.max(1, Math.ceil(list.length / per));
+      this.searchPage = Math.min(this.searchPage, pages - 1);
+      const slice = list.slice(this.searchPage * per, this.searchPage * per + per);
+      grid(slice.map((t, i) => ({ id: 'res' + i + t.name, label: t.label || t.name, size: 25, active: app.target && app.target.name === t.name,
+        onClick: () => { app.setTarget(t); this.page = 'main'; this.build(); } })), 215, 3, 78, 12);
+      const yb = 215 + 5 * 90 + 20;
+      items.push({ id: 'prev', x: 40, y: yb, w: 150, h: 84, label: '◀', size: 36, disabled: this.searchPage === 0, onClick: () => { this.searchPage--; this.build(); } });
+      items.push({ kind: 'text', x: 280, y: yb, h: 84, label: `${this.searchPage + 1} / ${pages}`, size: 30, align: 'center' });
+      items.push({ id: 'next', x: 370, y: yb, w: 150, h: 84, label: '▶', size: 36, disabled: this.searchPage >= pages - 1, onClick: () => { this.searchPage++; this.build(); } });
+      items.push({ id: 'back', x: W - 360, y: yb, w: 320, h: 84, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
+    }
+    this.panel.setItems(items);
+  }
+
+  shiftSpeed(dir) {
+    let i = SPEEDS.indexOf(state.timeSpeed);
+    if (i < 0) i = 5;
+    i = Math.max(0, Math.min(SPEEDS.length - 1, i + dir));
+    setState({ timeSpeed: SPEEDS[i], paused: false });
+  }
+}

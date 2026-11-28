@@ -1,0 +1,498 @@
+// Application : scènes, boucle de rendu stéréo, zoom, recherche.
+import * as THREE from 'three';
+import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES } from './state.js';
+import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight } from './astro.js';
+import { skyUniforms, bortleToNl } from './sky/common.js';
+import { Stars, SKY_R } from './sky/stars.js';
+import { Constellations } from './sky/constellations.js';
+import { LabelSet } from './sky/labels.js';
+import { sphereGrid, eclipticLine } from './sky/grids.js';
+import { buildMilkyWay } from './sky/milkyway.js';
+import { DSO } from './sky/dso.js';
+import { Bodies, JOVIAN } from './sky/bodies.js';
+import { Satellites } from './sky/satellites.js';
+import { buildSkyDome } from './sky/atmosphere.js';
+import { EarthGround } from './sky/ground.js';
+import { HeadTracker, headPitch, headYaw } from './vr/head.js';
+import { VRMenu } from './vr/menu.js';
+import { Cursor, Arrow } from './vr/hud.js';
+import { Panel } from './vr/panel.js';
+
+const BASE = import.meta.env.BASE_URL;
+const D2R = Math.PI / 180;
+
+export class App {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.autoClear = false;
+    this.renderer.setClearColor(0x000000, 1);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.skyScene = new THREE.Scene();
+    this.worldScene = new THREE.Scene();
+    this.hudScene = new THREE.Scene();
+    this.skyCam = new THREE.PerspectiveCamera(80, 1, 0.01, 4000);
+    this.worldCam = new THREE.PerspectiveCamera(80, 1, 0.05, 6000);
+    this.hudCam = new THREE.PerspectiveCamera(80, 1, 0.01, 100);
+    this.sky = new Sky();
+    this.head = new HeadTracker(canvas);
+    this.qView = new THREE.Quaternion();
+    this.zoom = 1; this.zoomTarget = 1; this.manualZoom = 1;
+    this.locked = false;
+    this.target = null;
+    this.simTime = Date.now();
+    this.eye = new THREE.Vector3(0, 0, 0);
+    this.tap = false;
+    this.lastT = performance.now();
+    this.gamepad = { x: 0, y: 0, pressed: false };
+    this.fps = 0;
+    window.addEventListener('resize', () => this.resize());
+    canvas.addEventListener('pointerup', (e) => { if (!this.head.dragged || e.pointerType !== 'mouse') this.tap = true; this.head.dragged = false; });
+  }
+
+  get simDate() { return new Date(this.simTime); }
+  setNow() { this.simTime = Date.now(); }
+  shiftTime(ms) { this.simTime += ms; }
+  siteName() { return (MOON_SITES[state.moonSite] || MOON_SITES.tranquility).name; }
+  site() { return state.mode === 'moon' ? (MOON_SITES[state.moonSite] || MOON_SITES.tranquility) : { lat: state.lat, lon: state.lon }; }
+
+  async init(progress = () => {}) {
+    progress('Étoiles…');
+    this.stars = await new Stars().load(BASE);
+    progress('Constellations…');
+    this.cons = await new Constellations().load(BASE, this.stars);
+    progress('Ciel profond…');
+    this.dso = await new DSO().load(BASE);
+    progress('Voie lactée…');
+    this.milky = await buildMilkyWay(BASE);
+    progress('Planètes…');
+    this.bodies = new Bodies(BASE);
+
+    // --- scène du ciel ---
+    this.skyRoot = new THREE.Group();
+    this.skyScene.add(this.skyRoot);
+    this.dome = buildSkyDome();
+    this.skyRoot.add(this.dome);
+    this.celestial = new THREE.Group();
+    this.celestial.matrixAutoUpdate = false;
+    this.skyRoot.add(this.celestial);
+    this.gridEq = sphereGrid({ stepLon: 15, stepLat: 10, color: 0x3a6fb0, opacity: 0.35, equatorColor: 0x5fa0ff });
+    this.ecl = eclipticLine();
+    this.gridAz = sphereGrid({ stepLon: 15, stepLat: 10, color: 0x8a5a3a, opacity: 0.35, equatorColor: 0xc08050 });
+    this.skyRoot.add(this.gridAz);
+    this.celestial.add(this.milky, this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
+
+    // étiquettes célestes : 0 étoiles, 1 constellations, 2 galaxies, 3 nébuleuses/amas
+    const items = [];
+    this.starLabelIdx = [];
+    for (const [i, name, mag] of this.stars.names) {
+      if (mag > 5) continue;
+      this.starLabelIdx.push([items.length, i]);
+      items.push({ text: name, color: '#dde8ff', cat: 0, mag, pos: this.stars.pos(i), offset: [9, 0] });
+    }
+    for (const c of this.cons.data) items.push({ text: c.fr, color: '#7fb0ff', cat: 1, pos: c.local.clone().multiplyScalar(SKY_R * 0.97), offset: [-40, 0], size: 1.15 });
+    for (const o of this.dso.list) items.push({ text: o.name ? `${o.id} ${o.name}` : o.id, color: o.kind === 'galaxy' ? '#ffb0e0' : '#a0ffd8', cat: o.kind === 'galaxy' ? 2 : 3, pos: o.local.clone().multiplyScalar(SKY_R * 0.97), offset: [12, -12] });
+    this.celLabels = new LabelSet(items, { renderOrder: 9 });
+    this.celestial.add(this.celLabels.mesh);
+    const prevRelief = this.stars.onRelief;
+    this.stars.onRelief = () => {
+      prevRelief && prevRelief();
+      const p = new THREE.Vector3();
+      for (const [li, si] of this.starLabelIdx) { this.stars.pos(si, p); p.toArray(this.celLabels.pos, li * 3); }
+      this.celLabels.geometry.attributes.aPos.needsUpdate = true;
+    };
+
+    this.sats = new Satellites();
+    this.skyRoot.add(this.sats.group);
+    this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); });
+
+    // --- scène du monde ---
+    this.earthGround = new EarthGround();
+    this.worldScene.add(this.earthGround.group);
+    this.worldScene.add(new THREE.AmbientLight(0xffffff, 0.0));
+
+    // --- HUD ---
+    this.menu = new VRMenu(this);
+    this.menuRoot = new THREE.Group();
+    this.menuRoot.add(this.menu.panel.mesh);
+    this.hudScene.add(this.menuRoot);
+    this.menuAlpha = 0; this.menuYaw = 0;
+    this.menuTabPanel = new Panel(300, 120, 0.32);
+    this.menuTabPanel.setItems([{ id: 'menu', x: 8, y: 8, w: 284, h: 104, label: '☰ Menu', size: 44, onClick: () => { this.menuOpen = true; } }]);
+    this.menuTab = this.menuTabPanel.mesh;
+    this.menuTab.visible = false;
+    this.hudScene.add(this.menuTab);
+    this.cursor = new Cursor();
+    this.hudScene.add(this.cursor.mesh);
+    this.arrow = new Arrow();
+    this.hudScene.add(this.arrow.group);
+    this.raycaster = new THREE.Raycaster();
+
+    onState((patch) => this.applyState(patch));
+    this.applyState({});
+    this.resize();
+    progress('');
+  }
+
+  async enterMode(mode) {
+    if (mode === 'moon') {
+      if (!this.moon) {
+        const { MoonWorld } = await import('./moon/world.js');
+        this.moon = new MoonWorld(this);
+        this.worldScene.add(this.moon.group);
+        this.hudScene.add(this.moon.hud);
+      }
+      this.moon.group.visible = true; this.moon.hud.visible = true;
+      this.moon.respawn();
+      if (state.sunUpOnMoon) this.simTime = findLunarDaylight(new Date(this.simTime), this.site()).getTime();
+    } else if (this.moon) {
+      this.moon.group.visible = false; this.moon.hud.visible = false;
+      if (this.moon.inRover) this.moon.exitRover(true);
+    }
+    this.applyState({});
+    this.menu.build();
+  }
+
+  async switchMode(mode) {
+    setState({ mode });
+    if (mode === 'earth') this.setNow();
+    await this.enterMode(mode);
+  }
+
+  applyState() {
+    const moon = state.mode === 'moon';
+    this.cons.lines.visible = state.constLines;
+    this.cons.art.visible = state.constArt;
+    this.gridEq.visible = state.gridEq;
+    this.gridAz.visible = state.gridAz;
+    this.ecl.visible = state.ecliptic;
+    this.milky.visible = state.milkyWay;
+    this.earthGround.group.visible = !moon && state.ground;
+    const lu = this.celLabels.uniforms;
+    lu.uCatOn.value[0] = state.starNames ? 1 : 0;
+    lu.uCatMag.value[0] = STAR_NAME_MAGS[state.starNameLevel] ?? 2.5;
+    lu.uCatOn.value[1] = state.constNames ? 1 : 0;
+    lu.uCatOn.value[2] = state.galaxies ? 1 : 0;
+    lu.uCatOn.value[3] = state.nebulae ? 1 : 0;
+    lu.uCatMag.value[2] = lu.uCatMag.value[3] = 7.6;
+    this.dso.uniforms.uKindOn.value = [state.galaxies ? 1 : 0, state.nebulae ? 1 : 0, state.nebulae ? 1 : 0];
+    if (this.stars.relief !== state.relief) this.stars.setRelief(state.relief);
+    skyUniforms.uSkyB.value = bortleToNl(state.bortle);
+    skyUniforms.uAtmo.value = !moon && state.atmosphere ? 1 : 0;
+    this.menu && this.menu.build();
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
+  }
+
+  zoomBy(f) { this.manualZoom = THREE.MathUtils.clamp(this.manualZoom * f, 1, 3000); if (!this.locked) this.zoomTarget = this.manualZoom; }
+
+  // ---------- recherche ----------
+  bodyTarget(name) {
+    return {
+      name: FR_NAMES[name], kind: 'body', key: name,
+      dir: () => this.sky.bodies[name] ? this.sky.localToWorldDir(this.sky.bodies[name].local) : null,
+      fit: () => {
+        const b = this.sky.bodies[name]; if (!b) return null;
+        if (name === 'Sun') return null;
+        if (name === 'Jupiter') {
+          let m = b.angRadius * 6;
+          for (const j of JOVIAN) { const mb = this.sky.bodies[j]; if (mb) m = Math.max(m, mb.local.angleTo(b.local) * 2.3); }
+          return Math.min(m, b.angRadius * 60);
+        }
+        if (name === 'Saturn') return b.angRadius * 2 * 2.6;
+        if (name === 'Moon' || name === 'Earth') return b.angRadius * 2 * 1.15;
+        return b.angRadius * 2 * 1.6;
+      },
+      size: () => (this.sky.bodies[name] ? this.sky.bodies[name].angRadius : 0.01),
+    };
+  }
+
+  searchList(cat) {
+    const moon = state.mode === 'moon';
+    if (cat === 'planets') {
+      const names = ['Sun', moon ? 'Earth' : 'Moon', ...PLANETS, ...JOVIAN];
+      const l = names.map((n) => this.bodyTarget(n));
+      if (!moon && this.sats.ready) {
+        for (const nm of ['ISS', 'Tiangong', 'Hubble']) {
+          const s = this.sats.find(nm);
+          if (s) l.push({ name: nm, kind: 'sat', dir: () => s.world, fit: () => null, size: () => 0.01, label: nm === 'ISS' ? 'Station spatiale ISS' : nm });
+        }
+      }
+      return l;
+    }
+    if (cat === 'stars') {
+      return this.stars.names.filter((n) => n[2] <= 3.2).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([i, name]) => ({
+        name, kind: 'star', dir: () => this.sky.localToWorldDir(this.stars.dir(i)), fit: () => null, size: () => 0.004,
+      }));
+    }
+    if (cat === 'dso') {
+      return this.dso.list.map((o) => ({
+        name: o.name ? `${o.id} ${o.name}` : o.id, label: o.name ? `${o.id}\n${o.name}` : o.id, kind: 'dso',
+        dir: () => this.sky.localToWorldDir(o.local), fit: () => Math.max(o.angSize * 1.3, 0.004), size: () => o.angSize / 2,
+      }));
+    }
+    return [...this.cons.data].sort((a, b) => a.fr.localeCompare(b.fr, 'fr')).map((c) => ({
+      name: c.fr, kind: 'const', dir: () => this.sky.localToWorldDir(c.local), fit: () => null, size: () => 0.15,
+    }));
+  }
+
+  setTarget(t) { this.target = t; this.locked = false; this.menu.build(); }
+
+  // ---------- boucle ----------
+  start() {
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  frame() {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastT) / 1000);
+    this.lastT = now;
+    this.pollGamepad();
+    this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+    if (!state.paused) this.simTime += dt * 1000 * state.timeSpeed;
+    const date = this.simDate;
+    const moonMode = state.mode === 'moon';
+    const site = this.site();
+    this.sky.update(date, state.mode, site);
+    this.celestial.matrix.copy(this.sky.celestialMatrix);
+    this.celestial.matrixWorldNeedsUpdate = true;
+    this.skyScene.updateMatrixWorld();
+
+    // uniformes du ciel
+    skyUniforms.uSunDir.value.copy(this.sky.sunWorld);
+    skyUniforms.uMoonDir.value.copy(this.sky.moonWorld);
+    skyUniforms.uMoonPhase.value = this.sky.moonPhaseAngle;
+    const pr = this.renderer.getPixelRatio();
+    skyUniforms.uPx.value = pr;
+
+    // tête et regard
+    const qHead = this.head.update(dt).clone();
+    this.updateZoomAndView(dt, qHead);
+    skyUniforms.uZoom.value = this.zoom;
+    skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
+    this.head.zoomScale = 1 / this.zoom;
+
+    const fov0 = state.fov;
+    const fov = 2 * Math.atan(Math.tan((fov0 * D2R) / 2) / this.zoom) / D2R;
+    const stereo = state.stereo;
+    const W = this.renderer.domElement.width, H = this.renderer.domElement.height;
+    const vw = stereo ? W / 2 : W, vh = H;
+
+    this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
+    if (!moonMode) {
+      const g = (new Date(date)).getTime();
+      void g;
+      const sunEcef = this.sunEcef(date);
+      this.sats.update(date, site, sunEcef, { showIss: state.iss, showAll: state.satellites, sunAlt: 0 });
+      if (this.sats.uPx) this.sats.uPx.value = pr;
+    } else if (this.sats.group) this.sats.group.visible = false;
+
+    const sunAlt = Math.asin(this.sky.sunWorld.y) / D2R;
+    const moonAlt = Math.asin(this.sky.moonWorld.y) / D2R;
+    const illum = (1 + Math.cos(this.sky.moonPhaseAngle * D2R)) / 2;
+    const day = THREE.MathUtils.smoothstep(sunAlt, -10, 8);
+    if (!moonMode) this.earthGround.update(sunAlt, moonAlt, illum, new THREE.Color(0.02 + day * 0.4, 0.03 + day * 0.5, 0.05 + day * 0.8));
+
+    // monde lunaire / position de l'œil
+    if (moonMode && this.moon) this.moon.update(dt, qHead, this.qView);
+    else this.eye.set(0, 0, 0);
+
+    // HUD : menu, interactions
+    this.updateHud(dt, qHead);
+
+    // labels : viewport
+    for (const ls of [this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
+      if (ls) { ls.setViewport(vw, vh); ls.uniforms.uScale.value = pr; }
+    }
+
+    // rendu
+    const r = this.renderer;
+    r.setScissorTest(true);
+    r.setViewport(0, 0, W / pr, H / pr); r.setScissor(0, 0, W / pr, H / pr);
+    r.clear();
+    r.shadowMap.needsUpdate = state.mode === 'moon';
+    const eyes = stereo ? [-1, 1] : [0];
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead);
+    const ipd = state.ipd;
+    eyes.forEach((e, k) => {
+      const x = stereo ? (k * W) / 2 : 0;
+      r.setViewport(x / pr, 0, vw / pr, vh / pr);
+      r.setScissor(x / pr, 0, vw / pr, vh / pr);
+      const aspect = vw / vh;
+      const zoomIpd = (ipd / 2) * e / this.zoom;
+      // ciel
+      this.skyCam.fov = fov; this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix();
+      this.skyCam.quaternion.copy(this.qView);
+      this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + state.relief * 2));
+      r.render(this.skyScene, this.skyCam);
+      r.clearDepth();
+      // monde
+      this.worldCam.fov = fov; this.worldCam.aspect = aspect; this.worldCam.updateProjectionMatrix();
+      this.worldCam.quaternion.copy(this.qView);
+      this.worldCam.position.copy(this.eye).addScaledVector(right, zoomIpd);
+      r.render(this.worldScene, this.worldCam);
+      r.clearDepth();
+      // HUD
+      this.hudCam.fov = fov0; this.hudCam.aspect = aspect; this.hudCam.updateProjectionMatrix();
+      this.hudCam.quaternion.copy(qHead);
+      this.hudCam.position.copy(this.eye).addScaledVector(right, (ipd / 2) * e);
+      r.render(this.hudScene, this.hudCam);
+    });
+    r.setScissorTest(false);
+    this.tap = false;
+  }
+
+  // manette Bluetooth (souvent fournie avec les casques pour téléphone)
+  pollGamepad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let x = 0, y = 0, pressed = false;
+    for (const p of pads) {
+      if (!p) continue;
+      if (Math.abs(p.axes[0] || 0) > Math.abs(x)) x = p.axes[0];
+      if (Math.abs(p.axes[1] || 0) > Math.abs(y)) y = p.axes[1];
+      if (p.buttons.some((b) => b.pressed)) pressed = true;
+    }
+    if (pressed && !this.gamepad.pressed) this.tap = true;
+    this.gamepad = { x: Math.abs(x) > 0.15 ? x : 0, y: Math.abs(y) > 0.15 ? y : 0, pressed };
+  }
+
+  sunEcef(date) {
+    // direction du Soleil (repère terrestre) pour l'ombre des satellites
+    const b = this.sky.bodies.Sun;
+    const gmst = (280.46061837 + 360.98564736629 * ((date.getTime() / 86400000 + 2440587.5) - 2451545.0)) * D2R;
+    // local céleste (X, Z, -Y) -> équatorial
+    const X = b.local.x, Y = -b.local.z, Z = b.local.y;
+    return { x: Math.cos(gmst) * X + Math.sin(gmst) * Y, y: -Math.sin(gmst) * X + Math.cos(gmst) * Y, z: Z };
+  }
+
+  updateZoomAndView(dt, qHead) {
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
+    let tdir = this.target ? this.target.dir() : null;
+    const fit = this.target ? this.target.fit() : null;
+    const pitch = headPitch(qHead);
+    if (tdir && fit) {
+      const off = fwd.angleTo(tdir) / D2R;
+      if (!this.locked && off < 3) this.locked = true;
+      if (this.locked && (off > 9 || pitch < -0.45)) this.locked = false;
+    } else this.locked = false;
+    const fov0 = state.fov * D2R;
+    if (this.locked) {
+      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 4000);
+    } else {
+      this.zoomTarget = pitch < -0.45 ? 1 : this.manualZoom;
+    }
+    // zoom exponentiel doux
+    const k = 1 - Math.exp(-dt * 1.6);
+    this.zoom = Math.exp(Math.log(this.zoom) + (Math.log(this.zoomTarget) - Math.log(this.zoom)) * k);
+    if (Math.abs(this.zoom - this.zoomTarget) / this.zoomTarget < 0.002) this.zoom = this.zoomTarget;
+
+    // orientation de la vue
+    if (this.locked) {
+      const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), tdir, new THREE.Vector3(0, 1, 0));
+      const q = new THREE.Quaternion().setFromRotationMatrix(m);
+      this.qView.slerp(q, 1 - Math.exp(-dt * 6));
+    } else if (this.zoom > 1.05) {
+      const tau = 0.04 * Math.sqrt(this.zoom);
+      this.qView.slerp(qHead, 1 - Math.exp(-dt / tau));
+    } else {
+      this.qView.copy(qHead);
+    }
+  }
+
+  // direction « apparente » d'une direction monde, dans le repère du HUD (non zoomé)
+  apparentDir(worldDir, qHead) {
+    const inv = this.qView.clone().invert();
+    const v = worldDir.clone().applyQuaternion(inv);
+    if (v.z < 0) { v.x *= this.zoom; v.y *= this.zoom; }
+    return v.normalize().applyQuaternion(qHead);
+  }
+
+  updateHud(dt, qHead) {
+    const pitch = headPitch(qHead), yaw = headYaw(qHead);
+    const moon = this.moon && state.mode === 'moon' ? this.moon : null;
+    const inRover = moon && moon.inRover;
+    // menu sous l'horizon
+    let want = pitch < -0.42;
+    if (moon) {
+      // sur la Lune on regarde souvent le sol : un bouton « Menu » sous l'horizon ouvre le menu
+      if (this.menuOpen && pitch > -0.25) this.menuOpen = false;
+      want = !!this.menuOpen;
+      this.menuTab.visible = !this.menuOpen && pitch < -0.35;
+      if (this.menuTab.visible) {
+        const ty = inRover ? moon.roverYaw() - 0.95 : yaw;
+        if (!this.tabShown) this.tabYaw = ty;
+        if (inRover) this.tabYaw = ty;
+        this.tabShown = true;
+        this.menuTab.position.copy(this.eye).add(new THREE.Vector3(0, -0.95, -0.75).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.tabYaw));
+        this.menuTab.quaternion.setFromEuler(new THREE.Euler(-0.9, this.tabYaw, 0, 'YXZ'));
+      } else this.tabShown = false;
+      if (want && this.menuAlpha === 0) this.menuYaw = this.tabYaw ?? yaw;
+    } else {
+      this.menuTab.visible = false;
+      if (want && this.menuAlpha === 0) this.menuYaw = yaw;
+    }
+    const keep = !moon && this.menuAlpha > 0 && pitch < -0.3;
+    this.menuAlpha = THREE.MathUtils.clamp(this.menuAlpha + (want || keep ? dt * 4 : -dt * 4), 0, 1);
+    const mp = this.menu.panel.mesh;
+    mp.visible = this.menuAlpha > 0;
+    mp.material.opacity = this.menuAlpha;
+    const dist = 1.35, ang = 0.92;
+    this.menuRoot.position.copy(this.eye);
+    this.menuRoot.rotation.set(0, this.menuYaw, 0);
+    mp.position.set(0, -Math.sin(ang) * dist, -Math.cos(ang) * dist);
+    mp.rotation.set(-ang, 0, 0);
+    this.menuRoot.updateMatrixWorld();
+
+    // rayon du regard
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
+    this.raycaster.set(this.eye, fwd);
+    const targets = [];
+    if (mp.visible) targets.push(mp);
+    if (this.menuTab.visible) targets.push(this.menuTab);
+    if (moon) targets.push(...moon.hudTargets());
+    const hits = this.raycaster.intersectObjects(targets, false);
+    let progress = 0, active = false, cdist = 2.0;
+    let menuUv = null;
+    let hitObj = null;
+    if (hits.length) {
+      const h = hits[0];
+      cdist = h.distance * 0.98;
+      hitObj = h.object;
+      if (h.object === mp) menuUv = h.uv;
+    }
+    if (mp.visible) {
+      this.menu.panel.dwell = state.dwell;
+      const it = this.menu.panel.update(dt, menuUv, this.tap && !!menuUv);
+      if (it) { progress = this.menu.panel.progress; active = true; }
+      if (this.menuClock === undefined || (this.menuClock += dt) > 1) { this.menuClock = 0; if (!it) this.menu.build(); }
+    }
+    if (this.menuTab.visible) {
+      const on = hitObj === this.menuTab;
+      const it = this.menuTabPanel.update(dt, on ? hits[0].uv : null, this.tap && on);
+      if (it) { progress = this.menuTabPanel.progress; active = true; }
+    }
+    if (moon) {
+      const r = moon.hudInteract(dt, hits[0] || null, this.tap && hitObj && hitObj !== mp);
+      if (r) { progress = r.progress ?? progress; active = r.active || active; }
+    }
+    this.cursor.place(this.eye, qHead, cdist, progress, active);
+
+    // flèche vers la cible
+    const tdir = this.target ? this.target.dir() : null;
+    if (tdir) {
+      const ad = this.apparentDir(tdir, qHead);
+      const ring = this.target.size() * this.zoom;
+      this.arrow.update(this.eye, qHead, ad, this.target.name, ring);
+      // indique si la cible est sous l'horizon
+      if (state.mode === 'earth' && state.ground && tdir.y < 0) this.arrow.setText(`${this.target.name} (sous l'horizon)`);
+    } else this.arrow.update(this.eye, qHead, null);
+  }
+}

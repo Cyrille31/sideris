@@ -1,0 +1,322 @@
+// Monde lunaire : sol, cailloux, station, jeep, marche, traces et commandes VR.
+import * as THREE from 'three';
+import { heightAt, TerrainPatch, FLAT } from './terrain.js';
+import { regolithMaterial, footprintMaterial, trackMaterial } from './materials.js';
+import { Rocks } from './rocks.js';
+import { buildStation } from './station.js';
+import { Rover } from './rover.js';
+import { Pedometer } from './walker.js';
+import { Panel } from '../vr/panel.js';
+import { state } from '../state.js';
+import { headYaw, headPitch } from '../vr/head.js';
+
+const EYE = 1.65;
+const MAX_PRINTS = 3000;
+
+export class MoonWorld {
+  constructor(app) {
+    this.app = app;
+    this.group = new THREE.Group();
+    this.hud = new THREE.Group();
+    // lumière : Soleil (dur), clair de Terre, renvoi du sol
+    this.sun = new THREE.DirectionalLight(0xfff8ee, 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
+    this.group.add(this.sun, this.sun.target);
+    this.earthLight = new THREE.DirectionalLight(0x9fc4ff, 0.0);
+    this.group.add(this.earthLight, this.earthLight.target);
+    this.bounce = new THREE.HemisphereLight(0x000000, 0x8a857c, 0.12);
+    this.group.add(this.bounce);
+
+    // terrain
+    const mat = regolithMaterial();
+    this.near = new TerrainPatch(192, 192, mat);
+    this.far = new TerrainPatch(4800, 160, mat, { drop: 1.2 });
+    this.far.mesh.receiveShadow = false;
+    this.group.add(this.near.mesh, this.far.mesh);
+    this.rocks = new Rocks();
+    this.group.add(this.rocks.group);
+    const st = buildStation();
+    this.station = st;
+    this.group.add(st.group);
+    this.rover = new Rover();
+    this.group.add(this.rover.group);
+
+    // empreintes (instances) et traces de roues
+    this.printMat = footprintMaterial();
+    this.prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.32).rotateX(-Math.PI / 2), this.printMat, MAX_PRINTS);
+    this.prints.count = 0; this.prints.receiveShadow = true; this.prints.frustumCulled = false;
+    this.printIdx = 0;
+    this.group.add(this.prints);
+    this.trackMat = trackMaterial();
+    this.ribbons = [this.newRibbon(), this.newRibbon()];
+    this.lastTrack = null;
+
+    // joueur
+    this.player = new THREE.Vector3();
+    this.inRover = false;
+    this.stepQueue = 0;
+    this.moveFrom = null;
+    this.bob = 0;
+    this.foot = 0;
+    this.distSincePrint = 0;
+    this.pedometer = new Pedometer((k) => { if (!this.inRover) this.stepQueue = Math.min(2, this.stepQueue + 1); void k; });
+
+    // HUD : pavé de conduite, bouton descendre, bouton monter
+    this.pad = new Panel(512, 384, 0.56);
+    this.pad.mesh.renderOrder = 60;
+    this.hud.add(this.pad.mesh);
+    this.exitBtn = new Panel(400, 140, 0.3);
+    this.exitBtn.setItems([{ id: 'exit', x: 10, y: 10, w: 380, h: 120, label: 'Descendre', size: 48, onClick: () => this.exitRover() }]);
+    this.hud.add(this.exitBtn.mesh);
+    this.boardBtn = new Panel(460, 140, 0.9);
+    this.boardBtn.setItems([{ id: 'board', x: 10, y: 10, w: 440, h: 120, label: '🚙 Monter dans la jeep', size: 40, onClick: () => this.enterRover() }]);
+    this.hud.add(this.boardBtn.mesh);
+    this.padInput = null;
+    this.drawPad(null);
+    this.respawn();
+  }
+
+  newRibbon() {
+    const MAX = 6000;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(MAX * 2 * 2), 2));
+    const idx = new Uint32Array((MAX - 1) * 6);
+    for (let i = 0; i < MAX - 1; i++) idx.set([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2], i * 6);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setDrawRange(0, 0);
+    const m = new THREE.Mesh(g, this.trackMat);
+    m.frustumCulled = false; m.receiveShadow = true;
+    this.group.add(m);
+    return { mesh: m, n: 0, MAX, v: 0 };
+  }
+
+  avoid(x, z) {
+    return Math.hypot(x - FLAT.x, z - FLAT.z) < 22 || false;
+  }
+
+  collide(x, z, rad) {
+    for (const c of this.station.colliders) if (Math.hypot(x - c.x, z - c.z) < c.r + rad) return true;
+    for (const c of this.rocks.colliders) if (c.s > 0.45 && Math.hypot(x - c.x, z - c.z) < c.r + rad * 0.6) return true;
+    return false;
+  }
+
+  respawn() {
+    if (this.inRover) this.exitRover(true);
+    this.player.set(this.station.spawn.x, 0, this.station.spawn.z);
+    this.player.y = heightAt(this.player.x, this.player.z);
+    this.refreshGround(true);
+  }
+
+  walkToRover() {
+    const f = this.rover.forward();
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    this.player.set(this.rover.pos.x - r.x * 2.2, 0, this.rover.pos.z - r.z * 2.2);
+    this.player.y = heightAt(this.player.x, this.player.z);
+    this.refreshGround(true);
+  }
+
+  enterRover() { this.inRover = true; this.rover.speed = 0; this.app.menu && this.app.menu.build(); }
+  exitRover(silent) {
+    this.inRover = false;
+    const f = this.rover.forward();
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    this.player.set(this.rover.pos.x - r.x * 1.6, 0, this.rover.pos.z - r.z * 1.6);
+    this.player.y = heightAt(this.player.x, this.player.z);
+    if (!silent) this.app.menu && this.app.menu.build();
+  }
+  roverYaw() { return this.rover.heading; }
+
+  refreshGround(force) {
+    const p = this.player;
+    if (force) { this.near.center.set(1e9, 1e9); this.far.center.set(1e9, 1e9); }
+    if (Math.hypot(p.x - this.near.center.x, p.z - this.near.center.y) > 40 || force) this.near.recenter(p.x, p.z);
+    if (Math.hypot(p.x - this.far.center.x, p.z - this.far.center.y) > 600 || force) {
+      this.far.recenter(p.x, p.z, { x: this.near.center.x, y: this.near.center.y, half: this.near.size / 2 });
+    }
+    this.rocks.update(p.x, p.z, (x, z) => this.avoid(x, z));
+  }
+
+  addPrint(pos, yaw, side) {
+    const r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const x = pos.x + r.x * side * 0.12, z = pos.z + r.z * side * 0.12;
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + 0.012, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw + (Math.random() - 0.5) * 0.15, 0)), new THREE.Vector3(side < 0 ? -1 : 1, 1, 1));
+    this.prints.setMatrixAt(this.printIdx, m);
+    this.printIdx = (this.printIdx + 1) % MAX_PRINTS;
+    this.prints.count = Math.min(MAX_PRINTS, Math.max(this.prints.count, this.printIdx === 0 ? MAX_PRINTS : this.printIdx));
+    this.prints.instanceMatrix.needsUpdate = true;
+  }
+
+  addTrackPoint() {
+    const c = this.rover.contacts();
+    const f = this.rover.forward();
+    const r = new THREE.Vector3(-f.z, 0, f.x);
+    c.forEach((p, k) => {
+      const rb = this.ribbons[k];
+      if (rb.n >= rb.MAX) { this.ribbons[k] = this.newRibbon(); return; }
+      const pos = rb.mesh.geometry.attributes.position, nor = rb.mesh.geometry.attributes.normal, uv = rb.mesh.geometry.attributes.uv;
+      for (const s of [-1, 1]) {
+        const x = p.x + r.x * s * 0.125, z = p.z + r.z * s * 0.125;
+        const i = rb.n * 2 + (s > 0 ? 1 : 0);
+        pos.setXYZ(i, x, heightAt(x, z) + 0.015, z);
+        nor.setXYZ(i, 0, 1, 0);
+        uv.setXY(i, s > 0 ? 1 : 0, rb.v);
+      }
+      rb.v += 0.3 / 0.25;
+      rb.n++;
+      rb.mesh.geometry.setDrawRange(0, Math.max(0, (rb.n - 1) * 6));
+      pos.needsUpdate = nor.needsUpdate = uv.needsUpdate = true;
+    });
+  }
+
+  update(dt, qHead) {
+    const sky = this.app.sky;
+    // lumière solaire
+    const sunDir = sky.sunWorld;
+    const sunUp = THREE.MathUtils.smoothstep(sunDir.y, -0.01, 0.02);
+    this.sun.intensity = 2.8 * sunUp;
+    this.sun.position.copy(this.player).addScaledVector(sunDir, 150);
+    this.sun.target.position.copy(this.player);
+    const earth = sky.bodies.Earth;
+    if (earth) {
+      const ew = sky.localToWorldDir(earth.local);
+      const earthIllum = (1 + Math.cos(earth.phaseAngle * Math.PI / 180)) / 2;
+      this.earthLight.intensity = ew.y > 0 ? 0.09 * earthIllum : 0;
+      this.earthLight.position.copy(this.player).addScaledVector(ew, 100);
+      this.earthLight.target.position.copy(this.player);
+    }
+    this.bounce.intensity = 0.04 + 0.25 * sunUp * Math.max(0.2, sunDir.y);
+    // panneaux solaires orientés vers le Soleil
+    for (const a of this.station.arrays) a.lookAt(a.position.clone().add(sunDir)), a.rotateX(Math.PI / 2);
+
+    const yaw = headYaw(qHead);
+    if (this.inRover) {
+      const pin = this.padInput;
+      const thr = pin ? -dead(pin.y) : 0, st = pin ? dead(pin.x) : 0;
+      const k = this.app.head.keys;
+      let kt = 0, ks = 0;
+      if (k.has('z') || k.has('w')) kt += 1; if (k.has('s')) kt -= 1;
+      if (k.has('q') || k.has('a')) ks -= 1; if (k.has('d')) ks += 1;
+      const gp = this.app.gamepad;
+      this.rover.update(dt, THREE.MathUtils.clamp(thr + kt - gp.y, -1, 1), THREE.MathUtils.clamp(st + ks + gp.x, -1, 1), (x, z, r) => this.collide(x, z, r));
+      const last = this.lastTrack;
+      if (!last || last.distanceTo(this.rover.pos) > 0.3) { this.addTrackPoint(); this.lastTrack = this.rover.pos.clone(); }
+      this.player.copy(this.rover.pos);
+      this.rover.seatEye(this.app.eye);
+    } else {
+      // marche : pas détectés (téléphone) ou clavier
+      const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const rt = new THREE.Vector3(-f.z, 0, f.x);
+      let move = new THREE.Vector3();
+      const k = this.app.head.keys;
+      if (k.has('z') || k.has('w')) move.add(f);
+      if (k.has('s')) move.sub(f);
+      if (k.has('q') || k.has('a')) move.sub(rt);
+      if (k.has('d')) move.add(rt);
+      const gp = this.app.gamepad;
+      if (gp.x || gp.y) move.addScaledVector(f, -gp.y).addScaledVector(rt, gp.x);
+      if (this.stepQueue > 0) {
+        // un pas lunaire : ~0,9 m en 0,45 s, avec un petit bond
+        this.stepT = (this.stepT || 0) + dt;
+        move.add(f.clone().multiplyScalar(2.0));
+        if (this.stepT > 0.45) { this.stepT = 0; this.stepQueue--; }
+      }
+      if (move.lengthSq() > 0) {
+        move.normalize().multiplyScalar(1.6 * dt);
+        const nx = this.player.x + move.x, nz = this.player.z + move.z;
+        if (!this.collide(nx, nz, 0.35)) { this.player.x = nx; this.player.z = nz; }
+        this.distSincePrint += move.length();
+        this.bob += move.length() * 3.5;
+        if (this.distSincePrint > 0.45) {
+          this.distSincePrint = 0;
+          this.foot = 1 - this.foot;
+          this.addPrint(this.player, yaw, this.foot ? 1 : -1);
+        }
+      }
+      this.player.y = heightAt(this.player.x, this.player.z);
+      const hop = Math.abs(Math.sin(this.bob)) * 0.06;
+      this.app.eye.set(this.player.x, this.player.y + EYE + hop, this.player.z);
+    }
+    this.refreshGround(false);
+  }
+
+  // --- HUD ---
+  hudTargets() {
+    const t = [];
+    if (this.inRover) {
+      t.push(this.pad.mesh, this.exitBtn.mesh);
+    } else if (this.boardBtn.mesh.visible) t.push(this.boardBtn.mesh);
+    return t;
+  }
+
+  hudInteract(dt, hit, tap) {
+    const eye = this.app.eye;
+    this.pad.mesh.visible = this.inRover;
+    this.exitBtn.mesh.visible = this.inRover;
+    let res = null;
+    if (this.inRover) {
+      // pavé placé devant le siège, sous l'horizon, solidaire de la jeep
+      const h = this.rover.heading;
+      const place = (mesh, fwd, down, side, tilt) => {
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-tilt, h, 0, 'YXZ'));
+        mesh.position.copy(eye).add(new THREE.Vector3(side, -down, -fwd).applyAxisAngle(new THREE.Vector3(0, 1, 0), h));
+        mesh.quaternion.copy(q);
+      };
+      place(this.pad.mesh, 0.5, 0.55, 0, 0.85);
+      place(this.exitBtn.mesh, 0.55, 0.5, -0.5, 0.75);
+      const onPad = hit && hit.object === this.pad.mesh;
+      this.padInput = onPad ? { x: hit.uv.x * 2 - 1, y: (1 - hit.uv.y) * 2 - 1 } : null;
+      this.drawPad(this.padInput);
+      const it = this.exitBtn.update(dt, hit && hit.object === this.exitBtn.mesh ? hit.uv : null, tap && hit && hit.object === this.exitBtn.mesh);
+      if (it) res = { progress: this.exitBtn.progress, active: true };
+      else if (onPad) res = { progress: 0, active: true };
+      this.boardBtn.mesh.visible = false;
+    } else {
+      // bouton « Monter » au-dessus de la jeep quand on est proche et qu'on la regarde
+      const d = this.player.distanceTo(this.rover.pos);
+      const toRover = this.rover.pos.clone().add(new THREE.Vector3(0, 1, 0)).sub(eye).normalize();
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.app.head.quaternion);
+      const looking = fwd.angleTo(toRover) < 0.45;
+      const show = d < 9 && (looking || (hit && hit.object === this.boardBtn.mesh));
+      this.boardBtn.mesh.visible = show;
+      if (show) {
+        this.boardBtn.mesh.position.copy(this.rover.pos).add(new THREE.Vector3(0, 2.3, 0));
+        this.boardBtn.mesh.lookAt(eye);
+        const on = hit && hit.object === this.boardBtn.mesh;
+        const it = this.boardBtn.update(dt, on ? hit.uv : null, tap && on);
+        if (it) res = { progress: this.boardBtn.progress, active: true };
+      }
+      this.padInput = null;
+    }
+    void headPitch; void state;
+    return res;
+  }
+
+  drawPad(p) {
+    const key = p ? `${p.x.toFixed(2)},${p.y.toFixed(2)}` : 'none';
+    if (key === this.padKey) return;
+    this.padKey = key;
+    const c = this.pad.ctx, W = 512, H = 384;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(10,18,36,0.85)'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 26); c.fill();
+    c.strokeStyle = p ? '#ffd166' : 'rgba(120,170,255,0.7)'; c.lineWidth = 4; c.stroke();
+    c.strokeStyle = 'rgba(120,170,255,0.35)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(W / 2, 20); c.lineTo(W / 2, H - 20); c.moveTo(20, H / 2); c.lineTo(W - 20, H / 2); c.stroke();
+    c.beginPath(); c.arc(W / 2, H / 2, 0.12 * W / 2, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#cfe0ff'; c.font = '600 30px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('▲ Avancer', W / 2, 40); c.fillText('▼ Reculer', W / 2, H - 40);
+    c.fillText('◀', 40, H / 2); c.fillText('▶', W - 40, H / 2);
+    if (p) {
+      c.fillStyle = '#ffd166';
+      c.beginPath(); c.arc((p.x + 1) / 2 * W, (p.y + 1) / 2 * H, 16, 0, Math.PI * 2); c.fill();
+    }
+    this.pad.texture.needsUpdate = true;
+  }
+}
+
+function dead(v) { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * Math.min(1, (a - 0.12) / 0.75); }

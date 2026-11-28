@@ -1,0 +1,100 @@
+// Étiquettes texte à taille constante à l'écran, regroupées dans un atlas.
+import * as THREE from 'three';
+
+const ROW = 34, FONT = 23;
+
+export class LabelSet {
+  // items : [{ text, pos: Vector3, color: '#rrggbb', cat: int, mag: number, offset: [px,py], size: 1 }]
+  constructor(items, { renderOrder = 8, dynamic = false } = {}) {
+    this.items = items;
+    const W = 2048;
+    const ctx0 = document.createElement('canvas').getContext('2d');
+    ctx0.font = `600 ${FONT}px system-ui, sans-serif`;
+    let x = 0, y = 0;
+    const rects = items.map((it) => {
+      const w = Math.ceil(ctx0.measureText(it.text).width) + 8;
+      if (x + w > W) { x = 0; y += ROW; }
+      const r = [x, y, w, ROW]; x += w; return r;
+    });
+    const H = THREE.MathUtils.ceilPowerOfTwo(Math.max(64, y + ROW));
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.font = `600 ${FONT}px system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    items.forEach((it, i) => {
+      const [rx, ry] = rects[i];
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(it.text, rx + 4, ry + ROW / 2);
+      ctx.fillStyle = it.color || '#ffffff';
+      ctx.fillText(it.text, rx + 4, ry + ROW / 2);
+    });
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+
+    const n = items.length;
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.5, 0, 1, -0.5, 0, 1, 0.5, 0, 0, 0.5, 0], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.pos = new Float32Array(n * 3);
+    const uvr = new Float32Array(n * 4), size = new Float32Array(n * 2), off = new Float32Array(n * 2);
+    const cat = new Float32Array(n), mag = new Float32Array(n);
+    this.visible = new Float32Array(n).fill(1);
+    items.forEach((it, i) => {
+      if (it.pos) it.pos.toArray(this.pos, i * 3);
+      const [rx, ry, rw, rh] = rects[i];
+      uvr.set([rx / W, 1 - (ry + rh) / H, rw / W, rh / H], i * 4);
+      const s = it.size || 1;
+      size.set([rw * s * 0.62, rh * s * 0.62], i * 2);
+      off.set(it.offset || [8, 0], i * 2);
+      cat[i] = it.cat || 0; mag[i] = it.mag ?? -10;
+    });
+    geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(this.pos, 3));
+    geo.setAttribute('aUv', new THREE.InstancedBufferAttribute(uvr, 4));
+    geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(size, 2));
+    geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 2));
+    geo.setAttribute('aCat', new THREE.InstancedBufferAttribute(cat, 1));
+    geo.setAttribute('aMag', new THREE.InstancedBufferAttribute(mag, 1));
+    geo.setAttribute('aVis', new THREE.InstancedBufferAttribute(this.visible, 1));
+    geo.instanceCount = n;
+    this.geometry = geo;
+    this.uniforms = {
+      map: { value: tex },
+      uViewport: { value: new THREE.Vector2(1000, 1000) },
+      uCatOn: { value: new Array(8).fill(1) },
+      uCatMag: { value: new Array(8).fill(99) },
+      uScale: { value: 1 },
+    };
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: /* glsl */`
+        attribute vec3 aPos; attribute vec4 aUv; attribute vec2 aSize; attribute vec2 aOff;
+        attribute float aCat; attribute float aMag; attribute float aVis;
+        uniform vec2 uViewport; uniform float uCatOn[8]; uniform float uCatMag[8]; uniform float uScale;
+        varying vec2 vUv;
+        void main() {
+          int c = int(aCat + 0.5);
+          float on = 0.0; float mm = 0.0;
+          for (int k = 0; k < 8; k++) { if (k == c) { on = uCatOn[k]; mm = uCatMag[k]; } }
+          vec4 clip = projectionMatrix * modelViewMatrix * vec4(aPos, 1.0);
+          if (on < 0.5 || aMag > mm || aVis < 0.5 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          vec2 px = (position.xy * aSize + vec2(aOff.x, aOff.y)) * uScale;
+          clip.xy += px * 2.0 / uViewport * clip.w;
+          gl_Position = clip;
+          vUv = aUv.xy + vec2(position.x, position.y + 0.5) * aUv.zw;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D map; varying vec2 vUv;
+        void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.02) discard; gl_FragColor = vec4(t.rgb, t.a * 0.92); }`,
+      transparent: true, depthTest: false, depthWrite: false,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = renderOrder;
+    this.dynamic = dynamic;
+  }
+  setPos(i, v) { v.toArray(this.pos, i * 3); this.geometry.attributes.aPos.needsUpdate = true; }
+  setVisible(i, on) { this.visible[i] = on ? 1 : 0; this.geometry.attributes.aVis.needsUpdate = true; }
+  setViewport(w, h) { this.uniforms.uViewport.value.set(w, h); }
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Sideris — Planétarium VR</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="/src/ui/style.css" />
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="launcher">
+    <header>
+      <h1>Sideris</h1>
+      <p class="sub">Planétarium 3D en réalité virtuelle</p>
+    </header>
+    <form id="form" onsubmit="return false">
+      <section>
+        <h2>Où ?</h2>
+        <div class="seg" id="modeSeg">
+          <button type="button" data-mode="earth">🌍 Sur Terre</button>
+          <button type="button" data-mode="moon">🌙 Sur la Lune</button>
+        </div>
+        <div id="earthPlace">
+          <label>Ville
+            <select id="city"></select>
+          </label>
+          <div class="row">
+            <label>Latitude <input id="lat" type="number" step="0.0001" min="-90" max="90" /></label>
+            <label>Longitude <input id="lon" type="number" step="0.0001" min="-180" max="180" /></label>
+          </div>
+          <button type="button" id="geoloc" class="small">📍 Utiliser ma position</button>
+        </div>
+        <div id="moonPlace">
+          <label>Site lunaire <select id="moonSite"></select></label>
+          <label class="chk"><input type="checkbox" id="sunUpOnMoon" /> Arriver pendant le jour lunaire (Soleil levé)</label>
+          <p class="hint">Marchez sur place (le téléphone détecte vos pas) pour avancer dans la direction du regard. Regardez la jeep et fixez « Monter » pour la conduire avec le pavé tactile situé devant vous, sous l'horizon.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Quand ?</h2>
+        <div class="seg" id="dateSeg">
+          <button type="button" data-date="now">Maintenant</button>
+          <button type="button" data-date="custom">Date choisie</button>
+        </div>
+        <input id="customDate" type="datetime-local" />
+      </section>
+      <section>
+        <h2>Afficher</h2>
+        <div class="grid" id="toggles"></div>
+        <label>Noms d'étoiles jusqu'à la magnitude
+          <select id="starNameLevel"><option value="0">0,5 (les plus brillantes)</option><option value="1">1,5</option><option value="2">2,5</option><option value="3">3,5</option><option value="4">4,8 (beaucoup)</option></select>
+        </label>
+        <label>Pollution lumineuse (échelle de Bortle) : <b id="bortleV"></b>
+          <input id="bortle" type="range" min="1" max="9" step="1" />
+          <span class="hint">1 = ciel parfait de montagne, 9 = centre-ville. La Lune ajoute sa propre lumière selon sa phase et sa hauteur.</span>
+        </label>
+        <label>Relief des étoiles proches : <b id="reliefV"></b>
+          <input id="relief" type="range" min="0" max="1" step="0.1" />
+        </label>
+      </section>
+      <section>
+        <h2>Rechercher un objet</h2>
+        <input id="search" list="searchList" placeholder="Jupiter, Véga, M31, Orion…" autocomplete="off" />
+        <datalist id="searchList"></datalist>
+        <p class="hint">Une flèche vous guidera ; sur un objet « grossissable », le zoom s'active tout seul.</p>
+      </section>
+      <section>
+        <h2>Casque</h2>
+        <label class="chk"><input type="checkbox" id="stereo" /> Affichage stéréoscopique (casque pour téléphone)</label>
+        <label>Champ de vision : <b id="fovV"></b>°<input id="fov" type="range" min="50" max="110" step="1" /></label>
+        <label>Écart des yeux : <b id="ipdV"></b> mm<input id="ipd" type="range" min="50" max="75" step="1" /></label>
+        <label>Temps de fixation pour cliquer : <b id="dwellV"></b> s<input id="dwell" type="range" min="0.6" max="3" step="0.1" /></label>
+      </section>
+      <div class="actions">
+        <button type="button" id="go" class="primary" disabled>Chargement…</button>
+      </div>
+      <p class="hint center">En VR : baissez les yeux sous l'horizon pour ouvrir le menu, fixez un bouton pour l'activer (ou touchez l'écran). Sur ordinateur : glisser la souris pour regarder, flèches, et Z/Q/S/D sur la Lune.</p>
+      <p class="credits">Données : HYG v4.1 (CC BY-SA), Stellarium (constellations, illustrations, textures), d3-celestial (Voie lactée, Messier), astronomy-engine, satellite.js, CelesTrak.</p>
+    </form>
+  </div>
+  <button id="exitBtn" title="Menu">☰</button>
+  <div id="toast"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
