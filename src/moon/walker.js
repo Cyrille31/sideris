@@ -11,11 +11,15 @@
 //  - chaque pas « doit » une longueur de foulée ; on parcourt cette distance à la cadence
 //    mesurée : la distance totale est exactement (nombre de pas × foulée) et l'on s'arrête
 //    dès qu'on cesse de marcher.
+import * as THREE from 'three';
+
 export const STRIDE = 0.72; // m — foulée d'un marcheur (~1,2 m/s à 1,7 pas/s)
 
 export class Pedometer {
-  constructor(onStep) {
+  // getOrientation() : { q: orientation de l'écran (repère three), screenOrient: angle de l'écran (rad) } ou null
+  constructor(onStep, getOrientation = null) {
     this.onStep = onStep;
+    this.getOrientation = getOrientation;
     this.g = null;            // gravité estimée (m/s²)
     this.bias = 0;            // biais de l'accélération verticale
     this.noise = 0.25;        // écart-type du bruit vertical à l'arrêt
@@ -84,43 +88,63 @@ export class Pedometer {
     }
   }
 
+  // ---------- accroupissement ----------
+  // L'accélération est ramenée dans le repère du monde grâce à l'orientation du gyroscope
+  // (et non plus à une gravité filtrée, qui se trompait dès qu'on penchait la tête).
+  // La hauteur ne change que par « mouvements » complets : départ immobile, arrivée immobile,
+  // vitesse finale presque nulle, déplacement net d'au moins 20 cm. Tout le reste est ignoré,
+  // ce qui empêche la dérive et les inversions.
   trackHeight(e, a, gn, dt) {
-    const gx = this.g[0] / gn, gy = this.g[1] / gn, gz = this.g[2] / gn; // vers le haut
-    const lin = e.acceleration;
+    const o = this.getOrientation && this.getOrientation();
     let up;
-    if (lin && lin.x !== null && lin.x !== undefined) up = lin.x * gx + lin.y * gy + lin.z * gz;
-    else {
+    if (o && o.q) {
+      _q.copy(o.q).multiply(_qz.setFromAxisAngle(_z, o.screenOrient || 0));
+      const wy = _v.set(a[0], a[1], a[2]).applyQuaternion(_q).y;
+      if (this.sgn === undefined) this.sgn = wy >= 0 ? 1 : -1; // certains navigateurs inversent le signe
+      if (this.gRestW === undefined) this.gRestW = Math.abs(wy);
+      up = this.sgn * wy - this.gRestW;
+      this.hSource = 'gyro';
+    } else {
+      const gx = this.g[0] / gn, gy = this.g[1] / gn, gz = this.g[2] / gn;
       const along = a[0] * gx + a[1] * gy + a[2] * gz;
       if (this.gRest === null) this.gRest = along;
       up = along - this.gRest;
+      this.hSource = 'gravité';
     }
     up -= this.hBias;
-    const quiet = Math.abs(up) < Math.max(0.3, 3 * this.noise) && this.rot < 0.6;
+    const quiet = Math.abs(up) < Math.max(0.35, 3 * this.noise);
     this.stillT = quiet ? this.stillT + dt : 0;
-    if (this.stillT > 0.25) {
-      // immobile : vitesse nulle, recalage du biais (et de la gravité)
-      this.hv = 0;
-      const k = 1 - Math.exp(-dt / 1.5);
-      this.hBias += up * k;
-      if (!(lin && lin.x !== null && lin.x !== undefined) && this.gRest !== null) this.gRest += (a[0] * gx + a[1] * gy + a[2] * gz - this.gRest) * k;
-      this.h0 = this.height;
-      // longue immobilité près de la position debout : on efface la petite dérive
-      if (this.stillT > 8 && Math.abs(this.height) < 0.12) this.height *= Math.exp(-dt / 3);
-    } else if (this.walking) {
-      // en marchant on est debout : retour progressif à la hauteur normale
-      this.hv = 0;
-      this.height -= Math.sign(this.height) * Math.min(Math.abs(this.height), 0.6 * dt);
-      this.h0 = this.height;
+    // immobile = accélération faible ET vitesse estimée faible (sinon : descente lente à vitesse constante)
+    const evSlow = !this.ev || Math.abs(this.ev.v) < 0.2 || this.stillT > 1.2;
+    if (this.walking) { this.ev = null; }
+    else if (this.stillT > 0.2 && evSlow) {
+      if (this.ev) this.finishMove();
+      if (this.stillT > 0.5) {
+        const k = 1 - Math.exp(-dt / 1.5);
+        this.hBias += up * k;
+      }
     } else {
-      this.hv += up * dt;
-      this.height += this.hv * dt;
+      if (!this.ev) this.ev = { v: 0, h: 0, t: 0, steps: this.steps };
+      if (quiet && this.stillT > 0.2) { /* glisse à vitesse constante : on continue d'intégrer */ }
+      const ev = this.ev;
+      ev.v += up * dt; ev.h += ev.v * dt; ev.t += dt;
+      if (ev.t > 4) this.ev = null; // trop long : ce n'est pas un accroupissement
     }
-    if (this.height > 0.15) { this.height = 0.15; this.hv = Math.min(this.hv, 0); }
-    if (this.height < -1.3) { this.height = -1.3; this.hv = Math.max(this.hv, 0); }
+    if (this.walking && this.height < 0) this.height = Math.min(0, this.height + 0.8 * dt); // en marchant on est debout
   }
 
-  // le mouvement en cours est-il un accroupissement plutôt qu'un pas ?
-  get crouching() { return Math.abs(this.height - this.h0) > 0.18; }
+  finishMove() {
+    const ev = this.ev; this.ev = null;
+    const ok = ev.t > 0.35 && Math.abs(ev.h) > 0.2 && Math.abs(ev.v) < 0.35 && this.steps === ev.steps;
+    this.lastMove = { h: ev.h, t: ev.t, v: ev.v, ok };
+    if (!ok) return;
+    let h = this.height + ev.h;
+    if (ev.h > 0 && h > -0.2) h = 0; // relevé : retour exact à la position debout
+    this.height = Math.max(-1.2, Math.min(0, h));
+    this.pending = null; this.owed = 0; // ce n'était pas un pas
+  }
+
+  get crouching() { return !!this.ev && Math.abs(this.ev.h) > 0.15 && this.ev.t < 2.5; }
 
   step(now) {
     if (this.rot > 2.5) return; // la tête tourne vite : ce n'est pas un pas
@@ -134,6 +158,7 @@ export class Pedometer {
       this.walking = false;
       return;
     }
+    this.ev = null;
     this.interval += (THREE_clamp(dt, 0.35, 1.2) - this.interval) * 0.35;
     if (this.pending !== null) { this.addStep(); this.pending = null; }
     this.addStep();
@@ -164,4 +189,5 @@ export class Pedometer {
   get cadence() { return this.walking ? 1 / this.interval : 0; }
 }
 
+const _q = new THREE.Quaternion(), _qz = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1), _v = new THREE.Vector3();
 function THREE_clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }

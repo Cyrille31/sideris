@@ -80,6 +80,12 @@
         <label>Écart des yeux : <b id="ipdV"></b> mm<input id="ipd" type="range" min="45" max="80" step="1" /></label>
         <label>Diagonale de l'écran du téléphone : <b id="screenDiagV"></b> pouces<input id="screenDiag" type="range" min="4" max="8" step="0.1" />
           <span class="hint">Sert à placer chaque image sous sa lentille. Dans le casque, menu ▸ 👓 Casque : réglez l'écart jusqu'à ce que les deux pointeurs n'en fassent plus qu'un.</span></label>
+        <label>Distance du pointeur
+          <select id="cursorDist"><option value="0.6">0,6 m</option><option value="1">1 m</option><option value="2">2 m</option><option value="5">5 m</option><option value="20">20 m</option><option value="0">À l'infini</option></select>
+        </label>
+        <label class="chk"><input type="checkbox" id="hoverId" /> Afficher le nom de l'objet visé par le pointeur</label>
+        <label class="chk"><input type="checkbox" id="hoverDetails" /> … avec ses caractéristiques (magnitude, distance, type…)</label>
+        <label class="chk"><input type="checkbox" id="crouchOn" /> Sur la Lune, suivre l'accroupissement</label>
         <label>Temps de fixation pour cliquer : <b id="dwellV"></b> s<input id="dwell" type="range" min="0.6" max="3" step="0.1" /></label>
       </section>
       <div class="actions">

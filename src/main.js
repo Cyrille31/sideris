@@ -78,7 +78,9 @@ function setupForm() {
   range('ipd', 'ipd', (v) => v, 0.001);
   range('screenDiag', 'screenDiag', (v) => v.toFixed(1));
   range('dwell', 'dwell', (v) => v.toFixed(1));
-  for (const k of ['voice', 'voiceReply']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
+  $('cursorDist').value = String(state.cursorDist);
+  $('cursorDist').onchange = () => setState({ cursorDist: +$('cursorDist').value });
+  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
   $('stereo').checked = state.stereo;
   $('stereo').onchange = () => setState({ stereo: $('stereo').checked });
 }

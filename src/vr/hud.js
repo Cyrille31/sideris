@@ -32,23 +32,32 @@ export class Cursor {
   }
 }
 
+// Petite flèche collée au pointeur (même distance que lui) qui indique la direction de la cible.
+// Toutes les tailles sont angulaires : la flèche garde la même taille apparente quelle que soit
+// la distance du pointeur (de 0,5 m à l'infini).
+function labelCanvas(w, h) {
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+  return { canvas, tex };
+}
+const T = (deg) => Math.tan(THREE.MathUtils.degToRad(deg));
+
 export class Arrow {
   constructor() {
     this.group = new THREE.Group();
     const shape = new THREE.Shape();
-    shape.moveTo(0, 0.06); shape.lineTo(0.1, 0); shape.lineTo(0, -0.06); shape.lineTo(0, -0.025);
-    shape.lineTo(-0.08, -0.025); shape.lineTo(-0.08, 0.025); shape.lineTo(0, 0.025); shape.closePath();
-    this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x8cff9a, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false }));
+    // flèche unitaire (longueur 1) : pointe à droite
+    shape.moveTo(1, 0); shape.lineTo(0.35, 0.42); shape.lineTo(0.35, 0.16); shape.lineTo(-0.2, 0.16);
+    shape.lineTo(-0.2, -0.16); shape.lineTo(0.35, -0.16); shape.lineTo(0.35, -0.42); shape.closePath();
+    this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x8cff9a, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }));
     this.arrow.renderOrder = 90;
     this.group.add(this.arrow);
-    // étiquette
-    this.canvas = document.createElement('canvas'); this.canvas.width = 512; this.canvas.height = 96;
-    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.label = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.049), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false }));
+    const { canvas, tex } = labelCanvas(512, 64);
+    this.canvas = canvas; this.tex = tex;
+    this.label = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.125), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
     this.label.renderOrder = 91;
     this.group.add(this.label);
-    // anneau de visée autour de la cible
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.965, 1, 64), new THREE.MeshBasicMaterial({ color: 0x8cff9a, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 64), new THREE.MeshBasicMaterial({ color: 0x8cff9a, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false }));
     this.ring.renderOrder = 89;
     this.group.add(this.ring);
     this.lastText = '';
@@ -57,48 +66,99 @@ export class Arrow {
     if (t === this.lastText) return;
     this.lastText = t;
     const c = this.canvas.getContext('2d');
-    c.clearRect(0, 0, 512, 96);
-    let fs = 40;
+    c.clearRect(0, 0, 512, 64);
+    let fs = 34;
     c.font = `600 ${fs}px system-ui, sans-serif`;
-    while (c.measureText(t).width > 490 && fs > 18) { fs -= 2; c.font = `600 ${fs}px system-ui, sans-serif`; }
+    while (c.measureText(t).width > 500 && fs > 16) { fs -= 2; c.font = `600 ${fs}px system-ui, sans-serif`; }
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(t, 256, 48);
-    c.fillStyle = '#8cff9a'; c.fillText(t, 256, 48);
+    c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(t, 256, 32);
+    c.fillStyle = '#8cff9a'; c.fillText(t, 256, 32);
     this.tex.needsUpdate = true;
   }
-  // eye : position ; qHead ; targetDir : direction monde (ou null) ; zoomedFovFactor
-  update(eye, qHead, targetDir, name, ringAngle) {
+  // D : distance du pointeur ; targetDir : direction apparente de la cible (monde)
+  update(eye, qHead, targetDir, name, ringAngle, D = 2) {
     if (!targetDir) { this.group.visible = false; return; }
     this.group.visible = true;
-    const inv = qHead.clone().invert();
-    const t = targetDir.clone().applyQuaternion(inv); // repère tête : -z devant
-    const off = Math.acos(THREE.MathUtils.clamp(-t.z, -1, 1));
-    const D = 1.2;
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
-    const deg = THREE.MathUtils.radToDeg(off);
-    if (deg < 6) {
+    const t = targetDir.clone().applyQuaternion(qHead.clone().invert()); // repère tête : -z devant
+    const deg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(-t.z, -1, 1)));
+    const at = (x, y) => new THREE.Vector3(x * D, y * D, -D).applyQuaternion(qHead).add(eye);
+    const lw = 15 * T(1) * D; // largeur de l'étiquette ≈ 15°
+    this.label.scale.set(lw, lw, 1);
+    this.label.quaternion.copy(qHead);
+    if (deg < 4) {
       this.arrow.visible = false;
       this.ring.visible = (ringAngle || 0) < 0.2;
       this.ring.position.copy(eye).addScaledVector(targetDir, D);
       this.ring.quaternion.copy(qHead);
-      const s = Math.max(0.03, D * Math.tan(ringAngle || 0.01) * 1.3);
-      this.ring.scale.setScalar(s);
-      this.label.position.copy(this.ring.position).add(new THREE.Vector3(0, -s - 0.04, 0).applyQuaternion(qHead));
-      this.label.quaternion.copy(qHead);
+      const r = Math.max(T(0.8), Math.tan(ringAngle || 0.01) * 1.3) * D;
+      this.ring.scale.setScalar(r);
+      this.label.position.copy(this.ring.position).add(new THREE.Vector3(0, -r - lw * 0.08, 0).applyQuaternion(qHead));
       this.setText(name);
       return;
     }
     this.ring.visible = false;
     this.arrow.visible = true;
     const ang = Math.atan2(t.y, t.x);
-    const local = new THREE.Vector3(Math.cos(ang) * 0.09, Math.sin(ang) * 0.09, -D);
-    this.arrow.position.copy(local.applyQuaternion(qHead)).add(eye);
+    // à côté du pointeur (≈ 2,2° du centre), longueur ≈ 1,3°
+    this.arrow.position.copy(at(Math.cos(ang) * T(2.2), Math.sin(ang) * T(2.2)));
     this.arrow.quaternion.copy(qHead).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ang));
-    const s = 0.45 + Math.min(1, deg / 90) * 0.2;
-    this.arrow.scale.setScalar(s);
-    this.label.position.copy(eye).add(new THREE.Vector3(0, -0.075, -D).applyQuaternion(qHead));
-    this.label.quaternion.copy(qHead);
+    this.arrow.scale.setScalar(T(1.3) * D);
+    this.label.position.copy(at(0, -T(3.6)));
     this.setText(`${name} — ${Math.round(deg)}°`);
-    void fwd;
+  }
+}
+
+// Repère d'identification : 4 petits segments en croix autour de l'objet visé + nom (et détails).
+export class HoverMark {
+  constructor() {
+    this.group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+    this.segs = [0, 1, 2, 3].map((k) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.13), mat);
+      m.renderOrder = 92; this.group.add(m); return m;
+    });
+    const { canvas, tex } = labelCanvas(768, 192);
+    this.canvas = canvas; this.tex = tex;
+    this.label = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.25), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+    this.label.renderOrder = 93;
+    this.group.add(this.label);
+    this.key = '';
+  }
+  setText(lines) {
+    const key = lines.join('|');
+    if (key === this.key) return;
+    this.key = key;
+    const c = this.canvas.getContext('2d');
+    c.clearRect(0, 0, 768, 192);
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    lines.forEach((ln, i) => {
+      let fs = i === 0 ? 62 : 40;
+      c.font = `${i === 0 ? 700 : 500} ${fs}px system-ui, sans-serif`;
+      while (c.measureText(ln).width > 750 && fs > 20) { fs -= 2; c.font = `${i === 0 ? 700 : 500} ${fs}px system-ui, sans-serif`; }
+      const y = i === 0 ? 40 : 40 + 52 + (i - 1) * 48;
+      c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(ln, 8, y);
+      c.fillStyle = i === 0 ? '#ffd166' : '#ffeccc'; c.fillText(ln, 8, y);
+    });
+    this.tex.needsUpdate = true;
+  }
+  // dir : direction apparente de l'objet ; radius : rayon apparent (radians)
+  update(eye, qHead, dir, lines, radius, D) {
+    if (!dir) { this.group.visible = false; return; }
+    this.group.visible = true;
+    const center = eye.clone().addScaledVector(dir, D);
+    const gap = Math.max(T(1.0), Math.tan(radius) * 1.15) * D, len = T(1.3) * D;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead), up = new THREE.Vector3(0, 1, 0).applyQuaternion(qHead);
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([x, y], k) => {
+      const m = this.segs[k];
+      m.position.copy(center).addScaledVector(right, x * (gap + len / 2)).addScaledVector(up, y * (gap + len / 2));
+      m.quaternion.copy(qHead);
+      if (y) m.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2));
+      m.scale.set(len, len * 1.0, 1);
+    });
+    this.setText(lines);
+    const lw = 26 * T(1) * D;
+    this.label.scale.set(lw, lw, 1);
+    this.label.quaternion.copy(qHead);
+    this.label.position.copy(center).addScaledVector(right, gap + len + lw / 2).addScaledVector(up, -lw * 0.06);
   }
 }

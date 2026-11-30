@@ -15,7 +15,7 @@ import { buildSkyDome } from './sky/atmosphere.js';
 import { EarthGround } from './sky/ground.js';
 import { HeadTracker, headPitch, headYaw } from './vr/head.js';
 import { VRMenu } from './vr/menu.js';
-import { Cursor, Arrow } from './vr/hud.js';
+import { Cursor, Arrow, HoverMark } from './vr/hud.js';
 import { Panel } from './vr/panel.js';
 import { Voice } from './vr/voice.js';
 
@@ -38,7 +38,7 @@ export class App {
     this.hudScene = new THREE.Scene();
     this.skyCam = new THREE.PerspectiveCamera(80, 1, 0.01, 4000);
     this.worldCam = new THREE.PerspectiveCamera(80, 1, 0.05, 6000);
-    this.hudCam = new THREE.PerspectiveCamera(80, 1, 0.01, 100);
+    this.hudCam = new THREE.PerspectiveCamera(80, 1, 0.01, 10000);
     this.sky = new Sky();
     this.head = new HeadTracker(canvas);
     this.qView = new THREE.Quaternion();
@@ -131,6 +131,9 @@ export class App {
     this.hudScene.add(this.cursor.mesh);
     this.arrow = new Arrow();
     this.hudScene.add(this.arrow.group);
+    this.hover = new HoverMark();
+    this.hudScene.add(this.hover.group);
+    this.hoverClock = 0;
     this.raycaster = new THREE.Raycaster();
 
     // bandeau de messages (commandes vocales)
@@ -489,7 +492,9 @@ export class App {
     if (this.menuTab.visible) targets.push(this.menuTab);
     if (moon) targets.push(...moon.hudTargets());
     const hits = this.raycaster.intersectObjects(targets, false);
-    let progress = 0, active = false, cdist = 2.0;
+    // distance du pointeur réglable (0 = à l'infini)
+    const D = state.cursorDist > 0 ? state.cursorDist : 3000;
+    let progress = 0, active = false, cdist = D;
     let menuUv = null;
     let hitObj = null;
     if (hits.length) {
@@ -525,9 +530,93 @@ export class App {
     if (tdir) {
       const ad = this.apparentDir(tdir, qHead);
       const ring = this.target.size() * this.zoom;
-      this.arrow.update(this.eye, qHead, ad, this.target.name, ring);
+      this.arrow.update(this.eye, qHead, ad, this.target.name, ring, D);
       // indique si la cible est sous l'horizon
       if (state.mode === 'earth' && state.ground && tdir.y < 0) this.arrow.setText(`${this.target.name} (sous l'horizon)`);
     } else this.arrow.update(this.eye, qHead, null);
+
+    // identification de l'objet sous le pointeur
+    const menuOpen = mp.visible || hits.length > 0;
+    if (state.hoverId && !menuOpen) {
+      this.hoverClock += dt;
+      if (this.hoverClock > 0.12 || !this.hoverObj) { this.hoverClock = 0; this.hoverObj = this.pickHover(); }
+      const o = this.hoverObj;
+      if (o) {
+        const wd = o.dir();
+        if (wd) {
+          const lines = [o.name, ...(state.hoverDetails ? o.details() : [])];
+          this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.radius() * this.zoom, D);
+        } else this.hover.update(this.eye, qHead, null);
+      } else this.hover.update(this.eye, qHead, null);
+    } else { this.hover.update(this.eye, qHead, null); this.hoverObj = null; }
+  }
+
+  // ---------- identification au pointeur ----------
+  hoverCandidates() {
+    if (this._hoverC) return this._hoverC;
+    const c = [];
+    const fmt = (x, d = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+    const ly = (pc) => (pc > 0 ? `${fmt(pc * 3.2616, pc * 3.26 < 10 ? 1 : 0)} années-lumière` : 'distance inconnue');
+    for (const [i, name, mag, bayer] of this.stars.names) {
+      const ci = this.stars.ci ? this.stars.ci[i] : 0.6;
+      const col = ci < 0 ? 'bleue' : ci < 0.3 ? 'blanc-bleu' : ci < 0.6 ? 'blanche' : ci < 0.9 ? 'jaune' : ci < 1.4 ? 'orangée' : 'rouge';
+      c.push({ kind: 'star', name, mag, local: this.stars.dir(i), radius: () => 0.003,
+        details: () => [`Étoile ${col} · magnitude ${fmt(mag)}`, `${ly(this.stars.dist[i])}${bayer ? ' · ' + bayer : ''}`] });
+    }
+    const TYPES = { s: 'Galaxie spirale', s0: 'Galaxie lenticulaire', sd: 'Galaxie naine', e: 'Galaxie elliptique', i: 'Galaxie irrégulière', g: 'Galaxie', gg: 'Amas de galaxies',
+      oc: 'Amas ouvert', gc: 'Amas globulaire', pn: 'Nébuleuse planétaire', snr: 'Rémanent de supernova', rn: 'Nébuleuse par réflexion', sfr: 'Région de formation d\'étoiles', en: 'Nébuleuse en émission', pos: 'Groupe d\'étoiles' };
+    for (const o of this.dso.list) {
+      c.push({ kind: 'dso', name: o.name ? `${o.id} — ${o.name}` : o.id, mag: o.mag + 1.5, local: o.local, radius: () => o.angSize / 2,
+        details: () => [`${TYPES[o.type] || 'Objet du ciel profond'} · magnitude ${fmt(o.mag)}`, `Taille ${fmt(o.dim[0], 0)}′ × ${fmt(o.dim[1], 0)}′${o.ngc ? ' · ' + o.ngc : ''}`] });
+    }
+    this._hoverC = c;
+    return c;
+  }
+
+  pickHover() {
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
+    const rot = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld);
+    const lim = THREE.MathUtils.degToRad(2.6) / this.zoom; // ≈ 2,6° à l'écran
+    let best = null, bestScore = Infinity;
+    const w = new THREE.Vector3();
+    const consider = (o, dir, mag, radius) => {
+      const a = dir.angleTo(fwd);
+      if (a > lim + radius) return;
+      if (state.mode === 'earth' && state.ground && dir.y < -0.01) return;
+      const score = Math.max(0, a - radius) / lim + mag * 0.04; // les objets brillants l'emportent
+      if (score < bestScore) { bestScore = score; best = o; }
+    };
+    for (const o of this.hoverCandidates()) {
+      if (o.kind === 'dso' && !(state.galaxies || state.nebulae)) continue;
+      w.copy(o.local).applyMatrix4(rot);
+      consider(o, w, o.mag, o.radius());
+    }
+    const fmt = (x, d = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: d });
+    for (const [key, b] of Object.entries(this.sky.bodies)) {
+      if (!state.planets && !['Sun', 'Moon', 'Earth'].includes(key)) continue;
+      const dir = this.sky.localToWorldDir(b.local);
+      consider({ kind: 'body', key, name: FR_NAMES[key], dir: () => this.sky.bodies[key] && this.sky.localToWorldDir(this.sky.bodies[key].local),
+        radius: () => (this.sky.bodies[key] ? this.sky.bodies[key].angRadius : 0),
+        details: () => {
+          const bb = this.sky.bodies[key]; if (!bb) return [];
+          const au = bb.distKm / 149597870.7;
+          const dist = au > 0.1 ? `${fmt(au, 2)} UA (${fmt(bb.distKm / 1e6, 0)} millions de km)` : `${fmt(bb.distKm, 0)} km`;
+          const diam = bb.angRadius * 2 * 206265;
+          const ill = Math.round((1 + Math.cos(bb.phaseAngle * Math.PI / 180)) * 50);
+          return [`Magnitude ${fmt(bb.mag)} · ${dist}`, `Diamètre apparent ${diam > 120 ? fmt(diam / 60, 1) + '′' : fmt(diam, 1) + '″'}${key !== 'Sun' ? ` · éclairée à ${ill} %` : ''}`];
+        } }, dir, Math.min(b.mag, 6), b.angRadius);
+    }
+    if (state.mode === 'earth' && this.sats.ready && (state.iss || state.satellites)) {
+      for (const sat of this.sats.list) {
+        if (!sat.world || !(sat.isIss ? state.iss : state.satellites)) continue;
+        consider({ kind: 'sat', name: sat.label || sat.name, dir: () => sat.world, radius: () => 0.004,
+          details: () => [`Satellite artificiel${sat.lit ? ' éclairé' : " dans l'ombre de la Terre"}`, sat.range ? `À ${fmt(sat.range, 0)} km` : ''] }, sat.world, sat.isIss ? -2 : 4, 0);
+      }
+    }
+    if (best && best.local && !best.dir) {
+      const loc = best.local;
+      best.dir = () => this.sky.localToWorldDir(loc);
+    }
+    return best;
   }
 }

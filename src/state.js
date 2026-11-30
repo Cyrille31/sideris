@@ -32,7 +32,11 @@ const DEFAULTS = {
   timeSpeed: 1,
   paused: false,
   voice: true,              // commandes vocales
-  voiceReply: true,         // réponses parlées
+  voiceReply: false,        // réponses parlées
+  cursorDist: 2,            // distance du pointeur (m), 0 = à l'infini
+  hoverId: true,            // nom de l'objet sous le pointeur
+  hoverDetails: false,      // … et ses caractéristiques
+  crouchOn: true,           // suivre l'accroupissement (Lune)
   dwell: 1.4,               // secondes de fixation pour « cliquer »
   sunUpOnMoon: true,
 };
@@ -49,6 +53,7 @@ function load() {
 }
 
 export const state = load();
+if (!state.v2) { state.voiceReply = false; state.v2 = true; }
 // valeurs non persistées
 state.paused = false;
 state.timeSpeed = 1;

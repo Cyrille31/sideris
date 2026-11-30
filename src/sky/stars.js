@@ -17,11 +17,13 @@ export class Stars {
     this.mags = new Float32Array(n);
     this.dist = new Float32Array(n);
     const colors = new Float32Array(n * 3);
+    this.ci = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const x = f[i * 6], y = f[i * 6 + 1], z = f[i * 6 + 2];
       // repère local three : (X, Z, -Y)
       this.dirs[i * 3] = x; this.dirs[i * 3 + 1] = z; this.dirs[i * 3 + 2] = -y;
       this.mags[i] = f[i * 6 + 3];
+      this.ci[i] = f[i * 6 + 4];
       const c = bvToRgb(f[i * 6 + 4]);
       colors.set(c, i * 3);
       this.dist[i] = f[i * 6 + 5];

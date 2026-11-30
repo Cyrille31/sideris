@@ -1,21 +1,26 @@
-// Commandes vocales (API Web Speech, en français).
-// Exemples : « indique-moi la direction de Jupiter », « zoom sur Jupiter et ses lunes »,
-// « montre-moi la galaxie du Tourbillon », « affiche les constellations », « cache la grille »,
-// « accélère le temps », « pause », « avance d'une heure », « va sur la Lune », « monte dans la jeep ».
+// Commandes vocales (API Web Speech, en français) + petit « interprète » local.
+//
+// La reconnaissance vocale transcrit bien les phrases, mais on ne dit pas toujours les choses
+// de la même façon. L'interprète :
+//  1. repère dans la phrase l'objet céleste (« la galaxie du Tourbillon »), l'élément d'affichage
+//     (« les constellations »), les nombres et les unités de temps, et les remplace par des
+//     jetons (OBJ, FEAT, NUM, UNIT) ;
+//  2. compare la phrase obtenue à quelques centaines d'exemples d'ordres (similarité cosinus
+//     sur des mots, paires de mots et trigrammes de lettres pondérés TF-IDF) ;
+//  3. exécute l'intention la plus proche dont les éléments requis sont présents.
+// Tout fonctionne dans le téléphone, sans service externe (hormis la transcription elle-même).
 import { state, setState } from '../state.js';
 
-export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
   .replace(/\bmessier\s*(\d+)/g, 'm$1').replace(/\bm\s+(\d+)\b/g, 'm$1')
   .replace(/\s+/g, ' ').trim();
 
-const NUM = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12, vingt: 20, cent: 100, mille: 1000 };
-function numberIn(p) {
-  const m = p.match(/\b(\d+(?:[.,]\d+)?)\b/);
-  if (m) return parseFloat(m[1].replace(',', '.'));
-  for (const [w, v] of Object.entries(NUM)) if (new RegExp(`\\b${w}\\b`).test(p)) return v;
-  return null;
-}
+const NUMW = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, quinze: 15, vingt: 20, trente: 30, cent: 100, mille: 1000 };
+const UNITS = { minute: 60e3, minutes: 60e3, heure: 3600e3, heures: 3600e3, jour: 86400e3, jours: 86400e3, semaine: 7 * 86400e3, semaines: 7 * 86400e3,
+  mois: 30.44 * 86400e3, an: 365.25 * 86400e3, ans: 365.25 * 86400e3, annee: 365.25 * 86400e3, annees: 365.25 * 86400e3, siecle: 36525 * 86400e3, siecles: 36525 * 86400e3 };
+const FILLERS = /\b(s il te plait|s il vous plait|stp|svp|merci|est ce que tu peux|est ce que vous pouvez|pourrais tu|pourriez vous|peux tu|pouvez vous|tu peux|vous pouvez|veuillez|est ce que|sideris|ok|alors|euh|bon|dis moi|dites moi)\b/g;
+
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -24,29 +29,125 @@ function lev(a, b) {
   }
   return d[a.length][b.length];
 }
-const has = (p, re) => re.test(p);
 
-// éléments affichables : mots-clés -> clé d'état
-const TOGGLES = [
-  [/noms? des etoiles|noms? d etoiles/, 'starNames', "les noms d'étoiles"],
+// éléments affichables : expression -> clé d'état (du plus précis au plus général)
+const FEATURES = [
+  [/noms? des etoiles|noms? d etoiles|etiquettes des etoiles/, 'starNames', "les noms d'étoiles"],
   [/noms? des constellations/, 'constNames', 'les noms des constellations'],
-  [/dessins?|illustrations?|figures?/, 'constArt', 'les dessins des constellations'],
-  [/lignes?|traits?|constellations/, 'constLines', 'les lignes des constellations'],
-  [/grille (equatoriale|des poles|polaire)|grille equatoriale/, 'gridEq', 'la grille équatoriale'],
-  [/grille (azimutale|du zenith|horizontale)/, 'gridAz', 'la grille azimutale'],
-  [/\bgrilles?\b/, 'gridEq', 'la grille équatoriale'],
-  [/ecliptique/, 'ecliptic', "l'écliptique"],
-  [/voie lactee/, 'milkyWay', 'la Voie lactée'],
+  [/dessins?( des constellations)?|illustrations?|figures?( des constellations)?|personnages/, 'constArt', 'les dessins des constellations'],
+  [/lignes?( des constellations)?|traits?( des constellations)?|constellations/, 'constLines', 'les lignes des constellations'],
+  [/grille (equatoriale|des poles|polaire)/, 'gridEq', 'la grille équatoriale'],
+  [/grille (azimutale|du zenith|horizontale|alt azimutale)/, 'gridAz', 'la grille azimutale'],
+  [/\bgrilles?\b|coordonnees/, 'gridEq', 'la grille équatoriale'],
+  [/(plan de l )?ecliptique|zodiaque/, 'ecliptic', "l'écliptique"],
+  [/voie lactee|notre galaxie/, 'milkyWay', 'la Voie lactée'],
   [/planetes/, 'planets', 'les planètes'],
-  [/\bsol\b|\bterre\b|horizon/, 'ground', 'le sol'],
-  [/atmosphere/, 'atmosphere', "l'atmosphère"],
+  [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
+  [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/satellites/, 'satellites', 'les satellites'],
-  [/\biss\b|station spatiale/, 'iss', 'la station spatiale'],
   [/galaxies/, 'galaxies', 'les galaxies'],
-  [/nebuleuses|amas/, 'nebulae', 'les nébuleuses et amas'],
+  [/nebuleuses|\bamas\b/, 'nebulae', 'les nébuleuses et amas'],
+  [/details|caracteristiques|informations|infos/, 'hoverDetails', 'les détails des objets'],
+  [/noms? sous le pointeur|identification/, 'hoverId', 'les noms sous le pointeur'],
 ];
-const SHOW = /\b(affiche|afficher|montre|montrer|active|activer|allume|mets|remets|fais apparaitre|voir)\b/;
-const HIDE = /\b(cache|cacher|masque|masquer|enleve|enlever|retire|retirer|desactive|desactiver|eteins|eteindre|supprime|fais disparaitre|plus de|sans)\b/;
+
+// intentions : exemples (avec jetons) ; besoin : 'obj' | 'feat' | null
+const INTENTS = {
+  target: { need: 'obj', ex: ['ou est obj', 'ou se trouve obj', 'indique moi obj', 'indique moi la direction de obj', 'indique la direction de obj', 'montre moi obj', 'montre obj',
+    'cherche obj', 'trouve obj', 'trouve moi obj', 'je veux voir obj', 'je cherche obj', 'guide moi vers obj', 'dans quelle direction est obj', 'c est ou obj', 'obj',
+    'regarde obj', 'vise obj', 'pointe obj', 'localise obj', 'emmene moi vers obj', 'ou puis je voir obj', 'ou je peux voir obj', 'direction obj', 'aller vers obj', 'va vers obj',
+    'je voudrais voir obj', 'j aimerais voir obj', 'guide moi vers obj', 'emmene moi voir obj', 'tu peux me montrer obj', 'fais moi voir obj', 'ou est situe obj', 'ou est situee obj', 'montre moi ou est obj', 'quelle est la position de obj'] },
+  zoomObj: { need: 'obj', ex: ['zoom sur obj', 'zoome sur obj', 'fais un zoom sur obj', 'grossis obj', 'agrandis obj', 'je veux voir obj de pres', 'montre obj de pres', 'montre moi obj en gros',
+    'obj en gros plan', 'gros plan sur obj', 'rapproche obj', 'zoom obj', 'zoome obj', 'grossis moi obj', 'zoom sur obj et ses lunes', 'zoom sur obj et ses satellites', 'montre moi obj et ses lunes',
+    'je veux voir les lunes de obj', 'montre les satellites de obj', 'je veux voir obj en detail', 'agrandis moi obj', 'je veux voir obj de tout pres', 'obj de pres', 'regarde obj de pres', 'zoom avant sur obj'] },
+  zoomIn: { need: null, ex: ['zoom', 'zoome', 'zoom avant', 'grossis', 'agrandis', 'plus pres', 'rapproche', 'zoom plus', 'zoom fois num', 'grossissement num', 'zoom num', 'grossis encore', 'encore plus pres', 'zoom x num', 'zoom plus fort'] },
+  zoomOut: { need: null, ex: ['dezoome', 'dezoom', 'zoom arriere', 'eloigne', 'moins de zoom', 'vue normale', 'plus de zoom', 'reviens a la vue normale', 'zoom moins', 'enleve le zoom', 'annule le zoom', 'retire le zoom', 'vision normale', 'zoom normal'] },
+  cancel: { need: null, ex: ['annule', 'annule la cible', 'oublie', 'efface la cible', 'laisse tomber', 'plus de fleche', 'enleve la fleche', 'arrete de me guider', 'stop la cible', 'supprime la cible', 'cache la fleche'] },
+  show: { need: 'feat', ex: ['affiche feat', 'montre feat', 'montre moi feat', 'active feat', 'mets feat', 'remets feat', 'je veux voir feat', 'allume feat', 'fais apparaitre feat', 'ajoute feat', 'avec feat', 'feat oui', 'affiche moi feat'] },
+  hide: { need: 'feat', ex: ['cache feat', 'masque feat', 'enleve feat', 'retire feat', 'desactive feat', 'eteins feat', 'supprime feat', 'sans feat', 'je ne veux plus voir feat', 'je veux plus voir feat', 'pas de feat', 'fais disparaitre feat', 'efface feat', 'feat non', 'arrete feat', 'coupe feat'] },
+  pause: { need: null, ex: ['pause', 'arrete le temps', 'bloque le temps', 'fige le ciel', 'stop le temps', 'arrete le mouvement', 'bloque le mouvement', 'arrete tout', 'mets en pause', 'fige le temps', 'stop', 'arrete', 'immobilise le ciel'] },
+  play: { need: null, ex: ['reprends', 'relance le temps', 'continue', 'lecture', 'remets le temps en marche', 'debloque', 'relance', 'reprends le mouvement', 'fais tourner le ciel', 'play', 'repart'] },
+  faster: { need: null, ex: ['accelere', 'accelere le temps', 'plus vite', 'va plus vite', 'accelere le mouvement', 'encore plus vite', 'fais tourner plus vite', 'temps plus rapide'] },
+  slower: { need: null, ex: ['ralentis', 'moins vite', 'ralentis le temps', 'plus lentement', 'va moins vite', 'temps plus lent'] },
+  realtime: { need: null, ex: ['temps reel', 'vitesse normale', 'vitesse reelle', 'remets la vitesse normale'] },
+  now: { need: null, ex: ['maintenant', 'reviens a maintenant', 'heure actuelle', 'aujourd hui', 'remets l heure', 'retour au present', 'le ciel de maintenant', 'date actuelle', 'retour a l heure actuelle'] },
+  timeFwd: { need: null, ex: ['avance de num unit', 'avance d une unit', 'avance d un unit', 'dans num unit', 'plus num unit', 'avance le temps de num unit', 'va num unit plus tard', 'num unit plus tard', 'avance de unit', 'avance le temps d une unit', 'demain', 'la nuit prochaine'] },
+  timeBack: { need: null, ex: ['recule de num unit', 'recule d une unit', 'recule d un unit', 'reviens num unit en arriere', 'il y a num unit', 'moins num unit', 'retourne en arriere de num unit', 'num unit plus tot', 'recule le temps de num unit', 'hier', 'recule de unit', 'retour en arriere d une unit'] },
+  pollution: { need: null, ex: ['pollution num', 'pollution lumineuse num', 'pollution lumineuse a num', 'mets la pollution a num', 'bortle num', 'plus de pollution', 'moins de pollution', 'ciel de ville', 'ciel pur', 'ciel de campagne', 'ciel noir', 'pollution', 'augmente la pollution', 'diminue la pollution', 'enleve la pollution'] },
+  reliefUp: { need: null, ex: ['plus de relief', 'augmente le relief', 'relief', 'active le relief', 'mets du relief', 'relief maximum', 'trois dimensions', 'en 3d'] },
+  reliefDown: { need: null, ex: ['moins de relief', 'diminue le relief', 'enleve le relief', 'sans relief', 'pas de relief', 'coupe le relief'] },
+  moreNames: { need: null, ex: ['plus de noms', 'plus de noms d etoiles', 'davantage de noms', 'tous les noms', 'plus d etoiles nommees'] },
+  fewerNames: { need: null, ex: ['moins de noms', 'moins de noms d etoiles', 'que les etoiles brillantes', 'seulement les etoiles brillantes'] },
+  moon: { need: null, ex: ['va sur la lune', 'allons sur la lune', 'emmene moi sur la lune', 'je veux aller sur la lune', 'decolle', 'aller sur la lune', 'direction la lune', 'on va sur la lune', 'part sur la lune', 'mode lune', 'deplace moi sur la lune'] },
+  earth: { need: null, ex: ['retourne sur terre', 'rentre sur terre', 'ramene moi sur terre', 'retour sur la terre', 'reviens sur terre', 'retour sur terre', 'mode terre', 'rentrer a la maison', 'je veux rentrer sur terre'] },
+  roverIn: { need: null, ex: ['monte dans la jeep', 'en voiture', 'je veux conduire', 'prends la jeep', 'monte dans le rover', 'conduis la jeep', 'je monte', 'monter dans la jeep', 'on prend la jeep', 'installe moi dans la jeep'] },
+  roverOut: { need: null, ex: ['descends de la jeep', 'sors de la jeep', 'je descends', 'descendre', 'sortir de la jeep', 'quitte la jeep', 'descends du rover', 'je veux marcher'] },
+  station: { need: null, ex: ['retour a la station', 'retourne a la base', 'ramene moi a la station', 'rentre a la station', 'va a la station', 'retour a la base', 'retourne a la station'] },
+  toRover: { need: null, ex: ['va a la jeep', 'rejoins la jeep', 'amene moi a la jeep', 'ou est la jeep', 'emmene moi a la jeep', 'va au rover'] },
+  north: { need: null, ex: ['cale le nord', 'le nord est devant moi', 'recale le nord', 'recentre', 'le nord est ici', 'regle le nord', 'calibre la boussole', 'je regarde le nord'] },
+  silence: { need: null, ex: ['tais toi', 'silence', 'ne parle plus', 'arrete de parler', 'coupe la voix', 'chut', 'arrete de repeter', 'ne repete pas', 'pas de voix', 'sans la voix'] },
+  speak: { need: null, ex: ['parle', 'reponds moi a voix haute', 'active la voix', 'parle moi', 'remets la voix', 'reponses parlees'] },
+  what: { need: null, ex: ['qu est ce que c est', 'c est quoi', 'qu est ce que je regarde', 'quel est cet objet', 'quelle est cette etoile', 'comment s appelle cette etoile', 'c est quelle etoile', 'qu est ce que je vois', 'quel est ce point', 'identifie', 'c est quelle planete', 'quel est son nom'] },
+  help: { need: null, ex: ['aide', 'que puis je dire', 'quelles sont les commandes', 'qu est ce que je peux dire', 'aide moi', 'comment ca marche', 'que sais tu faire'] },
+};
+
+// formes canoniques : infinitifs, vouvoiement, synonymes -> une seule forme
+const CANON = [
+  [/\bqu est ce que c est\b/g, 'c est quoi'], [/\bqu est ce que\b/g, 'quoi'], [/\bqu est ce qu\b/g, 'quoi'],
+  [/\b(montrer|montrez|montres|fais voir|faites voir|fait voir)\b/g, 'montre'], [/\b(afficher|affichez|affiches)\b/g, 'affiche'],
+  [/\b(indiquer|indiquez|indiques)\b/g, 'indique'], [/\b(chercher|cherchez|recherche|rechercher)\b/g, 'cherche'],
+  [/\b(trouver|trouvez|localiser|localisez)\b/g, 'trouve'], [/\b(zoomer|zoomez|zoomes)\b/g, 'zoome'], [/\b(grossir|grossissez)\b/g, 'grossis'],
+  [/\b(agrandir|agrandissez)\b/g, 'agrandis'], [/\b(cacher|cachez)\b/g, 'cache'], [/\b(masquer|masquez)\b/g, 'masque'],
+  [/\b(enlever|enlevez|oter|otez|ote)\b/g, 'enleve'], [/\b(retirer|retirez)\b/g, 'retire'], [/\b(activer|activez)\b/g, 'active'],
+  [/\b(desactiver|desactivez)\b/g, 'desactive'], [/\b(accelerer|accelerez)\b/g, 'accelere'], [/\b(ralentir|ralentissez)\b/g, 'ralentis'],
+  [/\b(arreter|arretez|stopper|stoppez)\b/g, 'arrete'], [/\b(reprendre|reprenez)\b/g, 'reprends'], [/\b(avancer|avancez)\b/g, 'avance'],
+  [/\b(reculer|reculez)\b/g, 'recule'], [/\b(guider|guidez|diriger|dirige|dirigez)\b/g, 'guide'], [/\b(emmener|emmenez|amener|amenez|amene)\b/g, 'emmene'],
+  [/\b(voudrais|aimerais|souhaite|souhaiterais|veut|voudrait|aimerait|desire)\b/g, 'veux'], [/\b(aller|allez)\b/g, 'va'],
+  [/\b(monter|montez)\b/g, 'monte'], [/\b(descendre|descendez)\b/g, 'descends'], [/\b(mettre|mettez)\b/g, 'mets'],
+  [/\b(regarder|regardez)\b/g, 'regarde'], [/\b(voyons|voir)\b/g, 'voir'], [/\b(ou se situe|ou se place)\b/g, 'ou se trouve'],
+  [/\b(me|moi|nous|m)\b/g, ' '],
+];
+function canon(t) { for (const [re, r] of CANON) t = t.replace(re, r); return t.replace(/\s+/g, ' ').trim(); }
+
+// --- vectorisation TF-IDF (mots, paires de mots, trigrammes de lettres) ---
+function feats(t) {
+  const f = new Map();
+  const w = t.split(' ').filter(Boolean);
+  const add = (k, v) => f.set(k, (f.get(k) || 0) + v);
+  w.forEach((x, i) => { add('w:' + x, 1); if (i) add('b:' + w[i - 1] + '_' + x, 1.2); });
+  const s = ' ' + t + ' ';
+  for (let i = 0; i + 3 <= s.length; i++) add('c:' + s.slice(i, i + 3), 0.35);
+  return f;
+}
+class Classifier {
+  constructor() {
+    this.docs = [];
+    for (const [name, it] of Object.entries(INTENTS)) for (const e of it.ex) this.docs.push({ name, f: feats(canon(e)) });
+    const df = new Map();
+    for (const d of this.docs) for (const k of d.f.keys()) df.set(k, (df.get(k) || 0) + 1);
+    const N = this.docs.length;
+    this.idf = (k) => Math.log((N + 1) / ((df.get(k) || 0) + 1)) + 1;
+    for (const d of this.docs) d.v = this.weigh(d.f);
+  }
+  weigh(f) {
+    const v = new Map(); let n = 0;
+    for (const [k, x] of f) { const y = x * this.idf(k); v.set(k, y); n += y * y; }
+    n = Math.sqrt(n) || 1;
+    for (const [k, y] of v) v.set(k, y / n);
+    return v;
+  }
+  // renvoie les intentions triées par similarité
+  rank(t) {
+    const v = this.weigh(feats(canon(t)));
+    const best = new Map();
+    for (const d of this.docs) {
+      let s = 0;
+      for (const [k, y] of v) { const z = d.v.get(k); if (z) s += y * z; }
+      if (!best.has(d.name) || s > best.get(d.name)) best.set(d.name, s);
+    }
+    return [...best.entries()].sort((a, b) => b[1] - a[1]);
+  }
+}
 
 export class Voice {
   constructor(app, { onText }) {
@@ -54,6 +155,7 @@ export class Voice {
     this.onText = onText;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     this.supported = !!SR;
+    this.clf = new Classifier();
     this.listening = false;
     this.enabled = false;
     if (!SR) return;
@@ -116,7 +218,10 @@ export class Voice {
       const extra = { Soleil: ['le soleil'], Lune: ['la lune'], Terre: ['la terre'], 'Station spatiale ISS': ['station spatiale', 'i s s'] }[t.label || t.name] || [];
       add(t, [t.name, t.label || t.name, ...extra]);
     }
-    for (const t of app.searchList('stars')) add(t, [t.name]);
+    const ALIAS = { Polaris: ['etoile polaire', 'polaire', 'la polaire'], Vega: ['vega'], Sirius: ['sirius'], Betelgeuse: ['betelgeuse'], Arcturus: ['arcturus'] };
+    for (const t of app.searchList('stars')) add(t, [t.name, 'etoile ' + t.name, ...(ALIAS[t.name] || [])]);
+    const venus = app.searchList('planets').find((x) => x.key === 'Venus');
+    if (venus) add(venus, ['etoile du berger']);
     for (const t of app.searchList('dso')) {
       const [id, ...rest] = t.name.split(' ');
       const nm = rest.join(' ');
@@ -137,9 +242,10 @@ export class Voice {
     return out;
   }
 
+  // ---------- objets ----------
   findTarget(p) {
     const P = ' ' + p + ' ';
-    for (const e of this.index()) if (P.includes(' ' + e.k + ' ')) return e;
+    for (const e of this.index()) if (P.includes(' ' + e.k + ' ')) return { ...e, span: e.k };
     // approximatif (erreurs de reconnaissance) : fenêtres de 1 à 4 mots
     const words = p.split(' ');
     let best = null, bestScore = 0;
@@ -149,114 +255,139 @@ export class Voice {
       for (const e of this.index()) {
         if (Math.abs(e.k.length - w.length) > 3) continue;
         const sc = 1 - lev(w, e.k) / Math.max(w.length, e.k.length);
-        if (sc > bestScore) { bestScore = sc; best = e; }
+        if (sc > bestScore) { bestScore = sc; best = { ...e, span: w }; }
       }
     }
     return bestScore >= 0.78 ? best : null;
   }
 
-  // ---------- interprétation ----------
-  handle(alts) {
-    for (const a of alts) { if (this.exec(norm(a), a)) return; }
-    this.say(`Je n'ai pas compris : « ${alts[0]} »`);
+  // ---------- analyse d'une phrase ----------
+  parse(raw) {
+    let p = norm(raw).replace(/\bqu est ce (que|qu)\b/g, 'quoi').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
+    const slots = { raw, p };
+    // nombres
+    const m = p.match(/\b(\d+(?:[.,]\d+)?)\b/);
+    if (m) slots.num = parseFloat(m[1].replace(',', '.'));
+    else for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(p) && !/\b(un|une) (peu|fois)\b/.test(p)) { slots.num = v; break; }
+    // unité de temps
+    const u = p.match(/\b(minutes?|heures?|jours?|semaines?|mois|ans|an|annees?|siecles?)\b/);
+    if (u) slots.unit = u[1];
+    // élément affichable et objet céleste (le plus long l'emporte en cas de chevauchement)
+    const fm = FEATURES.find(([re]) => re.test(p));
+    const ft = this.findTarget(p);
+    let t = p;
+    if (fm) { const span = p.match(fm[0])[0]; slots.feat = { key: fm[1], label: fm[2], span }; }
+    if (ft) slots.obj = ft;
+    if (slots.feat && slots.obj) {
+      if (slots.feat.span.length >= slots.obj.span.length || /\b(les|des)\b/.test(p.split(slots.feat.span)[0].slice(-5))) delete slots.obj; else delete slots.feat;
+    }
+    // « va sur la Lune » / « retourne sur Terre » : un voyage, pas un objet à viser
+    if (slots.obj && /\b(va|vas|aller|allons|emmene|emmener|part|pars|partir|decolle|rentre|rentrer|retourne|retourner|reviens|revenir|ramene|retour|direction|deplace)\b.*\bsur (la )?(lune|terre)\b/.test(p)) delete slots.obj;
+    if (slots.obj) t = t.replace(slots.obj.span, ' obj ');
+    if (slots.feat) t = t.replace(slots.feat.span, ' feat ');
+    t = t.replace(/\b(minutes?|heures?|jours?|semaines?|mois|ans|an|annees?|siecles?)\b/g, ' unit ');
+    t = t.replace(/\b\d+(?:[.,]\d+)?\b/g, ' num ');
+    t = t.replace(/\b(deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|vingt|trente|cent|mille)\b/g, ' num ');
+    slots.template = t.replace(/\s+/g, ' ').trim();
+    return slots;
   }
 
-  exec(p, raw) {
+  handle(alts) {
+    let best = null;
+    for (const a of alts) {
+      const sl = this.parse(a);
+      if (!sl.p) continue;
+      const ranked = this.clf.rank(sl.template).map(([name, score]) => {
+        const need = INTENTS[name].need;
+        if ((need === 'obj' && !sl.obj) || (need === 'feat' && !sl.feat)) return [name, -1];
+        // l'élément trouvé dans la phrase oriente vers les ordres qui l'utilisent
+        return [name, score + ((need === 'obj' && sl.obj) || (need === 'feat' && sl.feat) ? 0.22 : 0)];
+      }).sort((a, b) => b[1] - a[1]);
+      let [name, score] = ranked[0];
+      // « plus de noms d'étoiles » = davantage de noms
+      if (sl.feat && sl.feat.key === 'starNames' && /\b(plus|davantage|tous)\b/.test(sl.p) && !/\b(cache|masque|enleve|retire|sans|desactive|ne)\b/.test(sl.p)) { name = 'moreNames'; score = 1; }
+      if (sl.feat && sl.feat.key === 'starNames' && /\bmoins\b/.test(sl.p)) { name = 'fewerNames'; score = 1; }
+      if (!best || score > best.score) best = { name, score, sl };
+    }
+    if (!best || best.score < 0.33) { this.say(`Je n'ai pas compris : « ${alts[0]} ». Dites « aide » pour des exemples.`); return; }
+    this.run(best.name, best.sl);
+  }
+
+  // ---------- exécution ----------
+  run(name, sl) {
     const app = this.app, moon = state.mode === 'moon';
-    if (!p) return false;
-    const ok = (msg) => { this.say(msg); app.menu && app.menu.build(); return true; };
-
-    if (has(p, /\b(aide|que (puis|peux) je dire|commandes)\b/)) {
-      return ok('Dites par exemple : où est Jupiter, zoom sur Saturne, montre la galaxie du Tourbillon, affiche les constellations, accélère le temps, va sur la Lune.');
-    }
-    // --- Lune / Terre / jeep ---
-    if (has(p, /\b(va|aller|allons|emmene|emmener|direction|partir|pars)\b.*\b(sur|vers) la lune\b/) && !moon) { app.switchMode('moon'); return ok('Direction la Lune.'); }
-    if (has(p, /\b(retour|retourne|retourner|reviens|revenir|rentre|rentrer)\b.*\bterre\b/) && moon) { app.switchMode('earth'); return ok('Retour sur Terre.'); }
-    if (moon && app.moon) {
-      if (has(p, /\b(monte|monter|grimpe|prends|prendre|conduis|conduire)\b.*\b(jeep|rover|voiture|vehicule)\b|\ben voiture\b/)) {
-        if (!app.moon.inRover) { app.moon.walkToRover(); app.moon.enterRover(); }
-        return ok('Vous êtes dans la jeep. Regardez le pavé devant vous pour conduire.');
+    const ok = (msg) => { this.say(msg); app.menu && app.menu.build(); };
+    const p = sl.p;
+    switch (name) {
+      case 'help': return ok('Dites par exemple : où est Jupiter, zoom sur Saturne, montre la galaxie du Tourbillon, affiche les constellations, c\'est quoi, accélère le temps, va sur la Lune.');
+      case 'silence': setState({ voiceReply: false }); return ok('Réponses parlées coupées.');
+      case 'speak': setState({ voiceReply: true }); return ok('Réponses parlées activées.');
+      case 'moon': if (moon) return ok('Vous êtes déjà sur la Lune.'); app.switchMode('moon'); return ok('Direction la Lune.');
+      case 'earth': if (!moon) return ok('Vous êtes déjà sur Terre.'); app.switchMode('earth'); return ok('Retour sur Terre.');
+      case 'roverIn': if (!moon || !app.moon) return ok('La jeep est sur la Lune.'); if (!app.moon.inRover) { app.moon.walkToRover(); app.moon.enterRover(); } return ok('Vous êtes dans la jeep. Le pavé devant vous sert à conduire.');
+      case 'roverOut': if (moon && app.moon && app.moon.inRover) { app.moon.exitRover(); return ok('Vous êtes descendu de la jeep.'); } return ok("Vous n'êtes pas dans la jeep.");
+      case 'station': if (!moon || !app.moon) return ok('La station est sur la Lune.'); app.moon.respawn(); return ok('Retour à la station.');
+      case 'toRover': if (!moon || !app.moon) return ok('La jeep est sur la Lune.'); app.moon.walkToRover(); return ok('Vous êtes à côté de la jeep.');
+      case 'north': app.head.alignYawTo(0); return ok('Le nord est maintenant devant vous.');
+      case 'pause': setState({ paused: true }); return ok('Temps en pause.');
+      case 'play': setState({ paused: false }); return ok('Le temps reprend.');
+      case 'faster': app.menu.shiftSpeed(1); return ok(`Le temps accélère : ${app.menu.fmtSpeed(state.timeSpeed)}.`);
+      case 'slower': app.menu.shiftSpeed(-1); return ok(`Le temps ralentit : ${app.menu.fmtSpeed(state.timeSpeed)}.`);
+      case 'realtime': setState({ timeSpeed: 1, paused: false }); return ok('Temps réel.');
+      case 'now': app.setNow(); setState({ timeSpeed: 1, paused: false }); return ok('Retour à maintenant.');
+      case 'timeFwd': case 'timeBack': {
+        let unit = sl.unit || (/\b(demain|hier)\b/.test(p) ? 'jour' : /nuit/.test(p) ? 'jour' : 'heure');
+        const n = sl.num || 1;
+        const sign = name === 'timeFwd' ? 1 : -1;
+        app.shiftTime(sign * n * UNITS[unit]);
+        const u = unit.replace(/s$/, '');
+        return ok(`${sign > 0 ? 'Avance' : 'Retour en arrière'} de ${n} ${u}${n > 1 && u !== 'mois' ? 's' : ''}.`);
       }
-      if (has(p, /\b(descends|descendre|sors|sortir|quitte|quitter)\b/) && app.moon.inRover) { app.moon.exitRover(); return ok('Vous êtes descendu de la jeep.'); }
-      if (has(p, /\b(station|base)\b/) && has(p, /\b(retour|retourne|reviens|va|aller|rentre)\b/)) { app.moon.respawn(); return ok('Retour à la station.'); }
-      if (has(p, /\b(va|aller|rejoins|rejoindre)\b.*\b(jeep|rover)\b/)) { app.moon.walkToRover(); return ok('Vous êtes à côté de la jeep.'); }
-    }
-    if (has(p, /\bnord\b/) && has(p, /\b(cale|caler|recale|recaler|recentre|recentrer|regle|regler|ici|devant)\b/)) { app.head.alignYawTo(0); return ok('Le nord est maintenant devant vous.'); }
-
-    // --- temps ---
-    if (has(p, /\b(pause|fige|figer|bloque|bloquer|stoppe)\b|arrete le temps|arreter le temps|stop le temps/)) { setState({ paused: true }); return ok('Temps en pause.'); }
-    if (has(p, /\b(reprends|reprendre|relance|relancer|continue|lecture|play)\b/)) { setState({ paused: false }); return ok('Le temps reprend.'); }
-    if (has(p, /temps reel/)) { setState({ timeSpeed: 1, paused: false }); return ok('Temps réel.'); }
-    if (has(p, /\bmaintenant\b|\baujourd hui\b|heure actuelle/)) { app.setNow(); setState({ timeSpeed: 1, paused: false }); return ok('Retour à maintenant.'); }
-    if (has(p, /\b(accelere|accelerer|plus vite)\b/)) { app.menu.shiftSpeed(1); return ok('Le temps accélère.'); }
-    if (has(p, /\b(ralentis|ralentir|moins vite)\b/)) { app.menu.shiftSpeed(-1); return ok('Le temps ralentit.'); }
-    const tm = p.match(/\b(avance|avancer|recule|reculer|retourne)\b.*\b(minute|heure|jour|semaine|mois|an|annee)s?\b/);
-    if (tm) {
-      const n = numberIn(p) || 1;
-      const unit = { minute: 60e3, heure: 3600e3, jour: 86400e3, semaine: 7 * 86400e3, mois: 30.44 * 86400e3, an: 365.25 * 86400e3, annee: 365.25 * 86400e3 }[tm[2]];
-      const sign = /recul|retourne/.test(tm[1]) ? -1 : 1;
-      app.shiftTime(sign * n * unit);
-      return ok(`${sign > 0 ? 'Avance' : 'Retour'} de ${n} ${tm[2]}${n > 1 && tm[2] !== 'mois' ? 's' : ''}.`);
-    }
-
-    // --- réglages ---
-    if (has(p, /pollution/)) {
-      const n = numberIn(p);
-      if (n) { setState({ bortle: Math.max(1, Math.min(9, Math.round(n))) }); return ok(`Pollution lumineuse : ${state.bortle}.`); }
-      if (has(p, /\b(plus|augmente)\b/)) { setState({ bortle: Math.min(9, state.bortle + 1) }); return ok(`Pollution lumineuse : ${state.bortle}.`); }
-      if (has(p, /\b(moins|diminue|baisse)\b/)) { setState({ bortle: Math.max(1, state.bortle - 1) }); return ok(`Pollution lumineuse : ${state.bortle}.`); }
-    }
-    if (has(p, /\brelief\b/)) {
-      const v = HIDE.test(p) || has(p, /\b(moins|diminue)\b/) ? Math.max(0, state.relief - 0.3) : Math.min(1, state.relief + 0.3);
-      setState({ relief: +v.toFixed(1) }); return ok(`Relief : ${Math.round(state.relief * 100)} %.`);
-    }
-    if (has(p, /noms? des etoiles|noms? d etoiles/) && has(p, /\b(plus|davantage|tous)\b/)) { setState({ starNames: true, starNameLevel: Math.min(4, state.starNameLevel + 1) }); return ok("Plus de noms d'étoiles."); }
-
-    // --- objet visé ---
-    const found = this.findTarget(p);
-    // --- afficher / masquer ---
-    const tg = TOGGLES.find(([re]) => re.test(p));
-    if (tg && (HIDE.test(p) || SHOW.test(p))) {
-      const [re, key, label] = tg;
-      const m = p.match(re)[0];
-      if (HIDE.test(p) || !found || m.length >= found.k.length) {
-        const on = !HIDE.test(p);
-        setState({ [key]: on });
-        return ok(`${on ? 'J\'affiche' : 'Je masque'} ${label}.`);
+      case 'pollution': {
+        let b = state.bortle;
+        if (sl.num) b = Math.round(sl.num);
+        else if (/ville/.test(p)) b = 8; else if (/pur|noir/.test(p) || /enleve/.test(p)) b = 1; else if (/campagne/.test(p)) b = 3;
+        else if (/moins|diminue/.test(p)) b--; else b++;
+        setState({ bortle: Math.max(1, Math.min(9, b)) });
+        return ok(`Pollution lumineuse : ${state.bortle} sur 9.`);
+      }
+      case 'reliefUp': setState({ relief: Math.min(1, +(state.relief + 0.3).toFixed(1)) }); return ok(`Relief : ${Math.round(state.relief * 100)} %.`);
+      case 'reliefDown': setState({ relief: Math.max(0, +(state.relief - 0.3).toFixed(1)) }); return ok(`Relief : ${Math.round(state.relief * 100)} %.`);
+      case 'moreNames': setState({ starNames: true, starNameLevel: Math.min(4, state.starNames ? state.starNameLevel + 1 : 1) }); return ok("Plus de noms d'étoiles.");
+      case 'fewerNames': setState({ starNameLevel: Math.max(0, state.starNameLevel - 1) }); return ok("Moins de noms d'étoiles.");
+      case 'show': case 'hide': {
+        const on = name === 'show';
+        setState({ [sl.feat.key]: on });
+        return ok(`${on ? "J'affiche" : 'Je masque'} ${sl.feat.label}.`);
+      }
+      case 'cancel': app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Cible annulée.');
+      case 'zoomOut': app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Zoom normal.');
+      case 'zoomIn': {
+        if (sl.num && sl.num > 1) app.manualZoom = Math.min(3000, sl.num); else app.zoomBy(2);
+        app.zoomTarget = app.manualZoom;
+        return ok(`Zoom fois ${Math.round(app.manualZoom * 10) / 10}.`);
+      }
+      case 'what': {
+        const o = app.hoverObj || app.pickHover();
+        if (!o) return ok('Je ne vois aucun objet connu sous le pointeur.');
+        return ok([o.name, ...o.details()].filter(Boolean).join('. ') + '.');
+      }
+      case 'target': case 'zoomObj': {
+        let t = sl.obj.t;
+        if (t.kind === 'body' && (t.key === 'Jupiter' || t.key === 'Saturn')) {
+          const sys = /\b(lunes|satellites|systeme|anneaux)\b/.test(p) && !(t.key === 'Saturn' && /anneaux/.test(p) && false);
+          const base = t;
+          t = { ...base, fit: () => (sys && base.key === 'Jupiter' ? base.fit() : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
+        }
+        app.setTarget(t);
+        const d = t.dir();
+        const below = d && state.mode === 'earth' && state.ground && d.y < 0 ? " Attention : sous l'horizon." : '';
+        const nm = t.label ? t.label.replace('\n', ' ') : t.name;
+        if (name === 'zoomObj' && t.fit()) return ok(`${nm} : suivez la flèche, le zoom démarrera dessus.${below}`);
+        if (name === 'zoomObj') return ok(`${nm} : suivez la flèche.${below}`);
+        return ok(`${nm} : suivez la flèche.${below}`);
       }
     }
-
-    // --- zoom ---
-    if (has(p, /\b(annule|annuler|efface|oublie)\b|plus de cible|stop la cible/)) { app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Cible annulée.'); }
-    if (has(p, /\b(dezoom|dezoome|dezoomer|zoom arriere|eloigne|reduis)\b|zoom (moins|plus petit)/)) {
-      app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Zoom normal.');
-    }
-    const wantZoom = has(p, /\b(zoom|zoome|zoomer|grossis|grossir|agrandis|agrandir|rapproche|rapprocher|de plus pres)\b/);
-    if (wantZoom && !found) {
-      const n = numberIn(p);
-      if (n && n > 1) { app.manualZoom = Math.min(3000, n); app.zoomTarget = app.manualZoom; return ok(`Zoom fois ${n}.`); }
-      app.zoomBy(2); return ok(`Zoom fois ${Math.round(app.manualZoom * 10) / 10}.`);
-    }
-    if (found) {
-      let t = found.t;
-      // « zoom sur Jupiter » : la planète ; « … et ses lunes / satellites » : tout le système
-      if (t.kind === 'body' && (t.key === 'Jupiter' || t.key === 'Saturn')) {
-        const sys = has(p, /\b(lunes|satellites|systeme)\b/);
-        const base = t;
-        t = { ...base, fit: () => (sys ? base.fit() : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
-      }
-      app.setTarget(t);
-      const d = t.dir();
-      let where = '';
-      if (d) {
-        const below = state.mode === 'earth' && state.ground && d.y < 0;
-        if (below) where = ' Attention : sous l\'horizon.';
-      }
-      const name = t.label ? t.label.replace('\n', ' ') : t.name;
-      if (wantZoom && t.fit()) return ok(`${name} : suivez la flèche, le zoom démarrera quand vous serez dessus.${where}`);
-      return ok(`${name} : suivez la flèche.${where}`);
-    }
-    if (tg && !HIDE.test(p) && !SHOW.test(p)) return false;
-    return false;
+    return ok("Je n'ai pas compris.");
   }
 }

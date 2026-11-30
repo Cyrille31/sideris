@@ -100,26 +100,32 @@ export class VRMenu {
       nb('headset', 610, 220, '👓 Casque', () => { this.page = 'headset'; });
       nb('mode', 840, 400, moon ? '🌍 Revenir sur Terre' : '🌙 Aller sur la Lune', () => app.switchMode(moon ? 'earth' : 'moon'));
     } else if (this.page === 'headset') {
+      const DISTS = [0.6, 1, 2, 5, 20, 0];
+      const di = Math.max(0, DISTS.indexOf(state.cursorDist));
       const rows = [
         ['ipd', 'Écart des yeux', `${Math.round(state.ipd * 1000)} mm`, () => setState({ ipd: Math.max(0.045, +(state.ipd - 0.001).toFixed(3)) }), () => setState({ ipd: Math.min(0.08, +(state.ipd + 0.001).toFixed(3)) })],
         ['diag', "Diagonale de l'écran", `${state.screenDiag.toFixed(1)} "`, () => setState({ screenDiag: Math.max(4, +(state.screenDiag - 0.1).toFixed(1)) }), () => setState({ screenDiag: Math.min(8, +(state.screenDiag + 0.1).toFixed(1)) })],
         ['fov', 'Champ de vision', `${state.fov}°`, () => setState({ fov: Math.max(50, state.fov - 2) }), () => setState({ fov: Math.min(110, state.fov + 2) })],
         ['dwell', 'Temps de fixation', `${state.dwell.toFixed(1)} s`, () => setState({ dwell: Math.max(0.6, +(state.dwell - 0.2).toFixed(1)) }), () => setState({ dwell: Math.min(3, +(state.dwell + 0.2).toFixed(1)) })],
+        ['cdist', 'Distance du pointeur', state.cursorDist > 0 ? `${state.cursorDist} m` : '∞', () => setState({ cursorDist: DISTS[Math.max(0, di - 1)] }), () => setState({ cursorDist: DISTS[Math.min(DISTS.length - 1, di + 1)] })],
       ];
-      items.push({ kind: 'text', x: 40, y: 110, h: 60, label: "Réglez l'écart pour que les deux pointeurs se superposent en un seul.", size: 28, color: '#9fb8e8' });
+      items.push({ kind: 'text', x: 40, y: 100, h: 60, label: "Réglez l'écart pour que les deux pointeurs se superposent en un seul.", size: 26, color: '#9fb8e8' });
       rows.forEach(([id, label, val, minus, plus], i) => {
-        const y = 190 + i * 120;
-        items.push({ kind: 'text', x: 60, y, h: 96, label, size: 34 });
-        items.push({ id: id + 'm', x: 620, y, w: 140, h: 96, label: '−', size: 44, repeat: true, onClick: () => { minus(); this.build(); } });
-        items.push({ kind: 'text', x: 860, y, h: 96, label: val, size: 36, align: 'center', bold: true, color: '#ffd166' });
-        items.push({ id: id + 'p', x: 960, y, w: 140, h: 96, label: '+', size: 44, repeat: true, onClick: () => { plus(); this.build(); } });
+        const y = 165 + i * 98;
+        items.push({ kind: 'text', x: 60, y, h: 84, label, size: 32 });
+        items.push({ id: id + 'm', x: 620, y, w: 140, h: 84, label: '−', size: 44, repeat: true, onClick: () => { minus(); this.build(); } });
+        items.push({ kind: 'text', x: 860, y, h: 84, label: val, size: 34, align: 'center', bold: true, color: '#ffd166' });
+        items.push({ id: id + 'p', x: 960, y, w: 140, h: 84, label: '+', size: 44, repeat: true, onClick: () => { plus(); this.build(); } });
       });
-      const tg = (id, x, label, key, extra = {}) => items.push({ id, x, y: 670, w: 380, h: 84, label, size: 28, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); if (key === 'voice') state.voice ? app.voice.start() : app.voice.stop(); this.build(); }, ...extra });
-      tg('voice', 40, app.voice.supported ? '🎤 Commandes vocales' : '🎤 (non disponible)', 'voice', { disabled: !app.voice.supported });
-      tg('voiceReply', 440, '🔊 Réponses parlées', 'voiceReply');
+      const tg = (id, x, label, key, extra = {}) => items.push({ id, x, y: 665, w: 228, h: 84, label, size: 23, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); if (key === 'voice') state.voice ? app.voice.start() : app.voice.stop(); this.build(); }, ...extra });
+      tg('voice', 40, app.voice.supported ? '🎤 Commandes\nvocales' : '🎤 (non\ndisponible)', 'voice', { disabled: !app.voice.supported });
+      tg('voiceReply', 280, '🔊 Réponses\nparlées', 'voiceReply');
+      tg('hoverId', 520, '🏷 Nom sous\nle pointeur', 'hoverId');
+      tg('hoverDetails', 760, 'ℹ️ Détails\nde l\'objet', 'hoverDetails');
+      tg('crouchOn', 1000, '🧎 Suivre\nl\'accroupi', 'crouchOn');
       const ped = app.moon && app.moon.pedometer;
       items.push({ kind: 'text', x: 40, y: 770, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
-      if (ped) items.push({ kind: 'text', x: 40, y: 810, h: 40, label: ped.enabled ? `Pas détectés : ${ped.steps} — cadence ${ped.cadence.toFixed(1)} pas/s` : 'Podomètre : accéléromètre non disponible', size: 24, color: '#9fb8e8' });
+      if (ped) items.push({ kind: 'text', x: 40, y: 810, h: 40, label: ped.enabled ? `Pas : ${ped.steps} (${ped.cadence.toFixed(1)}/s) — hauteur ${ped.height.toFixed(2)} m${ped.lastMove ? ` — dernier mouvement ${ped.lastMove.h > 0 ? '+' : ''}${ped.lastMove.h.toFixed(2)} m ${ped.lastMove.ok ? '✔' : '✘'}` : ''}` : 'Podomètre : accéléromètre non disponible', size: 22, color: '#9fb8e8' });
       items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
       const cats = [['planets', 'Système solaire'], ['stars', 'Étoiles'], ['dso', 'Ciel profond'], ['const', 'Constellations']];

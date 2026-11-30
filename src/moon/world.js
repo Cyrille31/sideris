@@ -64,7 +64,8 @@ export class MoonWorld {
     this.foot = 0;
     this.distSincePrint = 0;
     this.crouch = 0;
-    this.pedometer = new Pedometer(() => { if (!this.inRover) this.footStep(); });
+    this.pedometer = new Pedometer(() => { if (!this.inRover) this.footStep(); },
+      () => (app.head.sensor && app.head.hasRel ? { q: app.head.rel, screenOrient: app.head.screenOrient } : null));
 
     // HUD : pavé de conduite, bouton descendre, bouton monter
     this.pad = new Panel(512, 384, 0.46);
@@ -263,8 +264,8 @@ export class MoonWorld {
       const hop = Math.abs(Math.sin(this.bob)) * 0.05;
       // accroupissement : hauteur des yeux mesurée par les capteurs (touche C au clavier)
       const kc = this.app.head.keys.has('c');
-      const target = kc ? -0.85 : this.pedometer.height;
-      this.crouch += (target - this.crouch) * Math.min(1, dt * (kc ? 4 : 12));
+      const target = kc ? -0.85 : state.crouchOn ? this.pedometer.height : 0;
+      this.crouch += (target - this.crouch) * Math.min(1, dt * 5);
       const eyeH = Math.max(0.35, EYE + this.crouch);
       this.app.eye.set(this.player.x, this.player.y + eyeH + hop, this.player.z);
       // en se penchant vers le sol, on « regarde de plus près » : zoom progressif
