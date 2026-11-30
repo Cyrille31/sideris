@@ -3,7 +3,20 @@ import { Panel } from './panel.js';
 import { state, setState, STAR_NAME_MAGS } from '../state.js';
 
 const W = 1280, H = 960;
-const SPEEDS = [-3600, -600, -60, -10, -1, 1, 10, 60, 600, 3600, 86400];
+const DAY = 86400, MONTH = 30.44 * DAY, YEAR = 365.25 * DAY;
+export const SPEEDS = [-1000 * YEAR, -100 * YEAR, -10 * YEAR, -YEAR, -MONTH, -DAY, -3600, -600, -60, -10, -1, 1, 10, 60, 600, 3600, DAY, MONTH, YEAR, 10 * YEAR, 100 * YEAR, 1000 * YEAR];
+
+export function fmtSpeed(s) {
+  const a = Math.abs(s), sign = s < 0 ? '−' : '';
+  const n = (x) => (Math.round(x * 10) / 10).toLocaleString('fr-FR');
+  if (a === 1) return sign + 'Temps réel';
+  if (a < 60) return `${sign}×${n(a)}`;
+  if (a < 3600) return `${sign}${n(a / 60)} min/s`;
+  if (a < DAY * 0.99) return `${sign}${n(a / 3600)} h/s`;
+  if (a < MONTH * 0.99) return `${sign}${n(a / DAY)} j/s`;
+  if (a < YEAR * 0.99) return `${sign}${n(a / MONTH)} mois/s`;
+  return `${sign}${n(a / YEAR)} an${a >= 1.99 * YEAR ? 's' : ''}/s`;
+}
 
 export class VRMenu {
   constructor(app) {
@@ -17,12 +30,7 @@ export class VRMenu {
 
   fmtSpeed(s) {
     if (state.paused) return 'Pause';
-    const a = Math.abs(s), sign = s < 0 ? '−' : '';
-    if (a === 1) return sign + 'Temps réel';
-    if (a < 60) return `${sign}×${a}`;
-    if (a < 3600) return `${sign}${a / 60} min/s`;
-    if (a < 86400) return `${sign}${a / 3600} h/s`;
-    return `${sign}${a / 86400} j/s`;
+    return fmtSpeed(s);
   }
 
   build() {
@@ -60,8 +68,8 @@ export class VRMenu {
         toggle('planets', 'Planètes'),
         moon ? { id: 'station', label: 'Retour à\nla station', onClick: () => app.moon && app.moon.respawn() } : toggle('ground', 'Sol (Terre)'),
         moon ? { id: 'jeep', label: app.moon && app.moon.inRover ? 'Descendre\nde la jeep' : 'Aller à\nla jeep', onClick: () => { app.moon && (app.moon.inRover ? app.moon.exitRover() : app.moon.walkToRover()); this.build(); } } : toggle('atmosphere', 'Atmosphère'),
-        toggle('galaxies', 'Galaxies'),
-        toggle('nebulae', 'Nébuleuses\n& amas'),
+        toggle('dso', 'Galaxies &\nnébuleuses'),
+        toggle('dsoNames', 'Noms galaxies\n& nébuleuses'),
         toggle('iss', 'Station spatiale\n(ISS)', { disabled: moon }),
         toggle('satellites', 'Satellites', { disabled: moon }),
         { id: 'north', label: 'Caler le nord\ndevant moi', onClick: () => app.head.alignYawTo(0) },
@@ -148,8 +156,9 @@ export class VRMenu {
   }
 
   shiftSpeed(dir) {
-    let i = SPEEDS.indexOf(state.timeSpeed);
-    if (i < 0) i = 5;
+    let i = SPEEDS.findIndex((x) => x >= state.timeSpeed - 1e-6);
+    if (i < 0) i = SPEEDS.length - 1;
+    if (SPEEDS[i] !== state.timeSpeed && dir > 0) i--;
     i = Math.max(0, Math.min(SPEEDS.length - 1, i + dir));
     setState({ timeSpeed: SPEEDS[i], paused: false });
   }

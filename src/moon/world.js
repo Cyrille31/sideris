@@ -246,7 +246,11 @@ export class MoonWorld {
       const d = this.pedometer.advance(dt);
       if (d > 0) {
         // direction lissée (les petits mouvements de tête ne font pas zigzaguer)
-        this.walkDir = this.walkDir ? this.walkDir.lerp(f, Math.min(1, dt * 4)).normalize() : f.clone();
+        // au départ d'une marche, on part droit devant (et non dans la direction de la marche précédente)
+        const nowT = performance.now();
+        if (!this.walkDir || nowT - (this.lastWalkT || 0) > 600) this.walkDir = f.clone();
+        else this.walkDir.lerp(f, Math.min(1, dt * 4)).normalize();
+        this.lastWalkT = nowT;
         move.addScaledVector(this.walkDir, d);
       }
       if (move.lengthSq() > 0) {

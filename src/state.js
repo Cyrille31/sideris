@@ -6,7 +6,8 @@ const DEFAULTS = {
   moonSite: 'tranquility',
   dateMode: 'now',          // 'now' | 'custom'
   customDate: null,
-  stereo: true,
+  stereo: true,             // false = mode 2D (écran, doigts)
+  sensors2d: true,          // mode 2D : suivre aussi l'orientation du téléphone
   ipd: 0.064,
   fov: 85,
   screenDiag: 6.5,          // diagonale de l'écran (pouces), pour placer les images sous les lentilles
@@ -26,8 +27,8 @@ const DEFAULTS = {
   atmosphere: true,
   iss: true,
   satellites: false,
-  galaxies: true,
-  nebulae: true,
+  dso: true,                // galaxies, nébuleuses et amas
+  dsoNames: false,          // … et leurs noms
   relief: 0,                // 0..1
   timeSpeed: 1,
   paused: false,
@@ -54,6 +55,7 @@ function load() {
 
 export const state = load();
 if (!state.v2) { state.voiceReply = false; state.v2 = true; }
+if (!state.v3) { if (state.galaxies !== undefined) state.dsoNames = !!state.galaxies; state.dso = true; delete state.galaxies; delete state.nebulae; state.v3 = true; }
 // valeurs non persistées
 state.paused = false;
 state.timeSpeed = 1;

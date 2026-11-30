@@ -17,7 +17,7 @@ export function buildSkyDome() {
         float scatFrac = clamp((B - Bp) / max(B, 1.0), 0.0, 1.0);
         float disp = clamp(log(max(B, 1.0) / 40.0) / log(10.0) / 7.2, 0.0, 1.0);
         float L = pow(disp, 1.6) * 1.15;
-        vec3 cp = vec3(0.46, 0.38, 0.30);
+        vec3 cp = vec3(0.17, 0.25, 0.52); // ciel pollué : bleu nuit
         vec3 cb = vec3(0.30, 0.50, 1.0);
         vec3 col = normalize(mix(cp, cb, scatFrac)) * 1.25;
         float sunAlt = degrees(asin(clamp(uSunDir.y, -1.0, 1.0)));

@@ -53,17 +53,47 @@ export class HeadTracker {
 
     this.startSensors();
 
-    // souris (glisser) pour tester sur ordinateur
-    let drag = null;
-    dom.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') drag = { x: e.clientX, y: e.clientY }; });
-    window.addEventListener('pointerup', () => { drag = null; });
+    // Souris (ordinateur) et doigts (mode 2D) :
+    //  - un doigt / la souris : on fait glisser le ciel ;
+    //  - deux doigts : pincer pour zoomer ;
+    //  - toucher bref : clic à cet endroit (onTap).
+    const ptrs = new Map();
+    let pinch0 = null, downT = 0, moved = 0;
+    dom.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' && !this.touchLook) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) { downT = performance.now(); moved = 0; }
+      if (ptrs.size === 2) { const [p, q] = [...ptrs.values()]; pinch0 = Math.hypot(p.x - q.x, p.y - q.y); }
+    });
+    const up = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) pinch0 = null;
+      if (ptrs.size === 0 && moved < 10 && performance.now() - downT < 400) { this.dragged = false; this.onTap && this.onTap(e.clientX, e.clientY, e.pointerType); }
+      else if (ptrs.size === 0) this.dragged = true;
+    };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     window.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      const k = 0.0035 * (this.zoomScale || 1);
-      this.mouse.yaw -= (e.clientX - drag.x) * k;
-      this.mouse.pitch = THREE.MathUtils.clamp(this.mouse.pitch - (e.clientY - drag.y) * k, -1.55, 1.55);
-      drag = { x: e.clientX, y: e.clientY };
-      this.dragged = true;
+      const prev = ptrs.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      prev.x = e.clientX; prev.y = e.clientY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (ptrs.size === 2 && pinch0) {
+        const [p, q] = [...ptrs.values()];
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d > 10) { this.onPinch && this.onPinch(d / pinch0); pinch0 = d; }
+        return;
+      }
+      if (ptrs.size !== 1) return;
+      // on « attrape » le ciel : il suit le doigt
+      const k = (this.fovRad || 1.4) / (window.innerHeight || 800);
+      if (this.sensor && this.hasRel && this.useSensors) this.yawOffset += dx * k;
+      else {
+        this.mouse.yaw += dx * k;
+        this.mouse.pitch = THREE.MathUtils.clamp(this.mouse.pitch + dy * k, -1.55, 1.55);
+      }
     });
     this.keys = new Set();
     window.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
@@ -119,7 +149,7 @@ export class HeadTracker {
 
   update(dt) {
     dt = Math.max(dt, 1 / 240);
-    if (this.sensor && this.hasRel) {
+    if (this.sensor && this.hasRel && this.useSensors !== false) {
       this.source = this.genericRel() ? 'gyroscope (Sensor API)' : 'DeviceOrientation';
       // --- recalage lent du nord par la boussole ---
       if (this.hasAbs && performance.now() - this.absT < 1000) {

@@ -75,7 +75,11 @@
       </section>
       <section>
         <h2>Casque</h2>
-        <label class="chk"><input type="checkbox" id="stereo" /> Affichage stéréoscopique (casque pour téléphone)</label>
+        <div class="seg" id="displaySeg">
+          <button type="button" data-v="vr">👓 Casque VR (stéréo)</button>
+          <button type="button" data-v="2d">📱 Écran 2D</button>
+        </div>
+        <label class="chk" id="sensors2dRow"><input type="checkbox" id="sensors2d" /> 2D : suivre aussi les mouvements du téléphone (sinon : un doigt pour déplacer, deux doigts pour zoomer)</label>
         <label>Champ de vision : <b id="fovV"></b>°<input id="fov" type="range" min="50" max="110" step="1" /></label>
         <label>Écart des yeux : <b id="ipdV"></b> mm<input id="ipd" type="range" min="45" max="80" step="1" /></label>
         <label>Diagonale de l'écran du téléphone : <b id="screenDiagV"></b> pouces<input id="screenDiag" type="range" min="4" max="8" step="0.1" />

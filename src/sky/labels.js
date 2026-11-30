@@ -73,20 +73,21 @@ export class LabelSet {
         attribute vec3 aPos; attribute vec4 aUv; attribute vec2 aSize; attribute vec2 aOff;
         attribute float aCat; attribute float aMag; attribute float aVis;
         uniform vec2 uViewport; uniform float uCatOn[8]; uniform float uCatMag[8]; uniform float uScale;
-        varying vec2 vUv;
+        varying vec2 vUv; varying float vA;
         void main() {
           int c = int(aCat + 0.5);
           float on = 0.0; float mm = 0.0;
           for (int k = 0; k < 8; k++) { if (k == c) { on = uCatOn[k]; mm = uCatMag[k]; } }
           vec4 clip = projectionMatrix * modelViewMatrix * vec4(aPos, 1.0);
-          if (on < 0.5 || aMag > mm || aVis < 0.5 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          if (on < 0.01 || aMag > mm || aVis < 0.5 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec2 px = (position.xy * aSize + vec2(aOff.x, aOff.y)) * uScale;
           clip.xy += px * 2.0 / uViewport * clip.w;
           gl_Position = clip;
+          vA = on;
           vUv = aUv.xy + vec2(position.x, position.y + 0.5) * aUv.zw;
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D map; varying vec2 vUv;
+        uniform sampler2D map; varying vec2 vUv; varying float vA;
         void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.02) discard; gl_FragColor = vec4(t.rgb, t.a * 0.92); }`,
       transparent: true, depthTest: false, depthWrite: false,
     }));

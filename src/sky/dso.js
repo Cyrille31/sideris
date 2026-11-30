@@ -58,10 +58,11 @@ export class DSO {
           float area = max(aSz.x * aSz.y * 4.0 * 4.25e10, 1.0); // arcsec²
           float sb = aMag + 2.5 * log(area) / log(10.0) + extinction(d0);
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0) + 0.0; // nL -> mag/arcsec² approx
-          float vis = clamp((skyMag - sb + 3.2) / 4.0, 0.0, 1.0);
+          float vis = clamp((skyMag - sb + 4.5) / 3.5, 0.0, 1.0);
+          vis = max(vis, 0.28 * smoothstep(17.0, 19.5, skyMag)); // reste visible sauf en plein jour / ciel urbain
           vBright = vis * on;
           // agrandissement minimal pour rester visible quand on dézoome
-          float minAng = 0.0035 / uZoom;
+          float minAng = 0.006 / uZoom;
           float sx = max(aSz.x, minAng), sy = max(aSz.y, minAng * aSz.y / aSz.x);
           vRatio = aSz.y / aSz.x;
           vec3 p = aC + aE * position.x * sx * 1.6 + aN * position.y * sy * 1.6;
@@ -102,7 +103,7 @@ export class DSO {
             a = smoothstep(0.25, 0.75, f * exp(-r * r * 1.2) * 1.6) * (0.7 + 0.6 * f2);
             col = t == 7 ? vec3(0.55, 0.7, 1.0) : mix(vec3(1.0, 0.35, 0.45), vec3(0.6, 1.0, 0.9), f2 * 0.6 * (t == 6 ? 1.0 : 0.4));
           }
-          a *= vBright * (1.0 - smoothstep(1.0, 1.6, r));
+          a *= vBright * 1.7 * (1.0 - smoothstep(1.0, 1.6, r));
           if (a < 0.003) discard;
           gl_FragColor = vec4(col * a, 1.0);
         }`,

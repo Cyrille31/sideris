@@ -52,7 +52,10 @@ export class App {
     this.gamepad = { x: 0, y: 0, pressed: false };
     this.fps = 0;
     window.addEventListener('resize', () => this.resize());
-    canvas.addEventListener('pointerup', (e) => { if (!this.head.dragged || e.pointerType !== 'mouse') this.tap = true; this.head.dragged = false; });
+    // casque : toucher l'écran = cliquer sous le pointeur ; 2D : cliquer à l'endroit touché
+    canvas.addEventListener('pointerup', (e) => { if (state.stereo && e.pointerType !== 'mouse') this.tap = true; });
+    this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else this.tapAt = { x, y }; };
+    this.head.onPinch = (r) => { if (!state.stereo) { this.target = this.target && !this.target.auto ? this.target : null; this.locked = false; this.zoomBy(r); this.zoom = this.zoomTarget; } };
   }
 
   get simDate() { return new Date(this.simTime); }
@@ -178,25 +181,40 @@ export class App {
 
   applyState() {
     const moon = state.mode === 'moon';
-    this.cons.lines.visible = state.constLines;
-    this.cons.art.visible = state.constArt;
-    this.gridEq.visible = state.gridEq;
-    this.gridAz.visible = state.gridAz;
-    this.ecl.visible = state.ecliptic;
-    this.milky.visible = state.milkyWay;
     this.earthGround.group.visible = !moon && state.ground;
     const lu = this.celLabels.uniforms;
-    lu.uCatOn.value[0] = state.starNames ? 1 : 0;
     lu.uCatMag.value[0] = STAR_NAME_MAGS[state.starNameLevel] ?? 2.5;
-    lu.uCatOn.value[1] = state.constNames ? 1 : 0;
-    lu.uCatOn.value[2] = state.galaxies ? 1 : 0;
-    lu.uCatOn.value[3] = state.nebulae ? 1 : 0;
     lu.uCatMag.value[2] = lu.uCatMag.value[3] = 7.6;
-    this.dso.uniforms.uKindOn.value = [state.galaxies ? 1 : 0, state.nebulae ? 1 : 0, state.nebulae ? 1 : 0];
+    // les éléments apparaissent / disparaissent en fondu (voir updateFades)
+    this.fadeTarget = {
+      constLines: state.constLines, constArt: state.constArt, constNames: state.constNames, starNames: state.starNames,
+      gridEq: state.gridEq, gridAz: state.gridAz, ecliptic: state.ecliptic, milkyWay: state.milkyWay, dso: state.dso, dsoNames: state.dsoNames,
+    };
+    if (!this.fades) { this.fades = {}; for (const k in this.fadeTarget) this.fades[k] = this.fadeTarget[k] ? 1 : 0; this.updateFades(0); }
     if (this.stars.relief !== state.relief) this.stars.setRelief(state.relief);
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uAtmo.value = !moon && state.atmosphere ? 1 : 0;
     this.menu && this.menu.build();
+  }
+
+  // fondu de 2 secondes pour les éléments qu'on affiche ou masque
+  updateFades(dt) {
+    const F = this.fades;
+    for (const k in this.fadeTarget) F[k] = THREE.MathUtils.clamp(F[k] + (this.fadeTarget[k] ? 1 : -1) * dt / 2, 0, 1);
+    const ease = (x) => x * x * (3 - 2 * x);
+    const setGroup = (obj, f) => {
+      obj.visible = f > 0;
+      obj.traverse((o) => { if (o.material && o.material.opacity !== undefined) { if (o.userData.op0 === undefined) o.userData.op0 = o.material.opacity; o.material.opacity = o.userData.op0 * f; } });
+    };
+    setGroup(this.cons.lines, ease(F.constLines));
+    this.cons.art.visible = F.constArt > 0; this.cons.art.material.uniforms.uOpacity.value = ease(F.constArt);
+    setGroup(this.gridEq, ease(F.gridEq)); setGroup(this.gridAz, ease(F.gridAz)); setGroup(this.ecl, ease(F.ecliptic));
+    this.milky.visible = F.milkyWay > 0; this.milky.material.uniforms.uGain.value = ease(F.milkyWay);
+    const lu = this.celLabels.uniforms.uCatOn.value;
+    lu[0] = ease(F.starNames); lu[1] = ease(F.constNames); lu[2] = lu[3] = ease(F.dsoNames);
+    const d = ease(F.dso);
+    this.dso.uniforms.uKindOn.value = [d, d, d];
+    this.dso.mesh.visible = d > 0;
   }
 
   resize() {
@@ -206,6 +224,26 @@ export class App {
   }
 
   zoomBy(f) { this.manualZoom = THREE.MathUtils.clamp(this.manualZoom * f, 1, 3000); if (!this.locked) this.zoomTarget = this.manualZoom; }
+
+  // mode 2D : toucher un bouton du menu, ou un astre pour l'identifier
+  handleTapAt({ x, y }) {
+    const ndc = new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+    const rc = new THREE.Raycaster();
+    this.hudCam.updateMatrixWorld();
+    rc.setFromCamera(ndc, this.hudCam);
+    const targets = [this.menu.panel.mesh, this.menuTab, ...(this.moon && state.mode === 'moon' ? this.moon.hudTargets() : [])].filter((m) => m.visible);
+    const h = rc.intersectObjects(targets, false)[0];
+    if (h && h.object.userData.panel) {
+      const it = h.object.userData.panel.itemAt(h.uv);
+      if (it) { it.onClick(); h.object.userData.panel.dirty = true; }
+      return;
+    }
+    // un astre près de l'endroit touché ?
+    this.skyCam.updateMatrixWorld();
+    rc.setFromCamera(ndc, this.skyCam);
+    const o = this.pickHover(rc.ray.direction.clone().normalize(), 4);
+    if (o) this.showToast([o.name, ...o.details()].filter(Boolean).join(' · '), 5000);
+  }
 
   // ---------- recherche ----------
   bodyTarget(name) {
@@ -269,24 +307,35 @@ export class App {
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
     this.pollGamepad();
+    if (this.fades) this.updateFades(dt);
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     if (!state.paused) this.simTime += dt * 1000 * state.timeSpeed;
     const date = this.simDate;
     const moonMode = state.mode === 'moon';
     const site = this.site();
-    this.sky.update(date, state.mode, site);
+    // au-delà d'un jour par seconde, le ciel est figé par rapport aux étoiles lointaines :
+    // seuls le Soleil, la Lune et les planètes se déplacent
+    const fast = !state.paused && Math.abs(state.timeSpeed) >= 86400;
+    if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
+    if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
+    if (!this.frameLock || !this.sky.toWorldFn) this.sky.update(date, state.mode, site);
+    else this.sky.update(date, state.mode, site, this.frameLock);
+    if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     this.celestial.matrix.copy(this.sky.celestialMatrix);
     this.celestial.matrixWorldNeedsUpdate = true;
     this.skyScene.updateMatrixWorld();
 
     // uniformes du ciel
-    skyUniforms.uSunDir.value.copy(this.sky.sunWorld);
-    skyUniforms.uMoonDir.value.copy(this.sky.moonWorld);
+    skyUniforms.uSunDir.value.copy(this.frameLock ? new THREE.Vector3(0, -1, 0) : this.sky.sunWorld);
+    skyUniforms.uMoonDir.value.copy(this.frameLock ? new THREE.Vector3(0, -1, 0) : this.sky.moonWorld);
     skyUniforms.uMoonPhase.value = this.sky.moonPhaseAngle;
     const pr = this.renderer.getPixelRatio();
     skyUniforms.uPx.value = pr;
 
     // tête et regard
+    this.head.useSensors = state.stereo || state.sensors2d;
+    this.head.touchLook = !state.stereo;
+    this.head.fovRad = (state.fov * D2R) / this.zoom;
     const qHead = this.head.update(dt).clone();
     this.updateZoomAndView(dt, qHead);
     skyUniforms.uZoom.value = this.zoom;
@@ -484,6 +533,7 @@ export class App {
     mp.rotation.set(-ang, 0, 0);
     this.menuRoot.updateMatrixWorld();
 
+    if (this.tapAt) { this.handleTapAt(this.tapAt); this.tapAt = null; }
     // rayon du regard
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
     this.raycaster.set(this.eye, fwd);
@@ -526,21 +576,22 @@ export class App {
     }
 
     // flèche vers la cible
-    const tdir = this.target ? this.target.dir() : null;
+    const tdir = this.target && !this.target.auto ? this.target.dir() : null;
     if (tdir) {
       const ad = this.apparentDir(tdir, qHead);
       const ring = this.target.size() * this.zoom;
-      this.arrow.update(this.eye, qHead, ad, this.target.name, ring, D);
+      this.arrow.update(this.eye, qHead, ad, this.target.name, this.locked && this.zoom > 3 ? 1 : ring, D);
       // indique si la cible est sous l'horizon
       if (state.mode === 'earth' && state.ground && tdir.y < 0) this.arrow.setText(`${this.target.name} (sous l'horizon)`);
     } else this.arrow.update(this.eye, qHead, null);
 
     // identification de l'objet sous le pointeur
     const menuOpen = mp.visible || hits.length > 0;
-    if (state.hoverId && !menuOpen) {
+    if (!menuOpen) {
       this.hoverClock += dt;
       if (this.hoverClock > 0.12 || !this.hoverObj) { this.hoverClock = 0; this.hoverObj = this.pickHover(); }
-      const o = this.hoverObj;
+      this.dwellZoom(dt);
+      const o = state.hoverId && this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null;
       if (o) {
         const wd = o.dir();
         if (wd) {
@@ -549,6 +600,25 @@ export class App {
         } else this.hover.update(this.eye, qHead, null);
       } else this.hover.update(this.eye, qHead, null);
     } else { this.hover.update(this.eye, qHead, null); this.hoverObj = null; }
+  }
+
+  // En restant ~2 s sur une galaxie, une nébuleuse, un amas, la Lune ou une planète,
+  // le zoom démarre comme pour un objet recherché ; il se défait quand on regarde ailleurs.
+  dwellZoom(dt) {
+    const o = this.hoverObj;
+    if (this.target && this.target.auto && !this.locked && this.zoom < 1.2 && this.autoArmed) { this.target = null; this.autoArmed = false; }
+    if (this.target && this.target.auto && this.locked) this.autoArmed = true;
+    if (this.target || !o || !(o.kind === 'dso' || (o.kind === 'body' && o.key !== 'Sun'))) { this.dwellObj = null; this.dwellT = 0; return; }
+    if (this.dwellObj !== o.name) { this.dwellObj = o.name; this.dwellT = 0; return; }
+    this.dwellT += dt;
+    if (this.dwellT < 2.0) return;
+    const r = o.radius();
+    this.target = { name: o.name, kind: o.kind, auto: true, dir: o.dir, size: () => o.radius(),
+      fit: () => (o.key === 'Jupiter' ? this.bodyTarget('Jupiter').fit() : Math.max(o.radius() * 2 * (o.key === 'Saturn' ? 2.6 : 1.4), 0.004)) };
+    void r;
+    this.locked = false; this.autoArmed = false;
+    this.dwellObj = null; this.dwellT = 0;
+    this.menu && this.menu.build();
   }
 
   // ---------- identification au pointeur ----------
@@ -573,21 +643,23 @@ export class App {
     return c;
   }
 
-  pickHover() {
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
+  pickHover(dirOverride = null, limDeg = 2.6) {
+    const fwd = dirOverride || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
     const rot = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld);
-    const lim = THREE.MathUtils.degToRad(2.6) / this.zoom; // ≈ 2,6° à l'écran
+    const lim = THREE.MathUtils.degToRad(limDeg) / this.zoom; // ≈ 2,6° à l'écran
     let best = null, bestScore = Infinity;
     const w = new THREE.Vector3();
     const consider = (o, dir, mag, radius) => {
       const a = dir.angleTo(fwd);
       if (a > lim + radius) return;
       if (state.mode === 'earth' && state.ground && dir.y < -0.01) return;
-      const score = Math.max(0, a - radius) / lim + mag * 0.04; // les objets brillants l'emportent
+      let score = Math.max(0, a - radius) / lim + mag * 0.04; // les objets brillants l'emportent
+      // pointeur à l'intérieur d'une galaxie ou d'une nébuleuse : elle passe avant les étoiles faibles qu'elle contient
+      if (o.kind === 'dso' && a < radius * 0.9) score = Math.min(score, 0.05);
       if (score < bestScore) { bestScore = score; best = o; }
     };
     for (const o of this.hoverCandidates()) {
-      if (o.kind === 'dso' && !(state.galaxies || state.nebulae)) continue;
+      if (o.kind === 'dso' && !state.dso) continue;
       w.copy(o.local).applyMatrix4(rot);
       consider(o, w, o.mag, o.radius());
     }

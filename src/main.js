@@ -14,7 +14,7 @@ const TOGGLES = [
   ['constLines', 'Lignes des constellations'], ['constArt', 'Dessins des constellations'], ['constNames', 'Noms des constellations'],
   ['starNames', "Noms des étoiles"], ['gridEq', 'Grille équatoriale (pôles)'], ['gridAz', 'Grille azimutale (zénith)'],
   ['ecliptic', "Plan de l'écliptique"], ['milkyWay', 'Voie lactée'], ['planets', 'Planètes'], ['ground', 'Sol (la Terre)'],
-  ['atmosphere', 'Atmosphère'], ['iss', 'Station spatiale (ISS)'], ['satellites', 'Satellites'], ['galaxies', 'Galaxies'], ['nebulae', 'Nébuleuses et amas'],
+  ['atmosphere', 'Atmosphère'], ['iss', 'Station spatiale (ISS)'], ['satellites', 'Satellites'], ['dso', 'Galaxies, nébuleuses et amas'], ['dsoNames', 'Noms des galaxies et nébuleuses'],
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -81,8 +81,12 @@ function setupForm() {
   $('cursorDist').value = String(state.cursorDist);
   $('cursorDist').onchange = () => setState({ cursorDist: +$('cursorDist').value });
   for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
-  $('stereo').checked = state.stereo;
-  $('stereo').onchange = () => setState({ stereo: $('stereo').checked });
+  const dbtn = [...$('displaySeg').querySelectorAll('button')];
+  const drefresh = () => { dbtn.forEach((b) => b.classList.toggle('on', (b.dataset.v === 'vr') === state.stereo)); $('sensors2dRow').style.display = state.stereo ? 'none' : ''; };
+  dbtn.forEach((b) => { b.onclick = () => { setState({ stereo: b.dataset.v === 'vr' }); drefresh(); }; });
+  drefresh();
+  $('sensors2d').checked = state.sensors2d;
+  $('sensors2d').onchange = () => setState({ sensors2d: $('sensors2d').checked });
 }
 
 function fillSearch() {
@@ -140,7 +144,7 @@ async function launch() {
   await app.enterMode(state.mode);
   app.resize();
   if (!running) { app.start(); running = true; }
-  if (!('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches) toast('Glissez la souris pour regarder. Baissez les yeux (flèche ↓) pour le menu.', 5000);
+  if (!state.stereo || !('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches) toast(state.stereo ? 'Glissez la souris pour regarder. Baissez les yeux (flèche ↓) pour le menu.' : 'Un doigt pour déplacer, deux doigts pour zoomer, touchez un astre pour l\'identifier. Faites glisser vers le haut pour voir le menu sous l\'horizon.', 6000);
 }
 
 function showLauncher() {

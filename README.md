@@ -24,14 +24,17 @@ Le ciel réel pour un lieu et une date donnés (catalogue HYG : ~25 800 étoiles
 | Grille azimutale | partant du zénith, + points cardinaux |
 | Écliptique | plan de l'écliptique J2000 |
 | Voie lactée | contours d3-celestial (5 niveaux de densité) |
-| Planètes | positions astronomy-engine, phases, textures, satellites galiléens, anneaux de Saturne |
+| Planètes | positions astronomy-engine, phases, textures, satellites galiléens (cachés derrière Jupiter), anneaux de Saturne avec occultation et ombres |
 | Sol (la Terre) | masquable pour voir les étoiles sous l'horizon |
 | Pollution lumineuse | échelle de Bortle 1→9, **plus** la lumière de la Lune (phase, hauteur, distance angulaire, modèle Krisciunas & Schaefer), le crépuscule et le jour |
 | Station spatiale, satellites | TLE CelesTrak (SGP4), ombre de la Terre |
-| Galaxies, nébuleuses, amas | catalogue Messier + quelques objets célèbres, rendus procéduraux |
+| Galaxies, nébuleuses, amas | catalogue Messier + quelques objets célèbres, rendus procéduraux ; un bouton pour les objets, un autre pour leurs noms |
 
 Autres fonctions :
-- **Temps** : pause, accélérer (jusqu'à 1 jour/s), remonter le temps, ±1 h, +1 j, « Maintenant ».
+- **Fondus** : chaque élément apparaît ou disparaît en 2 secondes.
+- **Zoom au regard** : en restant ~2 s sur une galaxie, une nébuleuse, la Lune ou une planète, le zoom démarre ; il se défait quand on regarde ailleurs.
+- **Mode 2D** : sans casque, un doigt fait glisser le ciel, deux doigts zooment, toucher un astre l'identifie (capteurs d'orientation en option).
+- **Temps** : pause, accélérer ou remonter le temps jusqu'à 1000 ans/s, ±1 h, +1 j, « Maintenant ». À partir d'un jour par seconde, le ciel reste figé sur les étoiles lointaines et l'on voit les planètes, le Soleil et la Lune se déplacer devant elles (ciel nocturne forcé).
 - **Relief** : les étoiles proches se détachent du fond selon leurs vraies distances (vision stéréo).
 - **Zoom** : jusqu'à ×4000 — on voit les satellites de Jupiter, les anneaux de Saturne, les cratères de la Lune (carte de normales).
 - **Recherche** : une flèche au centre de la vue indique la direction de l'objet. Pour un objet « grossissable » (Lune, planètes, galaxies, nébuleuses…), le zoom démarre tout seul quand on arrive dessus jusqu'à ce qu'il remplisse la vue, puis se défait quand on regarde ailleurs.

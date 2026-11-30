@@ -45,8 +45,8 @@ const FEATURES = [
   [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/satellites/, 'satellites', 'les satellites'],
-  [/galaxies/, 'galaxies', 'les galaxies'],
-  [/nebuleuses|\bamas\b/, 'nebulae', 'les nébuleuses et amas'],
+  [/noms? des (galaxies|nebuleuses|objets)/, 'dsoNames', 'les noms des galaxies et nébuleuses'],
+  [/galaxies|nebuleuses|\bamas\b|ciel profond/, 'dso', 'les galaxies et nébuleuses'],
   [/details|caracteristiques|informations|infos/, 'hoverDetails', 'les détails des objets'],
   [/noms? sous le pointeur|identification/, 'hoverId', 'les noms sous le pointeur'],
 ];
@@ -69,6 +69,7 @@ const INTENTS = {
   play: { need: null, ex: ['reprends', 'relance le temps', 'continue', 'lecture', 'remets le temps en marche', 'debloque', 'relance', 'reprends le mouvement', 'fais tourner le ciel', 'play', 'repart'] },
   faster: { need: null, ex: ['accelere', 'accelere le temps', 'plus vite', 'va plus vite', 'accelere le mouvement', 'encore plus vite', 'fais tourner plus vite', 'temps plus rapide'] },
   slower: { need: null, ex: ['ralentis', 'moins vite', 'ralentis le temps', 'plus lentement', 'va moins vite', 'temps plus lent'] },
+  speed: { need: null, ex: ['num unit par seconde', 'un unit par seconde', 'une unit par seconde', 'vitesse num unit par seconde', 'vitesse de num unit par seconde', 'mets le temps a num unit par seconde', 'avance de num unit par seconde', 'unit par seconde', 'fais defiler num unit par seconde', 'num unit a la seconde', 'vitesse un unit par seconde', 'temps a num unit par seconde'] },
   realtime: { need: null, ex: ['temps reel', 'vitesse normale', 'vitesse reelle', 'remets la vitesse normale'] },
   now: { need: null, ex: ['maintenant', 'reviens a maintenant', 'heure actuelle', 'aujourd hui', 'remets l heure', 'retour au present', 'le ciel de maintenant', 'date actuelle', 'retour a l heure actuelle'] },
   timeFwd: { need: null, ex: ['avance de num unit', 'avance d une unit', 'avance d un unit', 'dans num unit', 'plus num unit', 'avance le temps de num unit', 'va num unit plus tard', 'num unit plus tard', 'avance de unit', 'avance le temps d une unit', 'demain', 'la nuit prochaine'] },
@@ -264,6 +265,8 @@ export class Voice {
   // ---------- analyse d'une phrase ----------
   parse(raw) {
     let p = norm(raw).replace(/\bqu est ce (que|qu)\b/g, 'quoi').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
+    p = p.replace(/\b(\d+)\s*h\b/g, '$1 heures').replace(/\b(\d+)\s*(min|mn)\b/g, '$1 minutes').replace(/\b(\d+)\s*j\b/g, '$1 jours')
+      .replace(/\bpar (s|sec)\b/g, 'par seconde').replace(/\/\s*s\b/g, ' par seconde');
     const slots = { raw, p };
     // nombres
     const m = p.match(/\b(\d+(?:[.,]\d+)?)\b/);
@@ -333,6 +336,13 @@ export class Voice {
       case 'play': setState({ paused: false }); return ok('Le temps reprend.');
       case 'faster': app.menu.shiftSpeed(1); return ok(`Le temps accélère : ${app.menu.fmtSpeed(state.timeSpeed)}.`);
       case 'slower': app.menu.shiftSpeed(-1); return ok(`Le temps ralentit : ${app.menu.fmtSpeed(state.timeSpeed)}.`);
+      case 'speed': {
+        const unit = sl.unit || 'heure';
+        const n = sl.num || 1;
+        const back = /\b(arriere|recule|passe|envers|inverse)\b/.test(p) ? -1 : 1;
+        setState({ timeSpeed: back * n * UNITS[unit] / 1000, paused: false });
+        return ok(`Vitesse : ${app.menu.fmtSpeed(state.timeSpeed)}${Math.abs(state.timeSpeed) >= 86400 ? '. Les étoiles restent fixes, les planètes se déplacent.' : '.'}`);
+      }
       case 'realtime': setState({ timeSpeed: 1, paused: false }); return ok('Temps réel.');
       case 'now': app.setNow(); setState({ timeSpeed: 1, paused: false }); return ok('Retour à maintenant.');
       case 'timeFwd': case 'timeBack': {

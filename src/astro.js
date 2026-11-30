@@ -62,7 +62,8 @@ export class Sky {
   }
 
   // mode: 'earth' | 'moon' ; site: {lat, lon}
-  update(date, mode, site) {
+  // freeze : repère figé (toWorld et position de l'observateur) pour les vitesses ≥ 1 jour/s
+  update(date, mode, site, freeze = null) {
     const time = A.MakeTime(date);
     this.time = time;
     this.mode = mode;
@@ -86,6 +87,12 @@ export class Sky {
       const siteEqj = applyT3(m, up);
       const r = RADII.Moon / AU_KM;
       observerEqj = { x: gm.x + siteEqj.x * r, y: gm.y + siteEqj.y * r, z: gm.z + siteEqj.z * r };
+    }
+    if (freeze) {
+      toWorld = freeze.toWorld;
+      // position de l'observateur : centre de la Terre (ou de la Lune), pour éviter l'oscillation diurne
+      if (mode === 'earth') observerEqj = { x: 0, y: 0, z: 0 };
+      else { const gm = A.GeoMoon(time); observerEqj = { x: gm.x, y: gm.y, z: gm.z }; }
     }
     // Matrice local céleste -> monde. Base locale : x=X_eq, y=Z_eq, z=-Y_eq
     const ex = toWorld({ x: 1, y: 0, z: 0 });

@@ -10,13 +10,21 @@ const COLORS = { Sun: 0.65, Moon: 0.9, Mercury: 0.9, Venus: 0.8, Mars: 1.4, Jupi
 export const JOVIAN = ['Io', 'Europa', 'Ganymede', 'Callisto'];
 export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...JOVIAN];
 
-const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW;
-  void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
+const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel;
+  void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w; }`;
 const planetFS = `
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
-  varying vec3 vN; varying vec2 vUv; varying vec3 vW;
+  uniform float uRingShadow; uniform vec3 uPole;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel;
+  float ringDensity(float r) { // r : rayon en rayons planétaires
+    float x = (r - 1.24) / (2.27 - 1.24);
+    if (x < 0.0 || x > 1.0) return 0.0;
+    float d = 0.55 + 0.45 * sin(x * 90.0) * sin(x * 37.0);
+    d *= smoothstep(0.0, 0.05, x) * (1.0 - smoothstep(0.52, 0.56, x) * (1.0 - smoothstep(0.58, 0.62, x))) * (1.0 - smoothstep(0.96, 1.0, x));
+    return d * mix(0.35, 1.0, smoothstep(0.08, 0.3, x));
+  }
   void main(){
     vec3 n = normalize(vN);
     if (uHasNormal > 0.5) {
@@ -34,6 +42,12 @@ const planetFS = `
       vec3 v = normalize(cameraPosition - vW);
       float mu = max(dot(normalize(vN), v), 0.0);
       diff = 2.0 * diff / (diff + mu + 1e-4) * smoothstep(0.0, 0.08, diff + 0.02) * 0.62 + diff * 0.4;
+    }
+    if (uRingShadow > 0.5) {
+      // ombre des anneaux sur Saturne : on suit le rayon solaire jusqu'au plan des anneaux
+      vec3 Ls = normalize(uLight); vec3 P = vRel; float R = length(vRel);
+      float dn = dot(Ls, uPole);
+      if (abs(dn) > 1e-4) { float t = -dot(P, uPole) / dn; if (t > 0.0) diff *= 1.0 - 0.85 * ringDensity(length(P + Ls * t) / R); }
     }
     vec3 col = c * (diff * 1.15 + uAmbient) + c * uEmissive;
     if (uHasNight > 0.5) col += texture2D(nightMap, vUv).rgb * vec3(1.0,0.8,0.5) * (1.0 - smoothstep(-0.15, 0.05, dot(normalize(vN), normalize(uLight)))) * 0.8;
@@ -57,13 +71,14 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
       const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: planetVS, fragmentShader: planetFS, transparent: true, depthTest: true, depthWrite: true });
       const m = new THREE.Mesh(sphere, mat);
-      m.renderOrder = 7;
+      m.renderOrder = JOVIAN.includes(name) ? 7.2 : 7;
+      if (JOVIAN.includes(name)) mat.depthTest = false;
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
       this.meshes[name] = m;
@@ -73,16 +88,28 @@ export class Bodies {
     const ringGeo = new THREE.RingGeometry(1.24, 2.27, 128, 1);
     const pos = ringGeo.attributes.position; const uv = ringGeo.attributes.uv;
     for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i)); uv.setXY(i, (r - 1.24) / (2.27 - 1.24), 0.5); }
+    // Les distances sont énormes devant la taille de Saturne : le tampon de profondeur ne peut pas
+    // séparer l'anneau de la planète. On calcule donc l'occultation et l'ombre analytiquement,
+    // dans le repère centré sur Saturne (petits nombres, bonne précision).
     this.ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
-      uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) } },
-      vertexShader: `varying vec2 vUv; varying vec3 vN; void main(){ vUv=uv; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `uniform vec3 uLight; varying vec2 vUv; varying vec3 vN;
-        void main(){ float r = vUv.x; float dens = 0.55 + 0.45*sin(r*90.0)*sin(r*37.0);
+      uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 1 } },
+      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
+        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vRel = mat3(modelMatrix) * position;
+          vec4 w = modelMatrix * vec4(position, 1.0); vToCam = cameraPosition - w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform vec3 uLight; uniform float uR; varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
+        // la demi-droite partant de P dans la direction d touche-t-elle la sphère de rayon R (centre 0) ?
+        bool hits(vec3 P, vec3 d, float R) { float b = dot(P, d); float c = dot(P, P) - R * R; float h = b * b - c; return h > 0.0 && (-b + sqrt(h)) > 0.0 && (b < 0.0 || c < 0.0); }
+        void main(){
+          vec3 P = vRel;
+          if (hits(P, normalize(vToCam), uR)) discard;           // derrière la planète
+          float r = vUv.x; float dens = 0.55 + 0.45*sin(r*90.0)*sin(r*37.0);
           dens *= smoothstep(0.0,0.05,r) * (1.0 - smoothstep(0.52,0.56,r) * (1.0 - smoothstep(0.58,0.62,r))) * (1.0 - smoothstep(0.96,1.0,r));
           dens *= mix(0.35, 1.0, smoothstep(0.08, 0.3, r));
           float l = 0.35 + 0.65*abs(dot(normalize(vN), normalize(uLight)));
+          if (hits(P, normalize(uLight), uR)) l *= 0.08;         // ombre de Saturne sur l'anneau
           gl_FragColor = vec4(vec3(0.93,0.85,0.7)*l, dens*0.92); }`,
-      transparent: true, side: THREE.DoubleSide, depthWrite: false,
+      transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false,
     }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 7.5;
@@ -147,7 +174,16 @@ export class Bodies {
         mesh.matrixWorldNeedsUpdate = true;
         const L = b.sunLocal.clone().applyMatrix4(rot);
         mesh.material.uniforms.uLight.value.copy(L);
-        if (name === 'Saturn') this.ring.material.uniforms.uLight.value.copy(L);
+        if (name === 'Saturn') {
+          this.ring.material.uniforms.uLight.value.copy(L);
+          this.ring.material.uniforms.uR.value = s;
+          mesh.material.uniforms.uPole.value.set(0, 1, 0).applyMatrix4(new THREE.Matrix4().extractRotation(m)).applyMatrix4(rot).normalize();
+        }
+        // satellites de Jupiter cachés derrière la planète
+        if (JOVIAN.includes(name) && sky.bodies.Jupiter) {
+          const J = sky.bodies.Jupiter;
+          if (b.distKm > J.distKm && b.local.angleTo(J.local) < J.angRadius) { mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false); p.toArray(this.ptPos, i * 3); return; }
+        }
         if (name === 'Moon') mesh.material.uniforms.uAmbient.value = sky.mode === 'earth' ? 0.012 : 0.0;
       }
       p.toArray(this.ptPos, i * 3);
