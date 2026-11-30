@@ -1,5 +1,7 @@
 # Sideris — planétarium 3D en réalité virtuelle
 
+Version 1.0.0
+
 Application web (WebGL / Three.js) à utiliser avec un **casque de réalité virtuelle pour téléphone** (type Cardboard / VR Box) : l'écran est coupé en deux images stéréoscopiques et l'orientation de la tête est lue par les capteurs du téléphone. Elle fonctionne aussi sur ordinateur (souris + clavier) pour la préparer ou la tester.
 
 ![Planétarium en vue stéréo](docs/planetarium.jpg)
