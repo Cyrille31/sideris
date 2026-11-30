@@ -6,6 +6,7 @@ Application web (WebGL / Three.js) à utiliser avec un **casque de réalité vir
 
 ![Planétarium en vue stéréo](docs/planetarium.jpg)
 ![Sur la Lune, vue stéréo](docs/lune.jpg)
+![Sol lunaire : éclat d'opposition et traces de bottes](docs/lune-sol.jpg)
 
 ## Deux expériences
 
