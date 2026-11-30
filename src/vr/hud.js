@@ -38,13 +38,13 @@ export class Arrow {
     const shape = new THREE.Shape();
     shape.moveTo(0, 0.06); shape.lineTo(0.1, 0); shape.lineTo(0, -0.06); shape.lineTo(0, -0.025);
     shape.lineTo(-0.08, -0.025); shape.lineTo(-0.08, 0.025); shape.lineTo(0, 0.025); shape.closePath();
-    this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x8cff9a, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false }));
+    this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x8cff9a, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false }));
     this.arrow.renderOrder = 90;
     this.group.add(this.arrow);
     // étiquette
     this.canvas = document.createElement('canvas'); this.canvas.width = 512; this.canvas.height = 96;
     this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.label = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.075), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false }));
+    this.label = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.049), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false }));
     this.label.renderOrder = 91;
     this.group.add(this.label);
     // anneau de visée autour de la cible
@@ -83,7 +83,7 @@ export class Arrow {
       this.ring.quaternion.copy(qHead);
       const s = Math.max(0.03, D * Math.tan(ringAngle || 0.01) * 1.3);
       this.ring.scale.setScalar(s);
-      this.label.position.copy(this.ring.position).add(new THREE.Vector3(0, -s - 0.06, 0).applyQuaternion(qHead));
+      this.label.position.copy(this.ring.position).add(new THREE.Vector3(0, -s - 0.04, 0).applyQuaternion(qHead));
       this.label.quaternion.copy(qHead);
       this.setText(name);
       return;
@@ -91,12 +91,12 @@ export class Arrow {
     this.ring.visible = false;
     this.arrow.visible = true;
     const ang = Math.atan2(t.y, t.x);
-    const local = new THREE.Vector3(Math.cos(ang) * 0.12, Math.sin(ang) * 0.12, -D);
+    const local = new THREE.Vector3(Math.cos(ang) * 0.09, Math.sin(ang) * 0.09, -D);
     this.arrow.position.copy(local.applyQuaternion(qHead)).add(eye);
     this.arrow.quaternion.copy(qHead).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ang));
-    const s = 1 + Math.min(1, deg / 90) * 0.6;
+    const s = 0.45 + Math.min(1, deg / 90) * 0.2;
     this.arrow.scale.setScalar(s);
-    this.label.position.copy(eye).add(new THREE.Vector3(0, -0.11, -D).applyQuaternion(qHead));
+    this.label.position.copy(eye).add(new THREE.Vector3(0, -0.075, -D).applyQuaternion(qHead));
     this.label.quaternion.copy(qHead);
     this.setText(`${name} — ${Math.round(deg)}°`);
     void fwd;

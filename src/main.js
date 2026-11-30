@@ -78,6 +78,7 @@ function setupForm() {
   range('ipd', 'ipd', (v) => v, 0.001);
   range('screenDiag', 'screenDiag', (v) => v.toFixed(1));
   range('dwell', 'dwell', (v) => v.toFixed(1));
+  for (const k of ['voice', 'voiceReply']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
   $('stereo').checked = state.stereo;
   $('stereo').onchange = () => setState({ stereo: $('stereo').checked });
 }
@@ -93,8 +94,33 @@ function syncTogglesFromState() {
   $('toggles').querySelectorAll('input').forEach((el) => { el.checked = !!state[el.dataset.k]; });
 }
 
+// --- écran toujours allumé dans le casque ---
+let wakeLock = null, noSleepVideo = null;
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); return; }
+  } catch (e) { /* refusé : solution de secours */ }
+  // anciens navigateurs (iOS < 16.4) : une petite vidéo muette en boucle empêche la mise en veille
+  if (!noSleepVideo) {
+    noSleepVideo = document.createElement('video');
+    noSleepVideo.setAttribute('playsinline', ''); noSleepVideo.muted = true; noSleepVideo.loop = true;
+    noSleepVideo.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+    const c = document.createElement('canvas'); c.width = c.height = 2;
+    const ctx = c.getContext('2d');
+    setInterval(() => { ctx.fillStyle = Math.random() < 0.5 ? '#000' : '#010101'; ctx.fillRect(0, 0, 2, 2); }, 1000);
+    noSleepVideo.srcObject = c.captureStream(1);
+    document.body.appendChild(noSleepVideo);
+  }
+  noSleepVideo.play().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(); });
+
 async function launch() {
+  keepAwake();
   await HeadTracker.requestPermission();
+  if (state.voice) {
+    if (app.voice.start()) toast('🎤 Commandes vocales actives : « où est Jupiter », « zoom sur Saturne »…', 5000);
+  }
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ }
   try { if (state.stereo) await screen.orientation.lock('landscape'); } catch (e) { /* non supporté */ }
   // date

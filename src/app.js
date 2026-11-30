@@ -17,6 +17,7 @@ import { HeadTracker, headPitch, headYaw } from './vr/head.js';
 import { VRMenu } from './vr/menu.js';
 import { Cursor, Arrow } from './vr/hud.js';
 import { Panel } from './vr/panel.js';
+import { Voice } from './vr/voice.js';
 
 const BASE = import.meta.env.BASE_URL;
 const D2R = Math.PI / 180;
@@ -108,7 +109,7 @@ export class App {
 
     this.sats = new Satellites();
     this.skyRoot.add(this.sats.group);
-    this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); });
+    this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); if (this.voice) this.voice._index = null; });
 
     // --- scène du monde ---
     this.earthGround = new EarthGround();
@@ -131,6 +132,15 @@ export class App {
     this.arrow = new Arrow();
     this.hudScene.add(this.arrow.group);
     this.raycaster = new THREE.Raycaster();
+
+    // bandeau de messages (commandes vocales)
+    this.toastCanvas = document.createElement('canvas'); this.toastCanvas.width = 1024; this.toastCanvas.height = 96;
+    this.toastTex = new THREE.CanvasTexture(this.toastCanvas); this.toastTex.colorSpace = THREE.SRGBColorSpace;
+    this.toast = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.084), new THREE.MeshBasicMaterial({ map: this.toastTex, transparent: true, depthTest: false, depthWrite: false }));
+    this.toast.renderOrder = 95; this.toast.visible = false;
+    this.hudScene.add(this.toast);
+    this.toastUntil = 0;
+    this.voice = new Voice(this, { onText: (t, ms) => this.showToast(t, ms) });
 
     onState((patch) => this.applyState(patch));
     this.applyState({});
@@ -357,6 +367,18 @@ export class App {
     this.tap = false;
   }
 
+  showToast(text, ms = 3000) {
+    const c = this.toastCanvas.getContext('2d');
+    c.clearRect(0, 0, 1024, 96);
+    let fs = 50; c.font = `600 ${fs}px system-ui, sans-serif`;
+    while (c.measureText(text).width > 980 && fs > 20) { fs -= 2; c.font = `600 ${fs}px system-ui, sans-serif`; }
+    const w = Math.min(1010, c.measureText(text).width + 40);
+    c.fillStyle = 'rgba(8,14,30,0.78)'; c.beginPath(); c.roundRect((1024 - w) / 2, 8, w, 80, 24); c.fill();
+    c.fillStyle = '#ffe9a8'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 512, 50);
+    this.toastTex.needsUpdate = true;
+    this.toastUntil = performance.now() + ms;
+  }
+
   // manette Bluetooth (souvent fournie avec les casques pour téléphone)
   pollGamepad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -394,10 +416,11 @@ export class App {
     if (this.locked) {
       this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 4000);
     } else {
-      this.zoomTarget = pitch < -0.45 ? 1 : this.manualZoom;
+      if (state.mode === 'moon') this.zoomTarget = this.menuOpen ? 1 : this.manualZoom * (this.crouchZoom || 1);
+      else this.zoomTarget = pitch < -0.45 ? 1 : this.manualZoom;
     }
     // zoom exponentiel doux
-    const k = 1 - Math.exp(-dt * 1.6);
+    const k = 1 - Math.exp(-dt * (this.locked || this.target ? 1.6 : 3));
     this.zoom = Math.exp(Math.log(this.zoom) + (Math.log(this.zoomTarget) - Math.log(this.zoom)) * k);
     if (Math.abs(this.zoom - this.zoomTarget) / this.zoomTarget < 0.002) this.zoom = this.zoomTarget;
 
@@ -491,6 +514,11 @@ export class App {
       if (r) { progress = r.progress ?? progress; active = r.active || active; }
     }
     this.cursor.place(this.eye, qHead, cdist, progress, active);
+    this.toast.visible = performance.now() < this.toastUntil;
+    if (this.toast.visible) {
+      this.toast.position.copy(this.eye).add(new THREE.Vector3(0, -0.24, -1.1).applyQuaternion(qHead));
+      this.toast.quaternion.copy(qHead);
+    }
 
     // flèche vers la cible
     const tdir = this.target ? this.target.dir() : null;

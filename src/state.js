@@ -31,6 +31,8 @@ const DEFAULTS = {
   relief: 0,                // 0..1
   timeSpeed: 1,
   paused: false,
+  voice: true,              // commandes vocales
+  voiceReply: true,         // réponses parlées
   dwell: 1.4,               // secondes de fixation pour « cliquer »
   sunUpOnMoon: true,
 };

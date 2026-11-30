@@ -40,9 +40,14 @@ Autres fonctions :
 - Le même ciel (sans atmosphère : étoiles visibles en plein jour), avec la **Terre** (phases, lumières des villes la nuit) et le Soleil.
 - Sol lunaire procédural inspiré des photos Apollo : cratères anciens adoucis et quelques cratères jeunes, micro-relief grumeleux, éclat « d'opposition » du régolithe (sol plus clair dos au Soleil), roches anguleuses à demi enfouies (plus nombreuses autour des cratères jeunes), courbure de la Lune, ombres dures.
 - Une **base lunaire** (module d'habitation, sas ouvert d'où l'on sort, dôme, panneaux solaires qui suivent le Soleil, antenne).
+- **S'accroupir** : en vous baissant, la hauteur des yeux suit votre mouvement (estimée par les capteurs) et, en regardant le sol, l'image se grossit comme lorsqu'on s'approche (touche C au clavier).
 - **Marche** : marchez sur place, le téléphone détecte vos pas (accélération verticale, seuil adapté au bruit mesuré, recalage automatique à l'arrêt) et vous avancez dans la direction du regard d'exactement une foulée (0,72 m) par pas, à la cadence de vos pas. Sans pas, vous restez immobile. Chaque pas laisse une **empreinte de botte**. Le nombre de pas détectés s'affiche dans le menu ▸ 👓 Casque.
-- **Jeep** : regardez-la et fixez « Monter dans la jeep ». Un pavé tactile est fixé devant vous sous l'horizon : placez le pointeur dessus — haut = avancer, bas = reculer, gauche/droite = tourner. Les roues laissent des **traces**.
+- **Jeep** : regardez-la et fixez « Monter dans la jeep ». Un pavé tactile translucide est fixé devant vous, juste sous l'horizon (on voit la route au-dessus) : placez le pointeur dessus — haut = avancer, bas = reculer, gauche/droite = tourner. Les roues laissent des **traces**.
 - Sites : Mer de la Tranquillité (Apollo 11), Copernic, Mer des Pluies, pôle Sud (Terre rasant l'horizon).
+
+## Commandes vocales
+Activées par défaut (Chrome Android, Safari iOS, connexion Internet nécessaire ; le micro est demandé au lancement). Exemples :
+« indique-moi la direction de Jupiter », « zoom sur Jupiter et ses lunes », « zoom sur Saturne », « montre-moi la galaxie du Tourbillon », « où est Bételgeuse », « montre M31 », « affiche les constellations », « cache la grille », « affiche les dessins », « accélère le temps », « pause », « avance de 3 heures », « maintenant », « pollution 7 », « zoom fois 10 », « dézoome », « va sur la Lune », « monte dans la jeep », « retour à la station », « aide ». La phrase reconnue et la réponse s'affichent sous le pointeur (et sont lues à voix haute si « Réponses parlées » est coché).
 
 ## Utilisation dans le casque
 - **Pointeur** : le réticule au centre de la vue. Fixez un bouton ~1,4 s (réglable) pour l'activer, ou touchez l'écran / appuyez sur un bouton de la manette Bluetooth.

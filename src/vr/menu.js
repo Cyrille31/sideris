@@ -114,10 +114,13 @@ export class VRMenu {
         items.push({ kind: 'text', x: 860, y, h: 96, label: val, size: 36, align: 'center', bold: true, color: '#ffd166' });
         items.push({ id: id + 'p', x: 960, y, w: 140, h: 96, label: '+', size: 44, repeat: true, onClick: () => { plus(); this.build(); } });
       });
+      const tg = (id, x, label, key, extra = {}) => items.push({ id, x, y: 670, w: 380, h: 84, label, size: 28, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); if (key === 'voice') state.voice ? app.voice.start() : app.voice.stop(); this.build(); }, ...extra });
+      tg('voice', 40, app.voice.supported ? '🎤 Commandes vocales' : '🎤 (non disponible)', 'voice', { disabled: !app.voice.supported });
+      tg('voiceReply', 440, '🔊 Réponses parlées', 'voiceReply');
       const ped = app.moon && app.moon.pedometer;
-      items.push({ kind: 'text', x: 40, y: 690, h: 44, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
-      if (ped) items.push({ kind: 'text', x: 40, y: 735, h: 44, label: ped.enabled ? `Pas détectés : ${ped.steps} — cadence ${ped.cadence.toFixed(1)} pas/s` : 'Podomètre : accéléromètre non disponible', size: 24, color: '#9fb8e8' });
-      items.push({ id: 'back', x: W - 360, y: 840, w: 320, h: 84, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
+      items.push({ kind: 'text', x: 40, y: 770, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
+      if (ped) items.push({ kind: 'text', x: 40, y: 810, h: 40, label: ped.enabled ? `Pas détectés : ${ped.steps} — cadence ${ped.cadence.toFixed(1)} pas/s` : 'Podomètre : accéléromètre non disponible', size: 24, color: '#9fb8e8' });
+      items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
       const cats = [['planets', 'Système solaire'], ['stars', 'Étoiles'], ['dso', 'Ciel profond'], ['const', 'Constellations']];
       cats.forEach(([id, label], i) => items.push({ id: 'cat' + id, x: 40 + i * 302, y: 120, w: 290, h: 76, label, size: 28, active: this.searchCat === id,

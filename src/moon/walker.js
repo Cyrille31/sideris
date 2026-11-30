@@ -30,6 +30,14 @@ export class Pedometer {
     this.walking = false;
     this.rot = 0;
     this.calm = 0;
+    // hauteur de la tête (accroupissement) : double intégration de l'accélération verticale,
+    // remise à zéro de la vitesse à chaque immobilité (ZUPT) et recalage du biais à l'arrêt
+    this.height = 0;          // m (négatif = accroupi)
+    this.hv = 0;              // vitesse verticale (m/s)
+    this.hBias = 0;
+    this.gRest = null;        // norme de la gravité mesurée à l'arrêt
+    this.stillT = 0;
+    this.h0 = 0;              // hauteur au début du mouvement en cours
     window.addEventListener('devicemotion', (e) => this.onMotion(e));
   }
 
@@ -64,6 +72,8 @@ export class Pedometer {
       }
     } else this.calm = 0;
 
+    this.trackHeight(e, a, gn, dt);
+
     // détection de pic avec hystérésis
     const hi = Math.max(0.9, 4 * this.noise), lo = hi * 0.35;
     if (this.armed) {
@@ -74,8 +84,47 @@ export class Pedometer {
     }
   }
 
+  trackHeight(e, a, gn, dt) {
+    const gx = this.g[0] / gn, gy = this.g[1] / gn, gz = this.g[2] / gn; // vers le haut
+    const lin = e.acceleration;
+    let up;
+    if (lin && lin.x !== null && lin.x !== undefined) up = lin.x * gx + lin.y * gy + lin.z * gz;
+    else {
+      const along = a[0] * gx + a[1] * gy + a[2] * gz;
+      if (this.gRest === null) this.gRest = along;
+      up = along - this.gRest;
+    }
+    up -= this.hBias;
+    const quiet = Math.abs(up) < Math.max(0.3, 3 * this.noise) && this.rot < 0.6;
+    this.stillT = quiet ? this.stillT + dt : 0;
+    if (this.stillT > 0.25) {
+      // immobile : vitesse nulle, recalage du biais (et de la gravité)
+      this.hv = 0;
+      const k = 1 - Math.exp(-dt / 1.5);
+      this.hBias += up * k;
+      if (!(lin && lin.x !== null && lin.x !== undefined) && this.gRest !== null) this.gRest += (a[0] * gx + a[1] * gy + a[2] * gz - this.gRest) * k;
+      this.h0 = this.height;
+      // longue immobilité près de la position debout : on efface la petite dérive
+      if (this.stillT > 8 && Math.abs(this.height) < 0.12) this.height *= Math.exp(-dt / 3);
+    } else if (this.walking) {
+      // en marchant on est debout : retour progressif à la hauteur normale
+      this.hv = 0;
+      this.height -= Math.sign(this.height) * Math.min(Math.abs(this.height), 0.6 * dt);
+      this.h0 = this.height;
+    } else {
+      this.hv += up * dt;
+      this.height += this.hv * dt;
+    }
+    if (this.height > 0.15) { this.height = 0.15; this.hv = Math.min(this.hv, 0); }
+    if (this.height < -1.3) { this.height = -1.3; this.hv = Math.max(this.hv, 0); }
+  }
+
+  // le mouvement en cours est-il un accroupissement plutôt qu'un pas ?
+  get crouching() { return Math.abs(this.height - this.h0) > 0.18; }
+
   step(now) {
     if (this.rot > 2.5) return; // la tête tourne vite : ce n'est pas un pas
+    if (this.crouching) { this.pending = null; return; } // on se baisse ou on se relève
     const dt = now - this.lastStep;
     if (dt < 0.28) return;
     this.lastStep = now;

@@ -63,10 +63,11 @@ export class MoonWorld {
     this.bob = 0;
     this.foot = 0;
     this.distSincePrint = 0;
+    this.crouch = 0;
     this.pedometer = new Pedometer(() => { if (!this.inRover) this.footStep(); });
 
     // HUD : pavé de conduite, bouton descendre, bouton monter
-    this.pad = new Panel(512, 384, 0.56);
+    this.pad = new Panel(512, 384, 0.46);
     this.pad.mesh.renderOrder = 60;
     this.hud.add(this.pad.mesh);
     this.exitBtn = new Panel(400, 140, 0.3);
@@ -225,6 +226,7 @@ export class MoonWorld {
       if (!last || last.distanceTo(this.rover.pos) > 0.3) { this.addTrackPoint(); this.lastTrack = this.rover.pos.clone(); }
       this.player.copy(this.rover.pos);
       this.rover.seatEye(this.app.eye);
+      this.app.crouchZoom = 1;
     } else {
       // marche : pas détectés (téléphone) ou clavier
       const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -259,7 +261,16 @@ export class MoonWorld {
       }
       this.player.y = heightAt(this.player.x, this.player.z);
       const hop = Math.abs(Math.sin(this.bob)) * 0.05;
-      this.app.eye.set(this.player.x, this.player.y + EYE + hop, this.player.z);
+      // accroupissement : hauteur des yeux mesurée par les capteurs (touche C au clavier)
+      const kc = this.app.head.keys.has('c');
+      const target = kc ? -0.85 : this.pedometer.height;
+      this.crouch += (target - this.crouch) * Math.min(1, dt * (kc ? 4 : 12));
+      const eyeH = Math.max(0.35, EYE + this.crouch);
+      this.app.eye.set(this.player.x, this.player.y + eyeH + hop, this.player.z);
+      // en se penchant vers le sol, on « regarde de plus près » : zoom progressif
+      const c = THREE.MathUtils.clamp(-this.crouch / 0.9, 0, 1);
+      const down = THREE.MathUtils.smoothstep(-headPitch(qHead), 0.35, 0.8);
+      this.app.crouchZoom = 1 + 1.6 * c * down;
     }
     this.refreshGround(false);
   }
@@ -286,8 +297,9 @@ export class MoonWorld {
         mesh.position.copy(eye).add(new THREE.Vector3(side, -down, -fwd).applyAxisAngle(new THREE.Vector3(0, 1, 0), h));
         mesh.quaternion.copy(q);
       };
-      place(this.pad.mesh, 0.5, 0.55, 0, 0.85);
-      place(this.exitBtn.mesh, 0.55, 0.5, -0.5, 0.75);
+      // pavé juste sous la ligne d'horizon (≈ -20°) : on voit la route au-dessus en le regardant
+      place(this.pad.mesh, 0.75, 0.27, 0, 0.35);
+      place(this.exitBtn.mesh, 0.7, 0.32, -0.55, 0.4);
       const onPad = hit && hit.object === this.pad.mesh;
       this.padInput = onPad ? { x: hit.uv.x * 2 - 1, y: (1 - hit.uv.y) * 2 - 1 } : null;
       this.drawPad(this.padInput);
@@ -322,7 +334,7 @@ export class MoonWorld {
     this.padKey = key;
     const c = this.pad.ctx, W = 512, H = 384;
     c.clearRect(0, 0, W, H);
-    c.fillStyle = 'rgba(10,18,36,0.85)'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 26); c.fill();
+    c.fillStyle = 'rgba(10,18,36,0.38)'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 26); c.fill();
     c.strokeStyle = p ? '#ffd166' : 'rgba(120,170,255,0.7)'; c.lineWidth = 4; c.stroke();
     c.strokeStyle = 'rgba(120,170,255,0.35)'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(W / 2, 20); c.lineTo(W / 2, H - 20); c.moveTo(20, H / 2); c.lineTo(W - 20, H / 2); c.stroke();
