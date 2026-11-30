@@ -124,7 +124,7 @@ $('exitBtn').onclick = () => { if (document.fullscreenElement) document.exitFull
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && running && matchMedia('(pointer: coarse)').matches) showLauncher(); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launcher').classList.contains('hidden')) showLauncher(); });
 
-$('version').textContent = __APP_VERSION__;
+$('version').textContent = $('version2').textContent = __APP_VERSION__;
 setupForm();
 app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'; }).then(() => {
   fillSearch();

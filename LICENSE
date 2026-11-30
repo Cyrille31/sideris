@@ -1,0 +1,71 @@
+Sideris — planétarium 3D en réalité virtuelle — CGExcel
+Copyright (c) 2026 Cyrille Gindre / CGExcel
+
+Ce logiciel est distribué sous deux licences complémentaires : la licence MIT,
+qui seule a valeur juridique, et la BAL 1.0, qui n'est qu'un vœu sur l'honneur.
+
+
+═══════════════════════════════════════════════════════════════════════════════
+LICENCE MIT
+═══════════════════════════════════════════════════════════════════════════════
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+═══════════════════════════════════════════════════════════════════════════════
+BAL 1.0 — BONNE ACTION LICENSE
+═══════════════════════════════════════════════════════════════════════════════
+
+Ce logiciel vous est donné. Vous pouvez l'utiliser, le copier, le modifier et
+le partager librement, aux conditions de la licence MIT ci-dessus, qui est la
+seule à vous engager en droit.
+
+En échange, une seule chose vous est demandée, sur l'honneur : faire une bonne
+action chaque jour. Aider un voisin, sourire à un inconnu, ramasser un
+papier… c'est vous qui voyez.
+
+Ce vœu ne crée aucune obligation juridique, ne conditionne aucun des droits
+accordés par la licence MIT, et son inexécution ne saurait fonder la moindre
+réclamation. Il ne restreint en rien l'usage du logiciel, y compris commercial.
+Il ne tient qu'à votre conscience — et c'est bien ainsi.
+
+Vous êtes invité à transmettre ce vœu avec le logiciel, pour que chacun de ses
+usagers sache ce qu'on attend de lui.
+
+
+═══════════════════════════════════════════════════════════════════════════════
+DONNÉES ET RESSOURCES DE TIERS
+═══════════════════════════════════════════════════════════════════════════════
+
+Les licences ci-dessus couvrent le code de Sideris. Les données et ressources
+suivantes, incorporées à l'application, restent sous leur propre licence :
+
+· Étoiles — HYG Database v4.1 (astronexus), licence Creative Commons
+  Attribution-ShareAlike 4.0 (https://codeberg.org/astronexus/hyg).
+· Lignes des constellations, noms d'étoiles — Stellarium, culture du ciel
+  « modern » (https://stellarium.org), licence GPL v2 ou ultérieure.
+· Dessins des constellations — Johan Meuris, pour Stellarium, Licence Art
+  Libre (Free Art License).
+· Textures de la Lune et des planètes — Stellarium, licence GPL v2 ou
+  ultérieure ; textures de la Terre — exemples three.js, d'après la NASA.
+· Voie lactée, catalogue Messier — d3-celestial (Olaf Frohn), licence BSD
+  à 3 clauses.
+· Bibliothèques — three.js (MIT), astronomy-engine (Don Cross, MIT),
+  satellite.js (MIT).
+· Éléments orbitaux des satellites — CelesTrak, téléchargés à l'exécution.

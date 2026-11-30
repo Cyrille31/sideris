@@ -75,11 +75,16 @@ src/
 scripts/build_data.py  génération des données compactes de public/data
 ```
 
-## Données et licences
+## Licence
+
+Logiciel libre, sous **licence MIT** — vous pouvez l'utiliser, le copier, le modifier et le partager, y compris à titre commercial. S'y ajoute la **BAL 1.0, Bonne Action License**, qui n'est pas une contrainte juridique mais un vœu sur l'honneur : en échange, une seule chose vous est demandée, sur l'honneur : faire une bonne action chaque jour. Aider un voisin, sourire à un inconnu, ramasser un papier… c'est vous qui voyez.
+
+Copyright (c) 2026 Cyrille Gindre / CGExcel. Texte complet dans [LICENSE](LICENSE).
+
+## Données de tiers
+Elles gardent leur propre licence (détail dans [LICENSE](LICENSE)) :
 - Étoiles : [HYG Database v4.1](https://codeberg.org/astronexus/hyg) — CC BY-SA 4.0.
-- Constellations, illustrations (Johan Meuris, Free Art License) et textures planétaires : [Stellarium](https://stellarium.org) — GPL.
+- Constellations et textures planétaires : [Stellarium](https://stellarium.org) — GPL ; dessins des constellations de Johan Meuris — Licence Art Libre.
 - Voie lactée, objets Messier : [d3-celestial](https://github.com/ofrohn/d3-celestial) — BSD-3.
 - Terre : textures des exemples three.js (NASA).
 - Calculs : [astronomy-engine](https://github.com/cosinekitty/astronomy) (MIT), [satellite.js](https://github.com/shashwatak/satellite-js) (MIT), éléments orbitaux [CelesTrak](https://celestrak.org).
-
-Le code est publié sous GPL-2.0-or-later (compatible avec les données Stellarium).
