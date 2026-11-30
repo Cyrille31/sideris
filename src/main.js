@@ -76,6 +76,7 @@ function setupForm() {
   range('relief', 'relief', (v) => `${Math.round(v * 100)} %`);
   range('fov', 'fov');
   range('ipd', 'ipd', (v) => v, 0.001);
+  range('screenDiag', 'screenDiag', (v) => v.toFixed(1));
   range('dwell', 'dwell', (v) => v.toFixed(1));
   $('stereo').checked = state.stereo;
   $('stereo').onchange = () => setState({ stereo: $('stereo').checked });

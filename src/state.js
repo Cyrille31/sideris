@@ -9,6 +9,7 @@ const DEFAULTS = {
   stereo: true,
   ipd: 0.064,
   fov: 85,
+  screenDiag: 6.5,          // diagonale de l'écran (pouces), pour placer les images sous les lentilles
   // affichage
   constLines: true,
   constArt: false,

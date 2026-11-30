@@ -321,6 +321,9 @@ export class App {
     r.shadowMap.needsUpdate = state.mode === 'moon';
     const eyes = stereo ? [-1, 1] : [0];
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead);
+    // centre optique de chaque œil : à ±(écart des yeux)/2 du milieu de l'écran, en millimètres réels
+    const cssPerMm = Math.hypot(screen.width, screen.height) / (state.screenDiag * 25.4);
+    const ipdPx = state.ipd * 1000 * cssPerMm * pr;
     const ipd = state.ipd;
     eyes.forEach((e, k) => {
       const x = stereo ? (k * W) / 2 : 0;
@@ -328,20 +331,24 @@ export class App {
       r.setScissor(x / pr, 0, vw / pr, vh / pr);
       const aspect = vw / vh;
       const zoomIpd = (ipd / 2) * e / this.zoom;
+      // décalage horizontal (NDC) du centre de l'image dans la moitié d'écran
+      const centerPx = stereo ? (e < 0 ? W / 2 - ipdPx / 2 : W / 2 + ipdPx / 2) - (x + vw / 2) : 0;
+      const shift = (2 * centerPx) / vw;
+      const offAxis = (cam) => { cam.projectionMatrix.elements[8] = -shift; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); };
       // ciel
-      this.skyCam.fov = fov; this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix();
+      this.skyCam.fov = fov; this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix(); offAxis(this.skyCam);
       this.skyCam.quaternion.copy(this.qView);
       this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + state.relief * 2));
       r.render(this.skyScene, this.skyCam);
       r.clearDepth();
       // monde
-      this.worldCam.fov = fov; this.worldCam.aspect = aspect; this.worldCam.updateProjectionMatrix();
+      this.worldCam.fov = fov; this.worldCam.aspect = aspect; this.worldCam.updateProjectionMatrix(); offAxis(this.worldCam);
       this.worldCam.quaternion.copy(this.qView);
       this.worldCam.position.copy(this.eye).addScaledVector(right, zoomIpd);
       r.render(this.worldScene, this.worldCam);
       r.clearDepth();
       // HUD
-      this.hudCam.fov = fov0; this.hudCam.aspect = aspect; this.hudCam.updateProjectionMatrix();
+      this.hudCam.fov = fov0; this.hudCam.aspect = aspect; this.hudCam.updateProjectionMatrix(); offAxis(this.hudCam);
       this.hudCam.quaternion.copy(qHead);
       this.hudCam.position.copy(this.eye).addScaledVector(right, (ipd / 2) * e);
       r.render(this.hudScene, this.hudCam);

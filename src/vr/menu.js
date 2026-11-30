@@ -95,9 +95,26 @@ export class VRMenu {
 
       const y3 = y2 + 104;
       const nb = (id, x, w, label, onClick, extra) => items.push({ id, x, y: y3, w, h: 90, label, onClick: () => { onClick(); this.build(); }, size: 30, ...extra });
-      nb('search', 40, 380, '🔍 Rechercher', () => { this.page = 'search'; this.searchPage = 0; });
-      nb('untarget', 440, 300, 'Annuler cible', () => app.setTarget(null), { disabled: !app.target });
-      nb('mode', 760, 480, moon ? '🌍 Revenir sur Terre' : '🌙 Aller sur la Lune', () => app.switchMode(moon ? 'earth' : 'moon'));
+      nb('search', 40, 300, '🔍 Rechercher', () => { this.page = 'search'; this.searchPage = 0; });
+      nb('untarget', 350, 250, 'Annuler cible', () => app.setTarget(null), { disabled: !app.target });
+      nb('headset', 610, 220, '👓 Casque', () => { this.page = 'headset'; });
+      nb('mode', 840, 400, moon ? '🌍 Revenir sur Terre' : '🌙 Aller sur la Lune', () => app.switchMode(moon ? 'earth' : 'moon'));
+    } else if (this.page === 'headset') {
+      const rows = [
+        ['ipd', 'Écart des yeux', `${Math.round(state.ipd * 1000)} mm`, () => setState({ ipd: Math.max(0.045, +(state.ipd - 0.001).toFixed(3)) }), () => setState({ ipd: Math.min(0.08, +(state.ipd + 0.001).toFixed(3)) })],
+        ['diag', "Diagonale de l'écran", `${state.screenDiag.toFixed(1)} "`, () => setState({ screenDiag: Math.max(4, +(state.screenDiag - 0.1).toFixed(1)) }), () => setState({ screenDiag: Math.min(8, +(state.screenDiag + 0.1).toFixed(1)) })],
+        ['fov', 'Champ de vision', `${state.fov}°`, () => setState({ fov: Math.max(50, state.fov - 2) }), () => setState({ fov: Math.min(110, state.fov + 2) })],
+        ['dwell', 'Temps de fixation', `${state.dwell.toFixed(1)} s`, () => setState({ dwell: Math.max(0.6, +(state.dwell - 0.2).toFixed(1)) }), () => setState({ dwell: Math.min(3, +(state.dwell + 0.2).toFixed(1)) })],
+      ];
+      items.push({ kind: 'text', x: 40, y: 110, h: 60, label: "Réglez l'écart pour que les deux pointeurs se superposent en un seul.", size: 28, color: '#9fb8e8' });
+      rows.forEach(([id, label, val, minus, plus], i) => {
+        const y = 190 + i * 120;
+        items.push({ kind: 'text', x: 60, y, h: 96, label, size: 34 });
+        items.push({ id: id + 'm', x: 620, y, w: 140, h: 96, label: '−', size: 44, repeat: true, onClick: () => { minus(); this.build(); } });
+        items.push({ kind: 'text', x: 860, y, h: 96, label: val, size: 36, align: 'center', bold: true, color: '#ffd166' });
+        items.push({ id: id + 'p', x: 960, y, w: 140, h: 96, label: '+', size: 44, repeat: true, onClick: () => { plus(); this.build(); } });
+      });
+      items.push({ id: 'back', x: W - 360, y: 700, w: 320, h: 84, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
       const cats = [['planets', 'Système solaire'], ['stars', 'Étoiles'], ['dso', 'Ciel profond'], ['const', 'Constellations']];
       cats.forEach(([id, label], i) => items.push({ id: 'cat' + id, x: 40 + i * 302, y: 120, w: 290, h: 76, label, size: 28, active: this.searchCat === id,
