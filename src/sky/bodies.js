@@ -1,0 +1,174 @@
+// Soleil, Lune, Terre, planètes et satellites galiléens.
+import * as THREE from 'three';
+import { bodyOrientation, FR_NAMES, PLANETS } from '../astro.js';
+import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL } from './common.js';
+import { LabelSet } from './labels.js';
+
+const TEX = { Moon: 'moon.png', Mercury: 'mercury.png', Venus: 'venus.png', Mars: 'mars.png', Jupiter: 'jupiter.png', Saturn: 'saturn.png',
+  Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg' };
+const COLORS = { Sun: 0.65, Moon: 0.9, Mercury: 0.9, Venus: 0.8, Mars: 1.4, Jupiter: 0.85, Saturn: 1.0, Uranus: 0.55, Neptune: 0.4, Earth: 0.2, Io: 1.1, Europa: 0.8, Ganymede: 0.8, Callisto: 0.9 };
+export const JOVIAN = ['Io', 'Europa', 'Ganymede', 'Callisto'];
+export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...JOVIAN];
+
+const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW;
+  void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w; }`;
+const planetFS = `
+  uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
+  uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vW;
+  void main(){
+    vec3 n = normalize(vN);
+    if (uHasNormal > 0.5) {
+      vec3 t = normalize(cross(vec3(0.0,1.0,0.0), n)); if (length(cross(vec3(0.0,1.0,0.0), n)) < 1e-3) t = vec3(1.0,0.0,0.0);
+      vec3 b = cross(n, t);
+      vec3 nm = texture2D(normalMap, vUv).xyz * 2.0 - 1.0;
+      n = normalize(t * nm.x * 1.4 + b * nm.y * 1.4 + n * nm.z);
+    }
+    vec3 c = texture2D(map, vUv).rgb * uTint;
+    float l = dot(n, normalize(uLight));
+    float diff = max(l, 0.0);
+    if (uLommel < 0.5) diff = pow(diff, 0.6);
+    if (uLommel > 0.5) {
+      // surface rocheuse (Lommel-Seeliger) : luminosité presque uniforme jusqu'au terminateur
+      vec3 v = normalize(cameraPosition - vW);
+      float mu = max(dot(normalize(vN), v), 0.0);
+      diff = 2.0 * diff / (diff + mu + 1e-4) * smoothstep(0.0, 0.08, diff + 0.02) * 0.62 + diff * 0.4;
+    }
+    vec3 col = c * (diff * 1.15 + uAmbient) + c * uEmissive;
+    if (uHasNight > 0.5) col += texture2D(nightMap, vUv).rgb * vec3(1.0,0.8,0.5) * (1.0 - smoothstep(-0.15, 0.05, dot(normalize(vN), normalize(uLight)))) * 0.8;
+    if (uAtmoRim > 0.0) {
+      vec3 v = normalize(cameraPosition - vW);
+      float rim = pow(1.0 - max(dot(normalize(vN), v), 0.0), 3.0);
+      col += vec3(0.3, 0.55, 1.0) * rim * uAtmoRim * smoothstep(-0.2, 0.3, dot(normalize(vN), normalize(uLight)));
+    }
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+
+export class Bodies {
+  constructor(base) {
+    this.group = new THREE.Group();
+    this.meshes = {};
+    const loader = new THREE.TextureLoader();
+    const load = (f) => { const t = loader.load(base + 'tex/' + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+    const sphere = new THREE.SphereGeometry(1, 64, 32);
+    for (const name of ALL_BODIES) {
+      if (name === 'Sun') continue;
+      const u = {
+        map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
+        uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
+      };
+      if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
+      if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
+      const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: planetVS, fragmentShader: planetFS, transparent: true, depthTest: true, depthWrite: true });
+      const m = new THREE.Mesh(sphere, mat);
+      m.renderOrder = 7;
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      this.meshes[name] = m;
+      this.group.add(m);
+    }
+    // anneaux de Saturne
+    const ringGeo = new THREE.RingGeometry(1.24, 2.27, 128, 1);
+    const pos = ringGeo.attributes.position; const uv = ringGeo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i)); uv.setXY(i, (r - 1.24) / (2.27 - 1.24), 0.5); }
+    this.ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
+      uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) } },
+      vertexShader: `varying vec2 vUv; varying vec3 vN; void main(){ vUv=uv; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
+      fragmentShader: `uniform vec3 uLight; varying vec2 vUv; varying vec3 vN;
+        void main(){ float r = vUv.x; float dens = 0.55 + 0.45*sin(r*90.0)*sin(r*37.0);
+          dens *= smoothstep(0.0,0.05,r) * (1.0 - smoothstep(0.52,0.56,r) * (1.0 - smoothstep(0.58,0.62,r))) * (1.0 - smoothstep(0.96,1.0,r));
+          dens *= mix(0.35, 1.0, smoothstep(0.08, 0.3, r));
+          float l = 0.35 + 0.65*abs(dot(normalize(vN), normalize(uLight)));
+          gl_FragColor = vec4(vec3(0.93,0.85,0.7)*l, dens*0.92); }`,
+      transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    }));
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.renderOrder = 7.5;
+    this.meshes.Saturn.add(this.ring);
+    this.meshes.Saturn.matrixAutoUpdate = false;
+
+    // Soleil : disque + halo
+    this.sun = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: 0xfff6e0, transparent: true }));
+    this.sun.renderOrder = 7; this.sun.frustumCulled = false;
+    this.group.add(this.sun);
+    this.glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTexture(), color: 0xfff0d0, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.glare.renderOrder = 8;
+    this.group.add(this.glare);
+
+    // points lumineux
+    const n = ALL_BODIES.length;
+    this.ptPos = new Float32Array(n * 3);
+    this.ptMag = new Float32Array(n).fill(99);
+    const col = new Float32Array(n * 3);
+    ALL_BODIES.forEach((b, i) => col.set(bvToRgb(COLORS[b]), i * 3));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.ptPos, 3));
+    g.setAttribute('aMag', new THREE.BufferAttribute(this.ptMag, 1));
+    g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    this.ptGeo = g;
+    this.points = new THREE.Points(g, makeStarMaterial());
+    this.points.renderOrder = 7.8; this.points.frustumCulled = false;
+    this.group.add(this.points);
+
+    this.labels = new LabelSet(ALL_BODIES.map((b) => ({ text: FR_NAMES[b], color: JOVIAN.includes(b) ? '#ffd9a0' : '#ffcc66', cat: JOVIAN.includes(b) ? 1 : (b === 'Sun' || b === 'Moon' || b === 'Earth') ? 2 : 0, offset: [10, 0], pos: new THREE.Vector3() })), { renderOrder: 9 });
+    this.group.add(this.labels.mesh);
+  }
+
+  // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
+  static renderDist(km) { return 500 + 120 * Math.log10(Math.max(km, 1e4) / 1e4); }
+
+  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn }) {
+    const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
+    const tmp = new THREE.Vector3();
+    const pxPerRad = viewportH / fovRad;
+    ALL_BODIES.forEach((name, i) => {
+      const b = sky.bodies[name];
+      const isPlanet = PLANETS.includes(name) || JOVIAN.includes(name);
+      const show = !!b && (!isPlanet || planetsOn);
+      const mesh = name === 'Sun' ? this.sun : this.meshes[name];
+      mesh.visible = show;
+      this.labels.setVisible(i, show);
+      if (!show) { this.ptMag[i] = 99; return; }
+      const D = Bodies.renderDist(b.distKm);
+      const p = tmp.copy(b.local).multiplyScalar(D);
+      const s = D * Math.tan(b.angRadius);
+      if (name === 'Sun') {
+        this.sun.position.copy(p); this.sun.scale.setScalar(s);
+        this.glare.position.copy(p).multiplyScalar(0.999);
+        const g = D * 0.25;
+        this.glare.scale.set(g, g, 1);
+      } else {
+        const m = new THREE.Matrix4();
+        bodyOrientation(name === 'Io' || name === 'Europa' || name === 'Ganymede' || name === 'Callisto' ? 'Jupiter' : name, sky.time, m);
+        m.scale(new THREE.Vector3(s, s, s)).setPosition(p);
+        mesh.matrix.copy(m);
+        mesh.matrixWorldNeedsUpdate = true;
+        const L = b.sunLocal.clone().applyMatrix4(rot);
+        mesh.material.uniforms.uLight.value.copy(L);
+        if (name === 'Saturn') this.ring.material.uniforms.uLight.value.copy(L);
+        if (name === 'Moon') mesh.material.uniforms.uAmbient.value = sky.mode === 'earth' ? 0.012 : 0.0;
+      }
+      p.toArray(this.ptPos, i * 3);
+      this.labels.setPos(i, p);
+      const diskPx = b.angRadius * 2 * pxPerRad;
+      this.ptMag[i] = diskPx > 2.5 && name !== 'Sun' ? 99 : b.mag;
+    });
+    this.ptGeo.attributes.position.needsUpdate = true;
+    this.ptGeo.attributes.aMag.needsUpdate = true;
+    this.labels.uniforms.uCatOn.value[1] = zoom > 8 ? 1 : 0;
+    // éblouissement : plus fort sans atmosphère
+    this.glare.material.opacity = 0.9;
+  }
+}
+
+function glareTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.04, 'rgba(255,250,230,0.9)');
+  grd.addColorStop(0.15, 'rgba(255,230,180,0.25)'); grd.addColorStop(0.5, 'rgba(255,200,150,0.05)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}

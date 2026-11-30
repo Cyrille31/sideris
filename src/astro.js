@@ -1,0 +1,188 @@
+// Calculs astronomiques : repères (Terre / Lune), positions des astres.
+import * as A from 'astronomy-engine';
+import * as THREE from 'three';
+
+export const AU_KM = 149597870.7;
+export const RADII = { // km
+  Sun: 695700, Mercury: 2439.7, Venus: 6051.8, Earth: 6371.0, Moon: 1737.4, Mars: 3389.5,
+  Jupiter: 69911, Saturn: 58232, Uranus: 25362, Neptune: 24622,
+  Io: 1821.6, Europa: 1560.8, Ganymede: 2634.1, Callisto: 2410.3,
+};
+export const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
+export const FR_NAMES = {
+  Sun: 'Soleil', Moon: 'Lune', Earth: 'Terre', Mercury: 'Mercure', Venus: 'Vénus', Mars: 'Mars',
+  Jupiter: 'Jupiter', Saturn: 'Saturne', Uranus: 'Uranus', Neptune: 'Neptune',
+  Io: 'Io', Europa: 'Europe', Ganymede: 'Ganymède', Callisto: 'Callisto',
+};
+
+// Repère « local céleste » de three.js : (x, y, z)_three = (X, Z, -Y)_équatorial
+export function eqToLocal(v, out = new THREE.Vector3()) { return out.set(v.x, v.z, -v.y); }
+
+// Horizontal astronomy-engine (x=Nord, y=Ouest, z=Zénith) -> monde three (x=Est, y=Haut, z=Sud)
+function horToWorld(v) { return new THREE.Vector3(-v.y, v.z, -v.x); }
+
+const D2R = Math.PI / 180;
+
+// Matrice 3x3 (lignes) passive : corps <- EQJ, convention IAU
+function bodyFixedFromEqj(body, time) {
+  const ax = A.RotationAxis(body, time);
+  const a = ax.ra * 15 * D2R, d = ax.dec * D2R, w = ax.spin * D2R;
+  const rz = (t) => [[Math.cos(t), Math.sin(t), 0], [-Math.sin(t), Math.cos(t), 0], [0, 0, 1]];
+  const rx = (t) => [[1, 0, 0], [0, Math.cos(t), Math.sin(t)], [0, -Math.sin(t), Math.cos(t)]];
+  return mul3(rz(w), mul3(rx(Math.PI / 2 - d), rz(Math.PI / 2 + a)));
+}
+function mul3(a, b) {
+  const r = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) r[i][j] += a[i][k] * b[k][j];
+  return r;
+}
+function apply3(m, v) {
+  return { x: m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z, y: m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z, z: m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z };
+}
+function applyT3(m, v) {
+  return { x: m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z, y: m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z, z: m[0][2] * v.x + m[1][2] * v.y + m[2][2] * v.z };
+}
+
+// Rotation (Matrix4) du repère local d'un corps (texture) vers le repère local céleste three
+export function bodyOrientation(body, time, out = new THREE.Matrix4()) {
+  const m = bodyFixedFromEqj(body, time); // bf <- eqj ; on veut eqj <- bf = transposée
+  const col = (i) => { const v = applyT3(m, { x: i === 0 ? 1 : 0, y: i === 1 ? 1 : 0, z: i === 2 ? 1 : 0 }); return eqToLocal(v); };
+  const X = col(0), Y = col(1), Z = col(2);
+  // local three du corps : x=X_bf, y=Z_bf, z=-Y_bf
+  return out.makeBasis(X, Z, Y.clone().negate());
+}
+
+export class Sky {
+  constructor() {
+    this.celestialMatrix = new THREE.Matrix4(); // local céleste -> monde
+    this.bodies = {};  // nom -> { local: Vector3 unitaire, distKm, angRadius, mag, phaseAngle }
+    this.sunWorld = new THREE.Vector3();
+    this.moonWorld = new THREE.Vector3();
+    this.moonPhaseAngle = 180;
+  }
+
+  // mode: 'earth' | 'moon' ; site: {lat, lon}
+  update(date, mode, site) {
+    const time = A.MakeTime(date);
+    this.time = time;
+    this.mode = mode;
+    let toWorld; // fonction EQJ -> monde
+    let observerEqj; // position observateur (UA, EQJ, géocentrique)
+    if (mode === 'earth') {
+      const obs = new A.Observer(site.lat, site.lon, 0);
+      this.observer = obs;
+      const rot = A.Rotation_EQJ_HOR(time, obs);
+      toWorld = (v) => horToWorld(A.RotateVector(rot, new A.Vector(v.x, v.y, v.z, time)));
+      observerEqj = A.ObserverVector(time, obs, false);
+    } else {
+      const m = bodyFixedFromEqj(A.Body.Moon, time);
+      const la = site.lat * D2R, lo = site.lon * D2R;
+      const up = { x: Math.cos(la) * Math.cos(lo), y: Math.cos(la) * Math.sin(lo), z: Math.sin(la) };
+      const east = { x: -Math.sin(lo), y: Math.cos(lo), z: 0 };
+      const north = { x: -Math.sin(la) * Math.cos(lo), y: -Math.sin(la) * Math.sin(lo), z: Math.cos(la) };
+      const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+      toWorld = (v) => { const b = apply3(m, v); return new THREE.Vector3(dot(b, east), dot(b, up), -dot(b, north)); };
+      const gm = A.GeoMoon(time);
+      const siteEqj = applyT3(m, up);
+      const r = RADII.Moon / AU_KM;
+      observerEqj = { x: gm.x + siteEqj.x * r, y: gm.y + siteEqj.y * r, z: gm.z + siteEqj.z * r };
+    }
+    // Matrice local céleste -> monde. Base locale : x=X_eq, y=Z_eq, z=-Y_eq
+    const ex = toWorld({ x: 1, y: 0, z: 0 });
+    const ez = toWorld({ x: 0, y: 0, z: 1 });
+    const ey = toWorld({ x: 0, y: 1, z: 0 });
+    this.celestialMatrix.makeBasis(ex, ez, ey.clone().negate());
+    this.toWorldFn = toWorld;
+
+    // Astres
+    const list = ['Sun', 'Moon', 'Earth', ...PLANETS];
+    const vecs = {};
+    for (const name of list) {
+      let g;
+      if (name === 'Earth') g = { x: 0, y: 0, z: 0 };
+      else if (name === 'Moon') g = A.GeoMoon(time);
+      else g = A.GeoVector(name, time, true);
+      vecs[name] = { x: g.x - observerEqj.x, y: g.y - observerEqj.y, z: g.z - observerEqj.z };
+    }
+    const jm = A.JupiterMoons(time);
+    const jv = vecs.Jupiter;
+    for (const [k, n] of [['io', 'Io'], ['europa', 'Europa'], ['ganymede', 'Ganymede'], ['callisto', 'Callisto']]) {
+      const s = jm[k];
+      vecs[n] = { x: jv.x + s.x, y: jv.y + s.y, z: jv.z + s.z };
+    }
+    const sunV = vecs.Sun;
+    for (const [name, v] of Object.entries(vecs)) {
+      if (mode === 'earth' && name === 'Earth') continue;
+      if (mode === 'moon' && name === 'Moon') continue;
+      const d = Math.hypot(v.x, v.y, v.z);
+      const distKm = d * AU_KM;
+      const local = eqToLocal({ x: v.x / d, y: v.y / d, z: v.z / d });
+      // angle de phase (Soleil - astre - observateur)
+      const toSun = { x: sunV.x - v.x, y: sunV.y - v.y, z: sunV.z - v.z };
+      const ds = Math.hypot(toSun.x, toSun.y, toSun.z);
+      const cosP = -(toSun.x * v.x + toSun.y * v.y + toSun.z * v.z) / (ds * d);
+      const phaseAngle = Math.acos(Math.max(-1, Math.min(1, cosP))) / D2R;
+      const sunLocal = eqToLocal({ x: toSun.x / ds, y: toSun.y / ds, z: toSun.z / ds });
+      const b = this.bodies[name] || (this.bodies[name] = { name });
+      b.local = local; b.distKm = distKm; b.phaseAngle = phaseAngle; b.sunLocal = sunLocal;
+      b.angRadius = Math.asin(Math.min(1, RADII[name] / distKm));
+      b.mag = magnitude(name, time, distKm / AU_KM, ds, phaseAngle, mode);
+    }
+    if (mode === 'earth') delete this.bodies.Earth; else delete this.bodies.Moon;
+    this.sunWorld.copy(this.bodies.Sun.local).applyMatrix4(rotOnly(this.celestialMatrix)).normalize();
+    if (this.bodies.Moon) {
+      this.moonWorld.copy(this.bodies.Moon.local).applyMatrix4(rotOnly(this.celestialMatrix)).normalize();
+      this.moonPhaseAngle = this.bodies.Moon.phaseAngle;
+    } else {
+      this.moonWorld.set(0, -1, 0);
+    }
+    return this;
+  }
+
+  localToWorldDir(local, out = new THREE.Vector3()) {
+    return out.copy(local).applyMatrix4(rotOnly(this.celestialMatrix)).normalize();
+  }
+  // altitude (degrés) d'une direction locale céleste
+  altitudeOfLocal(local) {
+    const w = this.localToWorldDir(local, _tmp);
+    return Math.asin(Math.max(-1, Math.min(1, w.y))) / D2R;
+  }
+}
+const _tmp = new THREE.Vector3();
+const _rot = new THREE.Matrix4();
+function rotOnly(m) { return _rot.extractRotation(m); }
+
+function magnitude(name, time, distAU, sunDistAU, phase, mode) {
+  try {
+    if (name === 'Sun') return -26.74;
+    if (name === 'Moon') return -12.73 + 0.026 * phase + 4e-9 * phase ** 4;
+    if (name === 'Earth') return -17.7 + 0.026 * phase + 4e-9 * phase ** 4 + 1.5; // vue depuis la Lune
+    if (['Io', 'Europa', 'Ganymede', 'Callisto'].includes(name)) return { Io: 5.0, Europa: 5.3, Ganymede: 4.6, Callisto: 5.7 }[name];
+    if (mode === 'earth') return A.Illumination(name, time).mag;
+    // approximation depuis la Lune : même que depuis la Terre (différence négligeable)
+    return A.Illumination(name, time).mag;
+  } catch (e) { return 5; }
+}
+
+// Ascension droite (deg) / déclinaison (deg) -> vecteur local céleste unitaire
+export function radecToLocal(raDeg, decDeg, out = new THREE.Vector3()) {
+  const a = raDeg * D2R, d = decDeg * D2R;
+  return eqToLocal({ x: Math.cos(d) * Math.cos(a), y: Math.cos(d) * Math.sin(a), z: Math.sin(d) }, out);
+}
+
+// Cherche une date proche où le Soleil est levé (~20°) sur le site lunaire
+export function findLunarDaylight(date, site) {
+  const sky = new Sky();
+  const alt = (d) => { sky.update(d, 'moon', site); return Math.asin(sky.sunWorld.y) / D2R; };
+  if (alt(date) > 8) return date;
+  let best = date, bestScore = -1e9;
+  for (let h = -15 * 24; h <= 15 * 24; h += 6) {
+    const d = new Date(date.getTime() + h * 3600e3);
+    const a = alt(d);
+    const score = -Math.abs(a - 25) - Math.abs(h) / 200;
+    if (score > bestScore) { bestScore = score; best = d; }
+  }
+  return best;
+}
+
+export { A };
