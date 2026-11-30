@@ -14,38 +14,72 @@ float mcrat(vec2 p, float cell){
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++){
     vec2 c = g + vec2(float(i), float(j));
     vec2 r = rh2(c);
-    if (r.x > 0.3) continue;
-    vec2 ctr = (c + 0.25 + 0.5 * rh2(c + 7.3)) * cell;
-    float rad = cell * (0.12 + 0.3 * r.y * r.y);
+    if (r.x > 0.32) continue;
+    vec2 ctr = (c + 0.2 + 0.6 * rh2(c + 7.3)) * cell;
+    float rad = cell * (0.1 + 0.35 * r.y * r.y * r.y);
     float d = length(p - ctr) / rad;
-    if (d < 1.0) h += (d*d - 1.0) * rad * 0.22 + pow(d, 8.0) * rad * 0.05;
-    else h += exp(-(d-1.0)*(d-1.0)/0.08) * rad * 0.05;
+    float fr = rh(c + 3.1); fr = fr * fr * fr;           // fraîcheur
+    if (d < 1.0) h -= pow(1.0 - d*d, 1.5) * rad * (0.06 + 0.16 * fr);
+    h += exp(-(d-1.0)*(d-1.0)/(0.06 + 0.1 * (1.0 - fr))) * rad * (0.01 + 0.04 * fr);
   }
   return h;
 }
 float microH(vec2 p){
-  return mcrat(p, 1.3) + mcrat(p + 31.0, 0.45) * 0.9 + (rfbm(p * 3.0) - 0.5) * 0.035 + (rn(p * 22.0) - 0.5) * 0.006;
+  // cratères décimétriques à métriques + régolithe grumeleux + grain fin
+  return mcrat(p, 2.6) + mcrat(p + 31.0, 0.8) + mcrat(p - 17.0, 0.25) * 0.8
+       + (rfbm(p * 1.3) - 0.5) * 0.06 + (rfbm(p * 7.0) - 0.5) * 0.018 + (rn(p * 40.0) - 0.5) * 0.004;
 }
 `;
 
-export function regolithMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x9a968f, roughness: 1, metalness: 0 });
-  mat.onBeforeCompile = (sh) => {
+// Photométrie du régolithe (photos Apollo) : loi de Lommel-Seeliger (pas d'assombrissement vers les bords
+// des reliefs) et forte « opposition » : le sol paraît beaucoup plus clair en regardant dos au Soleil,
+// plus sombre et plus contrasté face au Soleil.
+export const lunarUniforms = { uSunW: { value: new THREE.Vector3(0, 1, 0) } };
+export function lunarize(mat, strength = 1) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev && prev.call(mat, sh, r);
+    Object.assign(sh.uniforms, lunarUniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLWPos;\nuniform vec3 uSunW;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        {
+          vec3 Lw = normalize(uSunW), Vw = normalize(cameraPosition - vLWPos);
+          vec3 Nw = inverseTransformDirection(normal, viewMatrix);
+          float mu0 = max(dot(Nw, Lw), 0.0), mu = max(dot(Nw, Vw), 0.05);
+          float g = degrees(acos(clamp(dot(Lw, Vw), -1.0, 1.0)));
+          float ls = 1.25 / (mu0 + mu + 0.08);
+          float opp = 1.0 + 0.8 * exp(-g / 5.0) + 0.45 * exp(-g / 25.0) - 0.25 * smoothstep(90.0, 170.0, g);
+          reflectedLight.directDiffuse *= mix(1.0, ls * opp, ${strength.toFixed(2)});
+        }`);
+  };
+  return mat;
+}
+
+export function regolithMaterial(hole = null) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x938d84, roughness: 1, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    if (hole) Object.assign(sh.uniforms, hole);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;' + (hole ? '\nuniform vec2 uNearC; uniform float uNearHalf;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + (hole ? `
+        { vec2 dd = abs((modelMatrix * vec4(transformed, 1.0)).xz - uNearC); if (max(dd.x, dd.y) < uNearHalf - 2.0) transformed.y -= 3.0; }` : ''))
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\n' + NOISE_GLSL)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 wp = vWPos.xz;
-        float alb = 0.82 + 0.22 * rfbm(wp * 0.05) + 0.12 * (rfbm(wp * 0.6) - 0.5) + 0.06 * (rn(wp * 9.0) - 0.5);
+        float alb = 0.86 + 0.16 * (rfbm(wp * 0.03) - 0.5) + 0.1 * (rfbm(wp * 0.4) - 0.5) + 0.07 * (rn(wp * 13.0) - 0.5) + 0.05 * (rn(wp * 61.0) - 0.5);
         diffuseColor.rgb *= alb;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           float dist = length(vWPos - cameraPosition);
-          float fade = 1.0 - smoothstep(15.0, 70.0, dist);
+          float fade = 1.0 - smoothstep(25.0, 90.0, dist);
           if (fade > 0.0) {
-            float e = 0.02;
+            float e = 0.01;
             float h0 = microH(wp);
             float hx = microH(wp + vec2(e, 0.0)) - h0;
             float hz = microH(wp + vec2(0.0, e)) - h0;
@@ -54,7 +88,7 @@ export function regolithMaterial() {
           }
         }`);
   };
-  return mat;
+  return lunarize(mat);
 }
 
 // Génère une texture de hauteur sur canvas puis la carte de normales correspondante.
@@ -104,10 +138,10 @@ export function footprintMaterial() {
   ag.fillStyle = '#000'; ag.fillRect(0, 0, W, H);
   ag.filter = 'blur(8px)'; ag.fillStyle = '#fff'; sole(ag, W, H, 8);
   const alpha = new THREE.CanvasTexture(a);
-  return new THREE.MeshStandardMaterial({
-    color: 0x8a8781, roughness: 1, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(2.2, 2.2),
+  return lunarize(new THREE.MeshStandardMaterial({
+    color: 0x8a847b, roughness: 1, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(0.9, 0.9),
     alphaMap: alpha, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
+  }));
 }
 function sole(g, W, H, grow) {
   g.beginPath();
@@ -131,8 +165,8 @@ export function trackMaterial() {
   g.filter = 'blur(1px)'; g.drawImage(c, 0, 0);
   const normal = heightCanvasToNormal(c, 5);
   normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-  return new THREE.MeshStandardMaterial({
-    color: 0x7f7c76, roughness: 1, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(1.5, 1.5),
+  return lunarize(new THREE.MeshStandardMaterial({
+    color: 0x7c766e, roughness: 1, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(1.5, 1.5),
     transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
+  }));
 }

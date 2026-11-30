@@ -1,11 +1,11 @@
 // Monde lunaire : sol, cailloux, station, jeep, marche, traces et commandes VR.
 import * as THREE from 'three';
 import { heightAt, TerrainPatch, FLAT } from './terrain.js';
-import { regolithMaterial, footprintMaterial, trackMaterial } from './materials.js';
+import { regolithMaterial, footprintMaterial, trackMaterial, lunarUniforms } from './materials.js';
 import { Rocks } from './rocks.js';
 import { buildStation } from './station.js';
 import { Rover } from './rover.js';
-import { Pedometer } from './walker.js';
+import { Pedometer, STRIDE } from './walker.js';
 import { Panel } from '../vr/panel.js';
 import { state } from '../state.js';
 import { headYaw, headPitch } from '../vr/head.js';
@@ -25,15 +25,16 @@ export class MoonWorld {
     const sc = this.sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
     this.group.add(this.sun, this.sun.target);
-    this.earthLight = new THREE.DirectionalLight(0x9fc4ff, 0.0);
+    this.earthLight = new THREE.DirectionalLight(0xc9d3e2, 0.0);
     this.group.add(this.earthLight, this.earthLight.target);
     this.bounce = new THREE.HemisphereLight(0x000000, 0x8a857c, 0.12);
     this.group.add(this.bounce);
 
     // terrain
     const mat = regolithMaterial();
+    this.nearHole = { uNearC: { value: new THREE.Vector2(1e9, 1e9) }, uNearHalf: { value: 94 } };
     this.near = new TerrainPatch(192, 192, mat);
-    this.far = new TerrainPatch(4800, 160, mat, { drop: 1.2 });
+    this.far = new TerrainPatch(4800, 160, regolithMaterial(this.nearHole));
     this.far.mesh.receiveShadow = false;
     this.group.add(this.near.mesh, this.far.mesh);
     this.rocks = new Rocks();
@@ -62,7 +63,7 @@ export class MoonWorld {
     this.bob = 0;
     this.foot = 0;
     this.distSincePrint = 0;
-    this.pedometer = new Pedometer((k) => { if (!this.inRover) this.stepQueue = Math.min(2, this.stepQueue + 1); void k; });
+    this.pedometer = new Pedometer(() => { if (!this.inRover) this.footStep(); });
 
     // HUD : pavé de conduite, bouton descendre, bouton monter
     this.pad = new Panel(512, 384, 0.56);
@@ -133,19 +134,33 @@ export class MoonWorld {
 
   refreshGround(force) {
     const p = this.player;
-    if (force) { this.near.center.set(1e9, 1e9); this.far.center.set(1e9, 1e9); }
-    if (Math.hypot(p.x - this.near.center.x, p.z - this.near.center.y) > 40 || force) this.near.recenter(p.x, p.z);
-    if (Math.hypot(p.x - this.far.center.x, p.z - this.far.center.y) > 600 || force) {
-      this.far.recenter(p.x, p.z, { x: this.near.center.x, y: this.near.center.y, half: this.near.size / 2 });
-    }
+    if (force) { this.near.center.set(1e9, 1e9); this.far.center.set(1e9, 1e9); this.near.job = this.far.job = null; this.rocks.sets.forEach((r) => { r.job = null; r.center.set(1e9, 1e9); }); }
+    if (Math.hypot(p.x - this.near.center.x, p.z - this.near.center.y) > 40) this.near.request(p.x, p.z);
+    if (Math.hypot(p.x - this.far.center.x, p.z - this.far.center.y) > 600) this.far.request(p.x, p.z);
     this.rocks.update(p.x, p.z, (x, z) => this.avoid(x, z));
+    if (force) { this.near.finish(); this.far.finish(); this.rocks.finish(); }
+    else {
+      // travail réparti : ~5 ms par image au maximum
+      if (this.near.busy) this.near.work(3); else this.far.work(2);
+      this.rocks.work(2);
+    }
+    this.nearHole.uNearC.value.copy(this.near.center);
+  }
+
+
+  footStep() {
+    this.foot = 1 - this.foot;
+    const yaw = this.lastYaw || 0;
+    const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    // le pied se pose un peu devant
+    this.addPrint(this.player.clone().addScaledVector(f, 0.25), yaw, this.foot ? 1 : -1);
   }
 
   addPrint(pos, yaw, side) {
     const r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const x = pos.x + r.x * side * 0.12, z = pos.z + r.z * side * 0.12;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + 0.012, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw + (Math.random() - 0.5) * 0.15, 0)), new THREE.Vector3(side < 0 ? -1 : 1, 1, 1));
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw + (Math.random() - 0.5) * 0.15, 0)), new THREE.Vector3(1, 1, 1));
     this.prints.setMatrixAt(this.printIdx, m);
     this.printIdx = (this.printIdx + 1) % MAX_PRINTS;
     this.prints.count = Math.min(MAX_PRINTS, Math.max(this.prints.count, this.printIdx === 0 ? MAX_PRINTS : this.printIdx));
@@ -178,6 +193,7 @@ export class MoonWorld {
     const sky = this.app.sky;
     // lumière solaire
     const sunDir = sky.sunWorld;
+    lunarUniforms.uSunW.value.copy(sunDir);
     const sunUp = THREE.MathUtils.smoothstep(sunDir.y, -0.01, 0.02);
     this.sun.intensity = 2.8 * sunUp;
     this.sun.position.copy(this.player).addScaledVector(sunDir, 150);
@@ -190,11 +206,12 @@ export class MoonWorld {
       this.earthLight.position.copy(this.player).addScaledVector(ew, 100);
       this.earthLight.target.position.copy(this.player);
     }
-    this.bounce.intensity = 0.04 + 0.25 * sunUp * Math.max(0.2, sunDir.y);
+    this.bounce.intensity = 0.03 + 0.14 * sunUp * Math.max(0.2, sunDir.y);
     // panneaux solaires orientés vers le Soleil
     for (const a of this.station.arrays) a.lookAt(a.position.clone().add(sunDir)), a.rotateX(Math.PI / 2);
 
     const yaw = headYaw(qHead);
+    this.lastYaw = yaw;
     if (this.inRover) {
       const pin = this.padInput;
       const thr = pin ? -dead(pin.y) : 0, st = pin ? dead(pin.x) : 0;
@@ -220,26 +237,28 @@ export class MoonWorld {
       if (k.has('d')) move.add(rt);
       const gp = this.app.gamepad;
       if (gp.x || gp.y) move.addScaledVector(f, -gp.y).addScaledVector(rt, gp.x);
-      if (this.stepQueue > 0) {
-        // un pas lunaire : ~0,9 m en 0,45 s, avec un petit bond
-        this.stepT = (this.stepT || 0) + dt;
-        move.add(f.clone().multiplyScalar(2.0));
-        if (this.stepT > 0.45) { this.stepT = 0; this.stepQueue--; }
+      // clavier / manette : vitesse d'un marcheur
+      if (move.lengthSq() > 0) move.normalize().multiplyScalar(1.3 * dt);
+      // pas détectés : distance exactement égale aux pas réalisés, dans la direction du regard
+      const d = this.pedometer.advance(dt);
+      if (d > 0) {
+        // direction lissée (les petits mouvements de tête ne font pas zigzaguer)
+        this.walkDir = this.walkDir ? this.walkDir.lerp(f, Math.min(1, dt * 4)).normalize() : f.clone();
+        move.addScaledVector(this.walkDir, d);
       }
       if (move.lengthSq() > 0) {
-        move.normalize().multiplyScalar(1.6 * dt);
         const nx = this.player.x + move.x, nz = this.player.z + move.z;
         if (!this.collide(nx, nz, 0.35)) { this.player.x = nx; this.player.z = nz; }
-        this.distSincePrint += move.length();
-        this.bob += move.length() * 3.5;
-        if (this.distSincePrint > 0.45) {
-          this.distSincePrint = 0;
-          this.foot = 1 - this.foot;
-          this.addPrint(this.player, yaw, this.foot ? 1 : -1);
+        const len = move.length();
+        this.bob += (len / STRIDE) * Math.PI;
+        if (d === 0) {
+          // empreintes pour le clavier ; avec les capteurs elles sont posées à chaque pas détecté
+          this.distSincePrint += len;
+          if (this.distSincePrint > STRIDE) { this.distSincePrint = 0; this.footStep(); }
         }
       }
       this.player.y = heightAt(this.player.x, this.player.z);
-      const hop = Math.abs(Math.sin(this.bob)) * 0.06;
+      const hop = Math.abs(Math.sin(this.bob)) * 0.05;
       this.app.eye.set(this.player.x, this.player.y + EYE + hop, this.player.z);
     }
     this.refreshGround(false);

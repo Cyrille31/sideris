@@ -35,7 +35,9 @@ function craterAt(lv, cx, cz) {
   const x = (cx + 0.2 + 0.6 * hash2(cx, cz, lv.s + 200)) * lv.cell;
   const z = (cz + 0.2 + 0.6 * hash2(cx, cz, lv.s + 300)) * lv.cell;
   const age = hash2(cx, cz, lv.s + 400); // cratères anciens plus érodés
-  return { x, z, r, depth: r * (0.12 + 0.12 * (1 - age)), rim: r * 0.05 * (1 - age * 0.7) };
+  // la plupart des cratères des mers sont anciens et adoucis ; quelques-uns sont jeunes et nets
+  const fresh = (1 - age) ** 3;
+  return { x, z, r, depth: r * (0.07 + 0.15 * fresh), rim: r * (0.012 + 0.045 * fresh), fresh };
 }
 
 // zone aplanie autour de la station
@@ -55,9 +57,11 @@ export function heightAt(x, z) {
       const c = craterAt(lv, gx + dx, gz + dz);
       if (!c) continue;
       const d = Math.hypot(x - c.x, z - c.z) / c.r;
-      if (d > 2.2) continue;
-      if (d < 1) h += c.depth * (d * d - 1) + c.rim * d ** 6;
-      else h += c.rim * Math.exp(-((d - 1) * (d - 1)) / 0.12);
+      if (d > 2.0) continue;
+      // cuvette arrondie (pente nulle au bord) + rebord en bourrelet doux
+      if (d < 1) h -= c.depth * Math.pow(1 - d * d, 1.5);
+      const w = 0.18 + 0.25 * (1 - c.fresh);
+      h += c.rim * Math.exp(-((d - 1) * (d - 1)) / (w * w));
     }
   }
   // zone de la station : aplanie
@@ -85,24 +89,25 @@ export function normalAt(x, z, e = 0.4, out = new THREE.Vector3()) {
 
 // « densité de rochers » : plus forte près des rebords des cratères récents
 export function rockiness(x, z) {
-  let k = 0.15;
+  let k = 0.45;
   for (const lv of LEVELS.slice(0, 3)) {
     const gx = Math.floor(x / lv.cell), gz = Math.floor(z / lv.cell);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const c = craterAt(lv, gx + dx, gz + dz);
       if (!c) continue;
       const d = Math.hypot(x - c.x, z - c.z) / c.r;
-      k += Math.exp(-((d - 1.05) ** 2) / 0.05) * (c.rim / c.r) * 18;
+      k += Math.exp(-((d - 1.0) ** 2) / 0.08) * c.fresh * 2.2 + (d < 1 ? c.fresh * 0.6 : 0);
     }
   }
   return Math.min(1.5, k);
 }
 
-// Grille de terrain recentrable
+// Grille de terrain recentrable. Le recalcul est découpé en tranches (quelques ms par image)
+// pour éviter les saccades pendant qu'on marche ou qu'on roule.
 export class TerrainPatch {
-  constructor(size, cells, material, { skipInner = 0, drop = 0 } = {}) {
+  constructor(size, cells, material, { drop = 0 } = {}) {
     this.size = size; this.cells = cells; this.step = size / cells;
-    this.skipInner = skipInner; this.drop = drop;
+    this.drop = drop;
     const g = new THREE.PlaneGeometry(size, size, cells, cells);
     g.rotateX(-Math.PI / 2);
     this.geometry = g;
@@ -111,23 +116,52 @@ export class TerrainPatch {
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     this.center = new THREE.Vector2(1e9, 1e9);
+    this.job = null;
   }
-  recenter(x, z, inner = null) {
+  get busy() { return !!this.job; }
+  // prépare un recentrage ; renvoie false si rien à faire
+  request(x, z, inner = null) {
     const snap = this.step * 4;
     const cx = Math.round(x / snap) * snap, cz = Math.round(z / snap) * snap;
     if (cx === this.center.x && cz === this.center.y) return false;
-    this.center.set(cx, cz);
-    const pos = this.geometry.attributes.position;
-    const a = pos.array;
-    for (let i = 0; i < pos.count; i++) {
-      const wx = this.base[i * 3] + cx, wz = this.base[i * 3 + 2] + cz;
+    if (this.job && this.job.cx === cx && this.job.cz === cz) return true;
+    const n = this.geometry.attributes.position.count;
+    this.job = { cx, cz, inner, i: 0, h: new Float32Array(n) };
+    return true;
+  }
+  // avance le calcul pendant au plus budgetMs ; renvoie true quand le nouveau terrain est en place
+  work(budgetMs) {
+    const j = this.job;
+    if (!j) return false;
+    const t0 = performance.now();
+    const n = j.h.length, b = this.base, inner = j.inner;
+    while (j.i < n) {
+      const i = j.i++;
+      const wx = b[i * 3] + j.cx, wz = b[i * 3 + 2] + j.cz;
       let h = heightAt(wx, wz);
       if (inner && Math.abs(wx - inner.x) < inner.half - this.step && Math.abs(wz - inner.y) < inner.half - this.step) h -= this.drop;
-      a[i * 3] = wx; a[i * 3 + 1] = h; a[i * 3 + 2] = wz;
+      j.h[i] = h;
+      if ((i & 255) === 0 && performance.now() - t0 > budgetMs) return false;
     }
-    pos.needsUpdate = true;
-    this.geometry.computeVertexNormals();
-    this.geometry.computeBoundingSphere();
+    this.apply();
     return true;
+  }
+  finish() { while (this.job) this.work(1e9); }
+  apply() {
+    const j = this.job; this.job = null;
+    const pos = this.geometry.attributes.position, nor = this.geometry.attributes.normal;
+    const a = pos.array, na = nor.array, b = this.base, N = this.cells + 1, s2 = 2 * this.step;
+    for (let i = 0; i < j.h.length; i++) { a[i * 3] = b[i * 3] + j.cx; a[i * 3 + 1] = j.h[i]; a[i * 3 + 2] = b[i * 3 + 2] + j.cz; }
+    for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+      const i = iy * N + ix;
+      const hl = j.h[iy * N + Math.max(0, ix - 1)], hr = j.h[iy * N + Math.min(N - 1, ix + 1)];
+      const hu = j.h[Math.max(0, iy - 1) * N + ix], hd = j.h[Math.min(N - 1, iy + 1) * N + ix];
+      let nx = -(hr - hl) / s2, nz = -(hd - hu) / s2;
+      const l = Math.hypot(nx, 1, nz);
+      na[i * 3] = nx / l; na[i * 3 + 1] = 1 / l; na[i * 3 + 2] = nz / l;
+    }
+    pos.needsUpdate = true; nor.needsUpdate = true;
+    this.geometry.computeBoundingSphere();
+    this.center.set(j.cx, j.cz);
   }
 }

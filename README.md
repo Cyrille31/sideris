@@ -37,16 +37,16 @@ Autres fonctions :
 
 ### 2. Sur la Lune
 - Le même ciel (sans atmosphère : étoiles visibles en plein jour), avec la **Terre** (phases, lumières des villes la nuit) et le Soleil.
-- Sol lunaire procédural : cratères à 5 échelles, micro-cratères, régolithe, cailloux, rochers et blocs (plus nombreux sur les rebords des cratères), courbure de la Lune, ombres dures.
+- Sol lunaire procédural inspiré des photos Apollo : cratères anciens adoucis et quelques cratères jeunes, micro-relief grumeleux, éclat « d'opposition » du régolithe (sol plus clair dos au Soleil), roches anguleuses à demi enfouies (plus nombreuses autour des cratères jeunes), courbure de la Lune, ombres dures.
 - Une **base lunaire** (module d'habitation, sas ouvert d'où l'on sort, dôme, panneaux solaires qui suivent le Soleil, antenne).
-- **Marche** : marchez sur place, le téléphone détecte vos pas (accéléromètre) et vous avancez dans la direction du regard. On laisse des **empreintes de bottes**.
+- **Marche** : marchez sur place, le téléphone détecte vos pas (accélération verticale, seuil adapté au bruit mesuré, recalage automatique à l'arrêt) et vous avancez dans la direction du regard d'exactement une foulée (0,72 m) par pas, à la cadence de vos pas. Sans pas, vous restez immobile. Chaque pas laisse une **empreinte de botte**. Le nombre de pas détectés s'affiche dans le menu ▸ 👓 Casque.
 - **Jeep** : regardez-la et fixez « Monter dans la jeep ». Un pavé tactile est fixé devant vous sous l'horizon : placez le pointeur dessus — haut = avancer, bas = reculer, gauche/droite = tourner. Les roues laissent des **traces**.
 - Sites : Mer de la Tranquillité (Apollo 11), Copernic, Mer des Pluies, pôle Sud (Terre rasant l'horizon).
 
 ## Utilisation dans le casque
 - **Pointeur** : le réticule au centre de la vue. Fixez un bouton ~1,4 s (réglable) pour l'activer, ou touchez l'écran / appuyez sur un bouton de la manette Bluetooth.
 - **Menu** : baissez les yeux sous l'horizon (sur la Lune : fixez le bouton « ☰ Menu » qui apparaît quand on regarde le sol).
-- « Caler le nord devant moi » si la boussole du téléphone est imprécise.
+- Orientation : gyroscope pour la fluidité, boussole pour recaler lentement le nord. « Caler le nord devant moi » si la boussole est perturbée.
 - Manette Bluetooth : le stick sert à marcher ou conduire.
 
 Sur ordinateur : glisser la souris (ou flèches) pour regarder, Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, clic pour valider, Échap pour revenir au menu.
