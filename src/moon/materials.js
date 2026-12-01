@@ -92,7 +92,7 @@ export function regolithMaterial(hole = null) {
 }
 
 // Génère une texture de hauteur sur canvas puis la carte de normales correspondante.
-function heightCanvasToNormal(canvas, strength) {
+export function heightCanvasToNormal(canvas, strength) {
   const w = canvas.width, h = canvas.height;
   const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
   const out = document.createElement('canvas'); out.width = w; out.height = h;

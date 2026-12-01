@@ -43,6 +43,18 @@ export class MoonWorld {
     this.station = st;
     this.group.add(st.group);
     this.rover = new Rover();
+    // environnement pour les reflets des métaux : ciel noir, sol lunaire gris, Soleil éclatant
+    {
+      const env = new THREE.Scene();
+      env.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec3 vP; void main(){ float y = normalize(vP).y; vec3 c = mix(vec3(0.42, 0.40, 0.37), vec3(0.0), smoothstep(-0.05, 0.08, y)); gl_FragColor = vec4(c, 1.0); }',
+      })));
+      const pm = new THREE.PMREMGenerator(app.renderer);
+      this.env = pm.fromScene(env, 0.02).texture;
+      pm.dispose();
+    }
     this.group.add(this.rover.group);
 
     // empreintes (instances) et traces de roues
@@ -200,9 +212,11 @@ export class MoonWorld {
     this.sun.intensity = 2.8 * sunUp;
     this.sun.position.copy(this.player).addScaledVector(sunDir, 150);
     this.sun.target.position.copy(this.player);
+    this.app.worldScene.environment = this.env;
     const earth = sky.bodies.Earth;
     if (earth) {
       const ew = sky.localToWorldDir(earth.local);
+      this.rover.earthDir = ew;
       const earthIllum = (1 + Math.cos(earth.phaseAngle * Math.PI / 180)) / 2;
       this.earthLight.intensity = ew.y > 0 ? 0.09 * earthIllum : 0;
       this.earthLight.position.copy(this.player).addScaledVector(ew, 100);

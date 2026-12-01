@@ -181,6 +181,7 @@ export class App {
       this.moon.respawn();
       if (state.sunUpOnMoon) this.simTime = findLunarDaylight(new Date(this.simTime), this.site()).getTime();
     } else if (this.moon) {
+      this.worldScene.environment = null;
       this.moon.group.visible = false; this.moon.hud.visible = false;
       if (this.moon.inRover) this.moon.exitRover(true);
     }
