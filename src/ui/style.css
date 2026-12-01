@@ -29,3 +29,32 @@ button.primary:disabled { opacity: 0.6; }
 .credits { color: #5d6f99; font-size: 0.75rem; text-align: center; }
 #exitBtn { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; display: none; background: rgba(0,0,0,0.4); color: #fff; border: 1px solid #555; border-radius: 8px; font-size: 1.2rem; padding: 4px 12px; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(10,20,40,0.9); color: #fff; padding: 8px 14px; border-radius: 10px; display: none; font-size: 0.9rem; }
+
+/* ---- barre d'outils du mode 2D ---- */
+#toolbar { position: fixed; left: 10px; bottom: 10px; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100vw - 20px); }
+#toolbar.hidden { display: none; }
+.tbButtons { display: flex; gap: 6px; flex-wrap: wrap; }
+.tbButtons button { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 6px 8px; border-radius: 12px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.82); color: #e4ecff; font-size: 0.72rem; backdrop-filter: blur(4px); }
+.tbButtons button b { font-size: 1.25rem; font-weight: 400; line-height: 1.2; }
+.tbButtons button.on { background: #3f8cff; border-color: #3f8cff; }
+#tbClock { font-size: 0.8rem; color: #cfe0ff; background: rgba(8,14,30,0.7); padding: 4px 10px; border-radius: 8px; }
+#tbPanel { position: relative; width: min(420px, calc(100vw - 20px)); max-height: 62vh; overflow-y: auto; background: rgba(8,14,30,0.93); border: 1px solid #2c3d6b; border-radius: 14px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+#tbPanel.hidden { display: none; }
+#tbPanel h3 { margin: 0 0 8px; font-size: 1.05rem; color: #ffd166; }
+#tbPanel .big { font-size: 1rem; margin: 4px 0 10px; color: #fff; }
+#tbPanel button { padding: 7px 11px; border-radius: 9px; border: 1px solid #2c3d6b; background: #13214a; color: #e4ecff; font-size: 0.92rem; }
+#tbPanel button.on { background: #3f8cff; border-color: #3f8cff; }
+#tbPanel .tbClose { position: absolute; top: 8px; right: 8px; padding: 2px 9px; }
+#tbPanel .row { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+#tbPanel .row.wrap { flex-wrap: wrap; }
+#tbPanel .row input, #tbPanel .row select { flex: 1; min-width: 0; }
+#tbPanel input[type=search], #tbPanel input[type=datetime-local], #tbPanel select { padding: 7px; border-radius: 8px; border: 1px solid #2c3d6b; background: #0a1124; color: #e4ecff; font-size: 0.92rem; }
+#tbPanel input[type=search] { width: 100%; }
+#tbPanel label { display: block; margin: 8px 0 2px; font-size: 0.9rem; }
+#tbPanel label.chk { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
+.tbSteps { display: grid; grid-template-columns: 1fr 48px 48px; gap: 5px 6px; align-items: center; }
+.tbChecks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+@media (max-width: 420px) { .tbChecks { grid-template-columns: 1fr; } }
+.tbResults, .tbList { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.tbResults button, .tbList button { text-align: left; }
+#tbMap { height: 240px; border-radius: 10px; margin-top: 8px; }

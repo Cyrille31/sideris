@@ -55,6 +55,21 @@ export class App {
     // casque : toucher l'écran = cliquer sous le pointeur ; 2D : cliquer à l'endroit touché
     canvas.addEventListener('pointerup', (e) => { if (state.stereo && e.pointerType !== 'mouse') this.tap = true; });
     this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else this.tapAt = { x, y }; };
+    // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
+    canvas.addEventListener('pointermove', (e) => {
+      this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+      if (this.lockPx && Math.hypot(e.clientX - this.lockPx.x, e.clientY - this.lockPx.y) > 25) this.lockPx = null; // la souris a bougé depuis le zoom
+      this.lastPx = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('pointerdown', (e) => { this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; });
+    canvas.addEventListener('pointerleave', () => { this.pointerNdc = null; });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (this.target && this.target.auto) { this.target = null; this.locked = false; }
+      this.locked = false;
+      this.zoomBy(Math.exp(-e.deltaY * 0.0015));
+      if (!state.stereo) this.zoom = this.zoomTarget;
+    }, { passive: false });
     this.head.onPinch = (r) => { if (!state.stereo) { this.target = this.target && !this.target.auto ? this.target : null; this.locked = false; this.zoomBy(r); this.zoom = this.zoomTarget; } };
   }
 
@@ -497,13 +512,27 @@ export class App {
     return v.normalize().applyQuaternion(qHead);
   }
 
+  get manual2d() { return !state.stereo && !state.sensors2d; }
+
+  // direction du pointeur dans le ciel (souris en 2D manuel, centre de la vue sinon)
+  pointerDir() {
+    if (this.manual2d && this.pointerNdc) {
+      this.skyCam.updateMatrixWorld();
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera(this.pointerNdc, this.skyCam);
+      return rc.ray.direction.clone().normalize();
+    }
+    return null;
+  }
+
   updateHud(dt, qHead) {
     const pitch = headPitch(qHead), yaw = headYaw(qHead);
     const moon = this.moon && state.mode === 'moon' ? this.moon : null;
     const inRover = moon && moon.inRover;
     // menu sous l'horizon
-    let want = pitch < -0.42;
-    if (moon) {
+    let want = pitch < -0.42 && state.stereo;
+    if (!state.stereo) { this.menuTab.visible = false; this.menuOpen = false; }
+    else if (moon) {
       // sur la Lune on regarde souvent le sol : un bouton « Menu » sous l'horizon ouvre le menu
       if (this.menuOpen && pitch > -0.25) this.menuOpen = false;
       want = !!this.menuOpen;
@@ -569,6 +598,7 @@ export class App {
       if (r) { progress = r.progress ?? progress; active = r.active || active; }
     }
     this.cursor.place(this.eye, qHead, cdist, progress, active);
+    this.cursor.mesh.visible = !this.manual2d;
     this.toast.visible = performance.now() < this.toastUntil;
     if (this.toast.visible) {
       this.toast.position.copy(this.eye).add(new THREE.Vector3(0, -0.24, -1.1).applyQuaternion(qHead));
@@ -589,7 +619,12 @@ export class App {
     const menuOpen = mp.visible || hits.length > 0;
     if (!menuOpen) {
       this.hoverClock += dt;
-      if (this.hoverClock > 0.12 || !this.hoverObj) { this.hoverClock = 0; this.hoverObj = this.pickHover(); }
+      if (this.hoverClock > 0.12 || !this.hoverObj) {
+        this.hoverClock = 0;
+        const pd = this.pointerDir();
+        this.hoverObj = this.manual2d && !pd ? null : this.pickHover(pd);
+      }
+      this.track2d(dt);
       this.dwellZoom(dt);
       const o = state.hoverId && this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null;
       if (o) {
@@ -604,6 +639,26 @@ export class App {
 
   // En restant ~2 s sur une galaxie, une nébuleuse, un amas, la Lune ou une planète,
   // le zoom démarre comme pour un objet recherché ; il se défait quand on regarde ailleurs.
+  // 2D manuel : la vue se centre sur l'objet zoomé ; le zoom se défait quand le pointeur s'en éloigne
+  track2d(dt) {
+    if (!this.manual2d || !this.target || !this.target.auto) { this.centerOn = null; this.awayT = 0; return; }
+    const td = this.target.dir();
+    if (!td) return;
+    if (this.centerOn) {
+      const yaw = Math.atan2(-td.x, -td.z), pitch = Math.asin(THREE.MathUtils.clamp(td.y, -1, 1));
+      const m = this.head.mouse, k = 1 - Math.exp(-dt * 5);
+      m.yaw += Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw)) * k;
+      m.pitch += (pitch - m.pitch) * k;
+    }
+    const pd = this.pointerDir();
+    // on ne teste l'éloignement qu'une fois que la souris a bougé après le centrage
+    if (pd && this.locked && this.zoom > 1.5 && !this.lockPx) {
+      const lim = Math.max(this.target.size() * 1.5, THREE.MathUtils.degToRad(3) / this.zoom);
+      this.awayT = pd.angleTo(td) > lim ? (this.awayT || 0) + dt : 0;
+      if (this.awayT > 0.6) { this.target = null; this.locked = false; this.centerOn = null; this.zoomTarget = this.manualZoom; this.awayT = 0; }
+    }
+  }
+
   dwellZoom(dt) {
     const o = this.hoverObj;
     if (this.target && this.target.auto && !this.locked && this.zoom < 1.2 && this.autoArmed) { this.target = null; this.autoArmed = false; }
@@ -618,6 +673,7 @@ export class App {
     void r;
     this.locked = false; this.autoArmed = false;
     this.dwellObj = null; this.dwellT = 0;
+    if (this.manual2d) { this.centerOn = true; this.lockPx = this.lastPx || { x: 0, y: 0 }; }
     this.menu && this.menu.build();
   }
 

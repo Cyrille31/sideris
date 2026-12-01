@@ -1,21 +1,10 @@
 // Point d'entrée : menu de lancement puis vision VR.
 import { App } from './app.js';
-import { state, setState, MOON_SITES } from './state.js';
+import { state, setState, onState, MOON_SITES } from './state.js';
 import { HeadTracker } from './vr/head.js';
 
-const CITIES = [
-  ['Toulouse', 43.6047, 1.4442], ['Paris', 48.8566, 2.3522], ['Lyon', 45.764, 4.8357], ['Marseille', 43.2965, 5.3698],
-  ['Bordeaux', 44.8378, -0.5792], ['Lille', 50.6292, 3.0573], ['Strasbourg', 48.5734, 7.7521], ['Nantes', 47.2184, -1.5536],
-  ['Brest', 48.3904, -4.4861], ['Pic du Midi', 42.9364, 0.1425], ['Bruxelles', 50.8503, 4.3517], ['Genève', 46.2044, 6.1432],
-  ['Montréal', 45.5017, -73.5673], ['Dakar', 14.7167, -17.4677], ['La Réunion', -21.1151, 55.5364], ['Nouméa', -22.2758, 166.458],
-  ['Pôle Nord', 89.99, 0], ['Équateur (Quito)', -0.1807, -78.4678], ['Désert d\'Atacama', -24.6272, -70.4042], ['Sydney', -33.8688, 151.2093],
-];
-const TOGGLES = [
-  ['constLines', 'Lignes des constellations'], ['constArt', 'Dessins des constellations'], ['constNames', 'Noms des constellations'],
-  ['starNames', "Noms des étoiles"], ['gridEq', 'Grille équatoriale (pôles)'], ['gridAz', 'Grille azimutale (zénith)'],
-  ['ecliptic', "Plan de l'écliptique"], ['milkyWay', 'Voie lactée'], ['planets', 'Planètes'], ['ground', 'Sol (la Terre)'],
-  ['atmosphere', 'Atmosphère'], ['iss', 'Station spatiale (ISS)'], ['satellites', 'Satellites'], ['dso', 'Galaxies, nébuleuses et amas'], ['dsoNames', 'Noms des galaxies et nébuleuses'],
-];
+import { CITIES, TOGGLES } from './ui/lists.js';
+import { Toolbar } from './ui/toolbar.js';
 
 const $ = (id) => document.getElementById(id);
 const app = new App($('view'));
@@ -140,6 +129,7 @@ async function launch() {
     if (!t) toast('Objet introuvable : ' + q);
   }
   $('launcher').classList.add('hidden');
+  toolbar && toolbar.show(!state.stereo);
   $('exitBtn').style.display = 'block';
   await app.enterMode(state.mode);
   app.resize();
@@ -147,7 +137,11 @@ async function launch() {
   if (!state.stereo || !('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches) toast(state.stereo ? 'Glissez la souris pour regarder. Baissez les yeux (flèche ↓) pour le menu.' : 'Un doigt pour déplacer, deux doigts pour zoomer, touchez un astre pour l\'identifier. Faites glisser vers le haut pour voir le menu sous l\'horizon.', 6000);
 }
 
+let toolbar = null;
+onState((patch) => { if ('stereo' in patch && toolbar && running) toolbar.show(!state.stereo && $('launcher').classList.contains('hidden')); });
+
 function showLauncher() {
+  toolbar && toolbar.show(false);
   syncTogglesFromState();
   $('launcher').classList.remove('hidden');
   $('exitBtn').style.display = 'none';
@@ -161,6 +155,7 @@ $('version').textContent = $('version2').textContent = __APP_VERSION__;
 setupForm();
 app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'; }).then(() => {
   fillSearch();
+  toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
   $('go').disabled = false;
   $('go').textContent = 'Lancer';
   $('go').onclick = launch;

@@ -70,8 +70,19 @@ export function onState(fn) { listeners.add(fn); return () => listeners.delete(f
 
 export const STAR_NAME_MAGS = [0.5, 1.5, 2.5, 3.5, 4.8];
 export const MOON_SITES = {
-  tranquility: { name: 'Mer de la Tranquillité (Apollo 11)', lat: 0.674, lon: 23.473 },
+  tranquility: { name: 'Apollo 11 — Mer de la Tranquillité (1969)', lat: 0.674, lon: 23.473 },
+  apollo12: { name: 'Apollo 12 — Océan des Tempêtes (1969)', lat: -3.012, lon: -23.422 },
+  apollo14: { name: 'Apollo 14 — Fra Mauro (1971)', lat: -3.645, lon: -17.471 },
+  apollo15: { name: 'Apollo 15 — Hadley-Apennins (1971)', lat: 26.132, lon: 3.634 },
+  apollo16: { name: 'Apollo 16 — Descartes (1972)', lat: -8.973, lon: 15.501 },
+  apollo17: { name: 'Apollo 17 — Taurus-Littrow (1972)', lat: 20.191, lon: 30.772 },
+  luna9: { name: 'Luna 9 — premier atterrissage (1966)', lat: 7.08, lon: -64.37 },
+  lunokhod1: { name: 'Luna 17 / Lunokhod 1 — Mer des Pluies (1970)', lat: 38.24, lon: -35.0 },
+  change3: { name: "Chang'e 3 — Mer des Pluies (2013)", lat: 44.12, lon: -19.51 },
+  change4: { name: "Chang'e 4 — face cachée, cratère von Kármán (2019)", lat: -45.44, lon: 177.6 },
+  change5: { name: "Chang'e 5 — Mons Rümker (2020)", lat: 43.06, lon: -51.92 },
+  chandrayaan3: { name: 'Chandrayaan-3 — près du pôle Sud (2023)', lat: -69.37, lon: 32.32 },
   copernicus: { name: 'Près du cratère Copernic', lat: 9.6, lon: -20.1 },
-  shackleton: { name: 'Pôle Sud (cratère Shackleton)', lat: -89.2, lon: 0.0 },
+  shackleton: { name: 'Pôle Sud — cratère Shackleton', lat: -89.2, lon: 0.0 },
   imbrium: { name: 'Mer des Pluies', lat: 32.8, lon: -15.6 },
 };

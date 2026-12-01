@@ -20,6 +20,7 @@
   "homepage": "https://github.com/Cyrille31/sideris#readme",
   "dependencies": {
     "astronomy-engine": "^2.1.19",
+    "leaflet": "^1.9.4",
     "satellite.js": "^5.0.0",
     "three": "^0.187.0"
   },

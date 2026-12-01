@@ -1,0 +1,270 @@
+// Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage,
+// Recherche et Mode.
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES } from '../state.js';
+import { CITIES, TOGGLES } from './lists.js';
+import { SPEEDS, fmtSpeed } from '../vr/menu.js';
+import { A } from '../astro.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (v !== false && v !== null && v !== undefined) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+};
+const pad = (n) => String(n).padStart(2, '0');
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+export class Toolbar {
+  constructor(app, toast) {
+    this.app = app;
+    this.toast = toast;
+    this.open = null;
+    this.root = h('div', { id: 'toolbar', class: 'hidden' });
+    this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
+    this.clock = h('div', { id: 'tbClock' });
+    const bar = h('div', { class: 'tbButtons' });
+    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['mode', '⚙', 'Mode']]) {
+      bar.append(h('button', { 'data-p': id, title: label, onclick: () => this.toggle(id) }, h('b', {}, icon), h('span', {}, label)));
+    }
+    this.root.append(this.panel, bar, this.clock);
+    document.body.append(this.root);
+    // les clics dans la barre ne doivent pas faire tourner le ciel
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
+    onState(() => { if (this.open && this.open !== 'place' && this.open !== 'search' && !this.panel.contains(document.activeElement)) this.render(); });
+    setInterval(() => this.tick(), 500);
+  }
+
+  show(on) { this.root.classList.toggle('hidden', !on); if (!on) this.close(); }
+  close() { this.open = null; this.panel.classList.add('hidden'); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); }
+  toggle(id) {
+    if (this.open === id) return this.close();
+    this.open = id;
+    this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
+    this.panel.classList.remove('hidden');
+    this.render();
+  }
+
+  tick() {
+    const d = this.app.simDate;
+    const moon = state.mode === 'moon';
+    this.clock.textContent = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`
+      + ` · ${state.paused ? '⏸' : fmtSpeed(state.timeSpeed)} · ${moon ? this.app.siteName() : state.placeName || 'Lieu'}`;
+    const t = $('#tbTimeNow', this.panel);
+    if (t) t.textContent = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
+  }
+
+  render() {
+    const p = this.panel;
+    p.innerHTML = '';
+    p.append(h('button', { class: 'tbClose', title: 'Fermer', onclick: () => this.close() }, '✕'));
+    this['render_' + this.open](p);
+  }
+
+  // ---------------- Temps ----------------
+  render_time(p) {
+    const app = this.app;
+    p.append(h('h3', {}, 'Temps'), h('div', { id: 'tbTimeNow', class: 'big' }));
+    const shift = (unit, n) => {
+      const d = new Date(app.simTime);
+      if (unit === 'y') d.setFullYear(d.getFullYear() + n);
+      if (unit === 'mo') d.setMonth(d.getMonth() + n);
+      if (unit === 'd') d.setDate(d.getDate() + n);
+      if (unit === 'h') d.setHours(d.getHours() + n);
+      if (unit === 'mi') d.setMinutes(d.getMinutes() + n);
+      app.simTime = d.getTime();
+      this.tick();
+    };
+    const grid = h('div', { class: 'tbSteps' });
+    for (const [u, label] of [['y', 'Année'], ['mo', 'Mois'], ['d', 'Jour'], ['h', 'Heure'], ['mi', 'Minute']]) {
+      grid.append(h('span', {}, label), h('button', { onclick: () => shift(u, -1) }, '−'), h('button', { onclick: () => shift(u, 1) }, '+'));
+    }
+    p.append(grid);
+    const d = new Date(app.simTime - new Date(app.simTime).getTimezoneOffset() * 60000);
+    const inp = h('input', { type: 'datetime-local', value: d.toISOString().slice(0, 16) });
+    p.append(h('div', { class: 'row' }, inp, h('button', { onclick: () => { const t = new Date(inp.value).getTime(); if (!isNaN(t)) { app.simTime = t; this.tick(); } } }, 'Aller')));
+    p.append(h('div', { class: 'row wrap' },
+      h('button', { onclick: () => { app.setNow(); setState({ timeSpeed: 1, paused: false }); } }, 'Maintenant'),
+      h('button', { onclick: () => this.goNight() }, '🌙 Prochaine nuit'),
+      h('button', { onclick: () => this.goSun(-1) }, '🌇 Coucher du Soleil'),
+      h('button', { onclick: () => this.goSun(1) }, '🌅 Lever du Soleil')));
+    const sel = h('select', { onchange: (e) => setState({ timeSpeed: +e.target.value, paused: false }) },
+      SPEEDS.map((v) => h('option', { value: v, selected: Math.abs(v - state.timeSpeed) < 1e-6 }, fmtSpeed(v))));
+    if (!SPEEDS.some((v) => Math.abs(v - state.timeSpeed) < 1e-6)) sel.prepend(h('option', { value: state.timeSpeed, selected: true }, fmtSpeed(state.timeSpeed)));
+    p.append(h('label', {}, 'Vitesse du temps'), h('div', { class: 'row' },
+      h('button', { onclick: () => app.menu.shiftSpeed(-1) }, '⏪'),
+      h('button', { onclick: () => setState({ paused: !state.paused }) }, state.paused ? '▶' : '⏸'),
+      h('button', { onclick: () => app.menu.shiftSpeed(1) }, '⏩'), sel));
+    p.append(h('p', { class: 'hint' }, "À partir d'1 jour par seconde, le ciel reste figé sur les étoiles et l'on voit les planètes se déplacer."));
+    this.tick();
+  }
+
+  observer() { return new A.Observer(state.lat, state.lon, 0); }
+  goSun(dir) {
+    if (state.mode === 'moon') return this.toast('Sur la Lune : utilisez « Prochaine nuit ».');
+    const t = A.SearchRiseSet(A.Body.Sun, this.observer(), dir, new Date(this.app.simTime), 2);
+    if (t) { this.app.simTime = t.date.getTime(); this.tick(); } else this.toast('Pas de ' + (dir > 0 ? 'lever' : 'coucher') + ' du Soleil dans les 2 jours (jour ou nuit polaire).');
+  }
+  goNight() {
+    const app = this.app;
+    const start = new Date(app.simTime);
+    if (state.mode === 'earth') {
+      const alt = (d) => A.Horizon(d, this.observer(), ...(() => { const e = A.Equator(A.Body.Sun, d, this.observer(), true, true); return [e.ra, e.dec]; })(), 'normal').altitude;
+      if (alt(start) < -18) return this.toast("C'est déjà la nuit noire.");
+      for (const a of [-18, -12, -8]) {
+        const t = A.SearchAltitude(A.Body.Sun, this.observer(), -1, start, 2, a);
+        if (t) { app.simTime = t.date.getTime() + (a === -18 ? 15 * 60000 : 0); this.tick(); if (a !== -18) this.toast(`Pas de nuit complète ici à cette date : Soleil à ${a}° sous l'horizon.`); return; }
+      }
+      // nuit impossible (été polaire) : moment où le Soleil est le plus bas
+      let best = start, bestA = 99;
+      for (let k = 0; k < 48 * 4; k++) { const d = new Date(start.getTime() + k * 15 * 60000); const a = alt(d); if (a < bestA) { bestA = a; best = d; } }
+      app.simTime = best.getTime(); this.tick();
+      return this.toast(`Soleil de minuit : au plus bas à ${bestA.toFixed(0)}°.`);
+    }
+    // Lune : on cherche le coucher du Soleil (la nuit lunaire dure ~15 jours)
+    const sky = new app.sky.constructor();
+    const sunAlt = (d) => { sky.update(d, 'moon', app.site()); return Math.asin(sky.sunWorld.y) * 180 / Math.PI; };
+    if (sunAlt(start) < -2) return this.toast("C'est déjà la nuit lunaire.");
+    for (let k = 1; k < 31 * 8; k++) { const d = new Date(start.getTime() + k * 3 * 3600e3); if (sunAlt(d) < -3) { app.simTime = d.getTime(); this.tick(); return; } }
+    this.toast('Sur ce site, le Soleil ne se couche pas en ce moment.');
+  }
+
+  // ---------------- Lieu ----------------
+  render_place(p) {
+    p.append(h('h3', {}, 'Lieu d\'observation'));
+    const cur = h('div', { class: 'big' }, `${state.placeName || 'Lieu'} — ${state.lat.toFixed(3)}°, ${state.lon.toFixed(3)}°`);
+    p.append(cur);
+    const setLoc = (lat, lon, name) => {
+      setState({ lat: +(+lat).toFixed(4), lon: +(+lon).toFixed(4), placeName: name, mode: 'earth' });
+      if (this.app.sky.mode === 'moon') this.app.enterMode('earth');
+      cur.textContent = `${name} — ${state.lat.toFixed(3)}°, ${state.lon.toFixed(3)}°`;
+      if (this.marker) { this.marker.setLatLng([state.lat, state.lon]); this.map.panTo([state.lat, state.lon]); }
+    };
+    p.append(h('div', { class: 'row' }, h('button', { onclick: () => {
+      if (!navigator.geolocation) return this.toast('Géolocalisation indisponible');
+      navigator.geolocation.getCurrentPosition((pos) => setLoc(pos.coords.latitude, pos.coords.longitude, 'Ma position'), () => this.toast('Position refusée ou indisponible'));
+    } }, '📍 Ici (ma position)')));
+    const q = h('input', { type: 'search', placeholder: 'Rechercher une ville…' });
+    const res = h('div', { class: 'tbResults' });
+    const search = async () => {
+      const text = q.value.trim();
+      res.innerHTML = '';
+      if (!text) return;
+      const n = text.toLowerCase();
+      const local = CITIES.filter(([c]) => c.toLowerCase().includes(n)).map(([c, la, lo]) => ({ name: c, lat: la, lon: lo }));
+      const show = (list) => { res.innerHTML = ''; list.slice(0, 8).forEach((r) => res.append(h('button', { onclick: () => setLoc(r.lat, r.lon, r.name.split(',')[0]) }, r.name))); };
+      show(local);
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=${encodeURIComponent(text)}`);
+        const js = await r.json();
+        show([...local, ...js.map((x) => ({ name: x.display_name, lat: +x.lat, lon: +x.lon }))]);
+      } catch (e) { if (!local.length) res.append(h('p', { class: 'hint' }, 'Recherche en ligne indisponible.')); }
+    };
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+    p.append(h('div', { class: 'row' }, q, h('button', { onclick: search }, 'Chercher')), res);
+    const mapDiv = h('div', { id: 'tbMap' });
+    p.append(mapDiv, h('p', { class: 'hint' }, 'Touchez ou cliquez la carte pour choisir le lieu.'));
+    requestAnimationFrame(() => {
+      this.map = L.map(mapDiv, { worldCopyJump: true }).setView([state.lat, state.lon], 5);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(this.map);
+      this.marker = L.circleMarker([state.lat, state.lon], { radius: 8, color: '#ffd166', weight: 3 }).addTo(this.map);
+      this.map.on('click', (e) => setLoc(e.latlng.lat, ((e.latlng.lng + 540) % 360) - 180, 'Point choisi sur la carte'));
+    });
+  }
+
+  // ---------------- Lune ----------------
+  render_moon(p) {
+    const app = this.app, moon = state.mode === 'moon';
+    p.append(h('h3', {}, 'Sur la Lune'));
+    p.append(h('p', { class: 'hint' }, 'Choisissez un site d\'alunissage :'));
+    const list = h('div', { class: 'tbList' });
+    for (const [k, s] of Object.entries(MOON_SITES)) {
+      list.append(h('button', { class: moon && state.moonSite === k ? 'on' : '', onclick: () => { setState({ moonSite: k }); if (moon) app.enterMode('moon'); else app.switchMode('moon'); this.render(); } }, s.name));
+    }
+    p.append(list);
+    const sunUp = h('input', { type: 'checkbox', checked: state.sunUpOnMoon, onchange: (e) => setState({ sunUpOnMoon: e.target.checked }) });
+    p.append(h('label', { class: 'chk' }, sunUp, ' Arriver pendant le jour lunaire'));
+    if (moon) {
+      p.append(h('div', { class: 'row wrap' },
+        h('button', { onclick: () => { app.moon.inRover ? app.moon.exitRover() : (app.moon.walkToRover(), app.moon.enterRover()); this.render(); } }, app.moon && app.moon.inRover ? 'Descendre de la jeep' : '🚙 Monter dans la jeep'),
+        h('button', { onclick: () => app.moon.respawn() }, 'Retour à la station'),
+        h('button', { onclick: () => { app.switchMode('earth'); this.render(); } }, '🌍 Revenir sur Terre')));
+      p.append(h('p', { class: 'hint' }, 'Clavier : Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, C pour s\'accroupir.'));
+    }
+  }
+
+  // ---------------- Affichage ----------------
+  render_view(p) {
+    p.append(h('h3', {}, 'Affichage'));
+    const g = h('div', { class: 'tbChecks' });
+    for (const [k, label] of [...TOGGLES, ['hoverId', "Nom de l'objet sous le pointeur"], ['hoverDetails', '… avec ses caractéristiques']]) {
+      g.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], onchange: (e) => setState({ [k]: e.target.checked }) }), ' ' + label));
+    }
+    p.append(g);
+    p.append(h('label', {}, "Noms d'étoiles jusqu'à la magnitude ",
+      h('select', { onchange: (e) => setState({ starNameLevel: +e.target.value, starNames: true }) },
+        STAR_NAME_MAGS.map((m, i) => h('option', { value: i, selected: i === state.starNameLevel }, String(m).replace('.', ','))))));
+    const range = (label, key, min, max, step, fmt) => {
+      const out = h('b', {}, fmt(state[key]));
+      p.append(h('label', {}, label, ' ', out, h('input', { type: 'range', min, max, step, value: state[key], oninput: (e) => { out.textContent = fmt(+e.target.value); setState({ [key]: +e.target.value }); } })));
+    };
+    range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
+    range('Relief des étoiles proches', 'relief', 0, 1, 0.1, (v) => `${Math.round(v * 100)} %`);
+    range('Champ de vision', 'fov', 40, 110, 1, (v) => `${v}°`);
+  }
+
+  // ---------------- Recherche ----------------
+  render_search(p) {
+    const app = this.app;
+    p.append(h('h3', {}, 'Rechercher un objet'));
+    const q = h('input', { type: 'search', placeholder: 'Jupiter, Véga, M31, Orion…' });
+    const res = h('div', { class: 'tbResults' });
+    const all = app.allTargets || [];
+    const go = (t) => { app.setTarget(t); this.toast(`${t.name} : suivez la flèche, ou laissez le pointeur dessus pour zoomer.`); this.centerOnTarget(t); };
+    const filter = () => {
+      const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      res.innerHTML = '';
+      const list = n ? all.filter((t) => t.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(n)) : app.searchList('planets');
+      list.slice(0, 14).forEach((t) => res.append(h('button', { onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
+    };
+    q.addEventListener('input', filter);
+    p.append(q, res);
+    p.append(h('div', { class: 'row' }, h('button', { onclick: () => { app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; } }, 'Annuler la cible')));
+    filter();
+    setTimeout(() => q.focus(), 50);
+  }
+  // en 2D manuel, on tourne directement la vue vers l'objet
+  centerOnTarget(t) {
+    const app = this.app;
+    if (!app.manual2d) return;
+    const d = t.dir();
+    if (!d) return;
+    app.head.mouse.yaw = Math.atan2(-d.x, -d.z);
+    app.head.mouse.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
+  }
+
+  // ---------------- Mode ----------------
+  render_mode(p) {
+    const app = this.app;
+    p.append(h('h3', {}, 'Mode'));
+    const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
+    p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));
+    p.append(h('div', { class: 'row wrap' },
+      h('button', { onclick: async () => {
+        setState({ stereo: true });
+        try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* ignore */ }
+        try { await screen.orientation.lock('landscape'); } catch (e) { /* ignore */ }
+      } }, '👓 Passer en mode casque VR'),
+      h('button', { onclick: () => app.head.alignYawTo(0) }, 'Caler le nord devant moi')));
+    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées']]) {
+      p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], disabled: k === 'voice' && !app.voice.supported, onchange: (e) => { setState({ [k]: e.target.checked }); if (k === 'voice') e.target.checked ? app.voice.start() : app.voice.stop(); } }), ' ' + label));
+    }
+  }
+}

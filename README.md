@@ -33,7 +33,7 @@ Le ciel réel pour un lieu et une date donnés (catalogue HYG : ~25 800 étoiles
 Autres fonctions :
 - **Fondus** : chaque élément apparaît ou disparaît en 2 secondes.
 - **Zoom au regard** : en restant ~2 s sur une galaxie, une nébuleuse, la Lune ou une planète, le zoom démarre ; il se défait quand on regarde ailleurs.
-- **Mode 2D** : sans casque, un doigt fait glisser le ciel, deux doigts zooment, toucher un astre l'identifie (capteurs d'orientation en option).
+- **Mode 2D** (écran de téléphone ou ordinateur) : le pointeur est la souris (ou le doigt) ; glisser pour déplacer le ciel, molette ou pincement pour zoomer, cliquer/toucher un astre pour l'identifier, rester dessus pour zoomer. Une barre de boutons en bas à gauche ouvre des menus : **Temps** (date, ±année/mois/jour/heure/minute, maintenant, prochaine nuit, lever/coucher du Soleil, vitesse), **Lieu** (ma position, recherche de ville, carte OpenStreetMap), **Lune** (sites d'alunissage Apollo, Luna, Chang'e, Chandrayaan…), **Affichage**, **Chercher**, **Mode** (manuel ou capteurs, passage en casque VR).
 - **Temps** : pause, accélérer ou remonter le temps jusqu'à 1000 ans/s, ±1 h, +1 j, « Maintenant ». À partir d'un jour par seconde, le ciel reste figé sur les étoiles lointaines et l'on voit les planètes, le Soleil et la Lune se déplacer devant elles (ciel nocturne forcé).
 - **Relief** : les étoiles proches se détachent du fond selon leurs vraies distances (vision stéréo).
 - **Zoom** : jusqu'à ×4000 — on voit les satellites de Jupiter, les anneaux de Saturne, les cratères de la Lune (carte de normales).
