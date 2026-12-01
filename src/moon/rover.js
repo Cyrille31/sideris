@@ -1,44 +1,77 @@
-// Jeep lunaire : modèle détaillé du Lunar Roving Vehicle des missions Apollo 15, 16 et 17,
-// d'après ses dimensions réelles (empattement 2,29 m, voie 1,83 m, roues de 81,8 cm,
-// longueur 3,1 m), ses matériaux (châssis en tubes d'aluminium, plancher nervuré, pneus en
-// maille de fils d'acier à chevrons de titane, garde-boue en fibre de verre, couvertures
-// thermiques en tissu bêta, isolant doré, console noire à cadrans, sièges à sangles,
-// antenne grand gain « parapluie », antenne hélicoïdale, caméra de télévision, porte-outils),
-// plus une physique simple et le suivi du terrain.
+// Jeep lunaire : Lunar Roving Vehicle des missions Apollo 15, 16 et 17, modélisé d'après les
+// photographies prises sur la Lune : dimensions réelles (empattement 2,29 m, voie 1,83 m,
+// roues de 81,8 cm), pneus en maille d'acier gris sombre à chevrons de titane, grands disques
+// de moyeu clairs, garde-boue en fibre de verre orange-brun cabossés (rallonge réparée au
+// ruban adhésif), sièges à larges sangles noires (un dossier un peu tordu), console poussiéreuse,
+// manche orange, caméra de télévision en feuille dorée, antenne « parapluie » dorée sur un grand
+// mât (toujours pointée vers la Terre), antenne blanche, porte-outils arrière, câbles pendants,
+// bandes de repérage sur le châssis et voile de poussière lunaire partout.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt } from './terrain.js';
-import { wireMeshTexture, betaClothTextures, goldFoilTextures, beadedPanelTextures, webbingTexture, consoleTexture } from './textures.js';
+import { goldFoilTextures, beadedPanelTextures, consoleTexture, fenderTexture, tireTexture, hubTexture, strapTexture, chassisPanelTexture, dirtyWhiteTexture, wireMeshTexture } from './textures.js';
 
 export const WHEELBASE = 2.29, TRACK = 1.83, WHEEL_R = 0.409;
+
+// Voile de poussière : le matériau est mélangé à la couleur du régolithe selon un bruit
+// (taches, traînées), davantage sur les faces tournées vers le haut et vers le bas du véhicule.
+function dusty(mat, amount = 0.35) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDW; varying vec3 vDN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vDW; varying vec3 vDN;
+        float dh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float dn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(dh(i), dh(i + vec3(1,0,0)), f.x), mix(dh(i + vec3(0,1,0)), dh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(dh(i + vec3(0,0,1)), dh(i + vec3(1,0,1)), f.x), mix(dh(i + vec3(0,1,1)), dh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          float n = dn(vDW * 7.0) * 0.6 + dn(vDW * 23.0) * 0.4;
+          float d = ${amount.toFixed(2)} * (0.45 + 0.9 * n) + max(vDN.y, 0.0) * ${(amount * 0.6).toFixed(2)};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.53, 0.5, 0.46), clamp(d, 0.0, 0.85));
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 1.0, ${(amount * 0.8).toFixed(2)});`);
+  };
+  return mat;
+}
 
 let MAT = null;
 function materials() {
   if (MAT) return MAT;
-  const beta = betaClothTextures(), gold = goldFoilTextures(), bead = beadedPanelTextures();
-  const web = webbingTexture();
+  const gold = goldFoilTextures(), bead = beadedPanelTextures();
+  const std = (o, dust = 0.3) => dusty(new THREE.MeshStandardMaterial(o), dust);
+  const tire = tireTexture(); tire.repeat.set(1, 1);
   MAT = {
-    alu: new THREE.MeshStandardMaterial({ color: 0xc3c6ca, metalness: 0.85, roughness: 0.38 }),
-    aluDull: new THREE.MeshStandardMaterial({ color: 0xa6a9ae, metalness: 0.6, roughness: 0.55 }),
-    beta: new THREE.MeshStandardMaterial({ map: beta.map, normalMap: beta.normalMap, roughness: 0.92, metalness: 0 }),
-    gold: new THREE.MeshStandardMaterial({ map: gold.map, normalMap: gold.normalMap, metalness: 0.9, roughness: 0.32 }),
-    floor: new THREE.MeshStandardMaterial({ map: bead.map, normalMap: bead.normalMap, metalness: 0.7, roughness: 0.45 }),
-    black: new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.55, metalness: 0.2 }),
-    fender: new THREE.MeshStandardMaterial({ color: 0xcdc9c0, roughness: 0.72, metalness: 0, side: THREE.DoubleSide }),
-    mirror: new THREE.MeshStandardMaterial({ color: 0xe4e6ea, metalness: 1, roughness: 0.12 }),
-    titanium: new THREE.MeshStandardMaterial({ color: 0x8e9196, metalness: 0.8, roughness: 0.42 }),
-    tire: new THREE.MeshStandardMaterial({ map: wireMeshTexture(), alphaTest: 0.35, transparent: false, side: THREE.DoubleSide, metalness: 0.7, roughness: 0.45 }),
-    webbing: new THREE.MeshStandardMaterial({ map: web, roughness: 0.85, side: THREE.DoubleSide }),
-    console: new THREE.MeshStandardMaterial({ map: consoleTexture(), roughness: 0.5, metalness: 0.1 }),
-    dishMesh: new THREE.MeshStandardMaterial({ color: 0xd6cfb2, map: wireMeshTexture(), alphaTest: 0.25, side: THREE.DoubleSide, metalness: 0.9, roughness: 0.35 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.75 }),
+    alu: std({ color: 0xbdbfc2, metalness: 0.7, roughness: 0.45 }, 0.35),
+    aluDull: std({ color: 0xa3a5a8, metalness: 0.5, roughness: 0.6 }, 0.4),
+    white: std({ map: dirtyWhiteTexture(111), roughness: 0.85 }, 0.25),
+    box: std({ map: dirtyWhiteTexture(222), roughness: 0.85 }, 0.3),
+    gold: std({ map: gold.map, normalMap: gold.normalMap, metalness: 0.85, roughness: 0.35 }, 0.15),
+    floor: std({ map: bead.map, normalMap: bead.normalMap, metalness: 0.55, roughness: 0.55 }, 0.45),
+    black: std({ color: 0x1f2022, roughness: 0.6, metalness: 0.2 }, 0.25),
+    fender: std({ map: fenderTexture(), roughness: 0.65, metalness: 0, side: THREE.DoubleSide }, 0.18),
+    tape: std({ color: 0x8b8d90, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }, 0.3),
+    mirror: std({ color: 0xdcdee2, metalness: 1, roughness: 0.2 }, 0.3),
+    titanium: std({ color: 0x8e9196, metalness: 0.7, roughness: 0.5 }, 0.3),
+    tire: std({ map: tire, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.7 }, 0.25),
+    hub: std({ map: hubTexture(), metalness: 0.45, roughness: 0.55 }, 0.12),
+    straps: std({ map: strapTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }, 0.2),
+    panel: std({ map: chassisPanelTexture(), roughness: 0.8 }, 0.2),
+    console: std({ map: consoleTexture(), roughness: 0.6, metalness: 0.1 }, 0.35),
+    orange: std({ color: 0xa8552c, roughness: 0.6 }, 0.2),
+    dishMesh: std({ color: 0xc9b37a, map: wireMeshTexture(), alphaTest: 0.2, side: THREE.DoubleSide, metalness: 0.8, roughness: 0.4 }, 0.15),
     lens: new THREE.MeshStandardMaterial({ color: 0x0a0c12, metalness: 0.9, roughness: 0.08 }),
+    cable: std({ color: 0x3a3a3c, roughness: 0.7 }, 0.2),
   };
-  MAT.dishMesh.map.repeat.set(6, 6);
+  MAT.dishMesh.map.repeat.set(5, 5);
   return MAT;
 }
 
-// --- petites aides de construction ---
+// --- aides de construction ---
 function mesh(geo, mat, parent, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
@@ -49,66 +82,70 @@ function mesh(geo, mat, parent, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
 const _up = new THREE.Vector3(0, 1, 0);
 function tube(parent, mat, a, b, r = 0.016) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
-  const len = A.distanceTo(B);
-  const m = mesh(new THREE.CylinderGeometry(r, r, len, 8), mat, parent);
+  const m = mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 8), mat, parent);
   m.position.copy(A).add(B).multiplyScalar(0.5);
   m.quaternion.setFromUnitVectors(_up, B.clone().sub(A).normalize());
   return m;
+}
+// câble souple qui pend entre deux points
+function cable(parent, mat, a, b, sag = 0.12, r = 0.0045) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const pts = [];
+  for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(A.clone().lerp(B, t).add(new THREE.Vector3(0, -sag * 4 * t * (1 - t), 0))); }
+  return mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 5), mat, parent);
+}
+// petites bosses et déformations (pièces cabossées)
+function dent(geo, amp, seed) {
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = Math.sin(v.x * 23 + seed) * Math.sin(v.y * 19 + seed * 2) * Math.sin(v.z * 29 + seed * 3);
+    v.multiplyScalar(1 + amp * n);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function buildWheel(M, side) {
   const w = new THREE.Group();
   const R = WHEEL_R, W = 0.23;
-  // pneu : maille tressée (transparente) + cadre intérieur anti-choc
-  mesh(new THREE.CylinderGeometry(R, R, W, 56, 1, true), M.tire, w, 0, 0, 0, 0, 0, Math.PI / 2);
-  mesh(new THREE.CylinderGeometry(R * 0.995, R * 0.995, W * 0.98, 56, 1, true), M.tire, w, 0, 0, 0, 0, Math.PI / 56, Math.PI / 2);
-  mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.16, 32, 1, true), M.aluDull, w, 0, 0, 0, 0, 0, Math.PI / 2);
-  // chevrons de titane rivetés sur la bande de roulement (50 % de la surface)
+  // pneu : maille tressée serrée avec chevrons (texture), légèrement bombée
+  const tire = new THREE.CylinderGeometry(R, R, W, 64, 4, true);
+  { const p = tire.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / (W / 2); const k = 1 + 0.02 * (1 - y * y); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } tire.computeVertexNormals(); }
+  mesh(tire, M.tire, w, 0, 0, 0, 0, 0, Math.PI / 2);
+  // flancs en maille (côtés du pneu)
+  for (const s of [-1, 1]) mesh(new THREE.RingGeometry(0.33, R * 1.01, 48, 1), M.tire, w, s * W / 2, 0, 0, 0, s * Math.PI / 2, 0);
+  // chevrons en relief
   const parts = [];
-  const N = 24;
-  for (let k = 0; k < N; k++) {
-    const a = (k / N) * Math.PI * 2;
-    for (const s of [-1, 1]) {
-      const g = new THREE.BoxGeometry(0.125, 0.006, 0.026);
-      g.rotateY(s * 0.55);
-      g.translate(s * 0.05, 0, s * 0.0);
-      g.translate(0, R + 0.004, 0);
-      g.rotateX(a);
-      parts.push(g);
-    }
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(0.11, 0.008, 0.024); g.rotateY(s * 0.5); g.translate(s * 0.045, R * 1.02 + 0.004, 0); g.rotateX(a); parts.push(g); }
   }
   mesh(mergeGeometries(parts), M.titanium, w);
-  // moyeu en aluminium repoussé (côté extérieur) et moteur de roue (côté intérieur)
-  const prof = [];
-  for (let i = 0; i <= 12; i++) { const r = (i / 12) * 0.31; prof.push(new THREE.Vector2(r, 0.04 * (r / 0.31) ** 2)); }
-  const hub = mesh(new THREE.LatheGeometry(prof, 32), M.alu, w, side * 0.1, 0, 0, 0, 0, side * -Math.PI / 2);
-  hub.material = M.alu;
-  mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.14, 20), M.black, w, -side * 0.09, 0, 0, 0, 0, Math.PI / 2);
-  mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12), M.aluDull, w, side * 0.125, 0, 0, 0, 0, Math.PI / 2);
-  for (let k = 0; k < 6; k++) { // rivets du moyeu
-    const a = (k / 6) * Math.PI * 2;
-    mesh(new THREE.SphereGeometry(0.012, 6, 4), M.aluDull, w, side * 0.12, Math.cos(a) * 0.08, Math.sin(a) * 0.08);
-  }
+  // grand disque de moyeu clair (côté extérieur) et moteur de roue (intérieur)
+  mesh(new THREE.CircleGeometry(0.335, 40), M.hub, w, side * 0.105, 0, 0, 0, side * Math.PI / 2, 0);
+  mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.05, 16), M.aluDull, w, side * 0.12, 0, 0, 0, 0, Math.PI / 2);
+  mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 20), M.black, w, -side * 0.08, 0, 0, 0, 0, Math.PI / 2);
   return w;
 }
 
 function buildHighGainAntenna(M, parent) {
-  // antenne grand gain : parabole « parapluie » en maille dorée de 91 cm sur mât
-  const g = new THREE.Group();
-  parent.add(g);
-  const prof = [];
-  const Rd = 0.455;
-  for (let i = 0; i <= 16; i++) { const r = (i / 16) * Rd; prof.push(new THREE.Vector2(r, (r * r) / (4 * 0.32))); }
-  const dish = new THREE.Group();
-  g.add(dish);
-  mesh(new THREE.LatheGeometry(prof, 48), M.dishMesh, dish);
-  for (let k = 0; k < 12; k++) { // nervures
-    const a = (k / 12) * Math.PI * 2;
-    const pts = prof.map((p) => new THREE.Vector3(Math.cos(a) * p.x, p.y + 0.003, Math.sin(a) * p.x));
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.004, 4), M.alu, dish);
+  // antenne « parapluie » : maille dorée de 91 cm, 10 baleines, sous-réflecteur au bout d'une tige
+  const g = new THREE.Group(); parent.add(g);
+  const dish = new THREE.Group(); g.add(dish);
+  const Rd = 0.455, prof = [];
+  for (let i = 0; i <= 16; i++) { const r = (i / 16) * Rd; prof.push(new THREE.Vector2(r, (r * r) / (4 * 0.28))); }
+  mesh(new THREE.LatheGeometry(prof, 10), M.dishMesh, dish); // 10 pans comme un parapluie
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2;
+    const pts = prof.map((p) => new THREE.Vector3(Math.sin(a) * p.x, p.y + 0.004, Math.cos(a) * p.x));
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.005, 4), M.alu, dish);
   }
-  tube(dish, M.alu, [0, 0, 0], [0, 0.32, 0], 0.006); // support du cornet
-  mesh(new THREE.ConeGeometry(0.035, 0.07, 10), M.white, dish, 0, 0.32, 0, Math.PI);
+  tube(dish, M.alu, [0, 0, 0], [0, 0.42, 0], 0.007);
+  mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.06, 10), M.white, dish, 0, 0.44, 0);
+  mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12), M.alu, dish, 0, 0.475, 0);
+  mesh(new THREE.BoxGeometry(0.1, 0.08, 0.08), M.alu, dish, 0, -0.03, 0); // cardan
   return { group: g, dish };
 }
 
@@ -119,114 +156,119 @@ export class Rover {
     this.body = new THREE.Group();
     this.group.add(this.body);
     const B = this.body;
-    const yF = 0.5; // hauteur du plancher
+    const yF = 0.48;
 
-    // ---- châssis en tubes d'aluminium (avant, centre, arrière) ----
-    for (const x of [-0.56, 0.56]) tube(B, M.alu, [x, yF, -1.42], [x, yF, 1.42], 0.022);
-    for (const z of [-1.42, -0.62, 0.62, 1.42]) tube(B, M.alu, [-0.56, yF, z], [0.56, yF, z], 0.02);
-    for (const z of [-1.0, 1.0]) tube(B, M.alu, [-0.56, yF - 0.03, z], [0.56, yF - 0.03, z], 0.016);
-    // plancher central nervuré
-    mesh(new THREE.BoxGeometry(1.1, 0.012, 1.22), M.floor, B, 0, yF + 0.012, 0);
-    // repose-pieds inclinés
-    for (const x of [-0.33, 0.33]) mesh(new THREE.BoxGeometry(0.42, 0.01, 0.32), M.floor, B, x, yF + 0.07, -0.48, 0.35, 0, 0);
-
-    // ---- avant : batteries, électronique, radiateurs, LCRU ----
-    for (const x of [-0.26, 0.26]) {
-      mesh(new THREE.BoxGeometry(0.44, 0.2, 0.62), M.beta, B, x, yF + 0.12, -1.0);
-      // radiateur miroir et capot anti-poussière relevé
-      mesh(new THREE.BoxGeometry(0.4, 0.008, 0.5), M.mirror, B, x, yF + 0.225, -1.0);
-      const cover = new THREE.Group(); cover.position.set(x, yF + 0.23, -0.72); cover.rotation.x = 1.15; B.add(cover);
-      mesh(new THREE.BoxGeometry(0.42, 0.012, 0.52), M.beta, cover, 0, 0, -0.26);
+    // ---- châssis ----
+    for (const x of [-0.56, 0.56]) {
+      tube(B, M.alu, [x, yF, -1.45], [x, yF, 1.45], 0.024);
+      // panneau latéral avec bandes de repérage noires et blanches
+      mesh(new THREE.PlaneGeometry(2.0, 0.075), M.panel, B, x * 1.005, yF - 0.04, 0, 0, Math.sign(x) * Math.PI / 2, 0);
     }
-    mesh(new THREE.BoxGeometry(1.04, 0.06, 0.12), M.gold, B, 0, yF + 0.04, -1.36); // isolant doré à l'avant
-    // LCRU (relais de communication) sur son support
-    tube(B, M.alu, [0, yF, -1.38], [0, yF + 0.32, -1.38], 0.018);
-    mesh(new THREE.BoxGeometry(0.46, 0.26, 0.3), M.beta, B, 0, yF + 0.46, -1.38);
-    mesh(new THREE.BoxGeometry(0.46, 0.012, 0.3), M.mirror, B, 0, yF + 0.595, -1.38);
-    // antenne grand gain (orientée vers la Terre)
-    tube(B, M.alu, [-0.36, yF + 0.6, -1.32], [-0.36, yF + 1.32, -1.32], 0.016);
+    for (const z of [-1.45, -0.62, 0.62, 1.45]) tube(B, M.alu, [-0.56, yF, z], [0.56, yF, z], 0.02);
+    mesh(new THREE.BoxGeometry(1.1, 0.012, 1.22), M.floor, B, 0, yF + 0.012, 0);
+    for (const x of [-0.33, 0.33]) mesh(new THREE.BoxGeometry(0.42, 0.01, 0.3), M.floor, B, x, yF + 0.06, -0.47, 0.35, 0, 0);
+    // boîtiers sous le plancher central (électronique de commande)
+    mesh(new THREE.BoxGeometry(0.9, 0.1, 0.5), M.box, B, 0, yF - 0.07, 0.1);
+
+    // ---- avant : batteries et électronique (blanc sali), radiateurs ----
+    for (const x of [-0.26, 0.26]) {
+      mesh(new THREE.BoxGeometry(0.44, 0.18, 0.6), M.box, B, x, yF + 0.1, -1.0);
+      mesh(new THREE.BoxGeometry(0.4, 0.008, 0.5), M.mirror, B, x, yF + 0.195, -1.0);
+    }
+    // capots anti-poussière relevés
+    for (const x of [-0.26, 0.26]) { const cv = new THREE.Group(); cv.position.set(x, yF + 0.2, -0.72); cv.rotation.x = 1.05 + x * 0.1; B.add(cv); mesh(new THREE.BoxGeometry(0.42, 0.01, 0.5), M.white, cv, 0, 0, -0.25); }
+    // ---- mât de l'antenne grand gain (avant gauche), avec la caméra TV dorée et le LCRU ----
+    const mx = -0.42, mz = -1.42;
+    tube(B, M.alu, [mx, yF, mz], [mx, yF + 1.45, mz], 0.017);
+    tube(B, M.alu, [mx + 0.06, yF + 0.2, mz], [mx + 0.02, yF + 1.2, mz], 0.009);
     const hga = buildHighGainAntenna(M, B);
-    hga.group.position.set(-0.36, yF + 1.36, -1.32);
+    hga.group.position.set(mx, yF + 1.5, mz);
     this.hga = hga;
-    // antenne basse (hélice)
-    tube(B, M.alu, [0.36, yF + 0.6, -1.32], [0.36, yF + 0.95, -1.32], 0.012);
-    const helix = []; for (let i = 0; i <= 90; i++) { const t = i / 90; helix.push(new THREE.Vector3(Math.cos(t * 28) * 0.035, t * 0.55, Math.sin(t * 28) * 0.035)); }
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix), 300, 0.004, 4), M.alu, B, 0.36, yF + 0.95, -1.32);
-    // caméra de télévision couleur (GCTA) sur son mât, à l'avant
-    tube(B, M.alu, [0.12, yF + 0.6, -1.55], [0.12, yF + 0.98, -1.55], 0.018);
-    const cam = new THREE.Group(); cam.position.set(0.12, yF + 1.06, -1.55); cam.rotation.y = 0.25; B.add(cam);
-    mesh(new THREE.BoxGeometry(0.17, 0.16, 0.3), M.gold, cam);
-    mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.1, 16), M.black, cam, 0, 0, -0.19, Math.PI / 2);
-    mesh(new THREE.CircleGeometry(0.04, 16), M.lens, cam, 0, 0, -0.241, Math.PI);
-    mesh(new THREE.BoxGeometry(0.19, 0.012, 0.32), M.mirror, cam, 0, 0.086, 0);
+    // LCRU : boîtier blanc sali, au pied du mât
+    mesh(new THREE.BoxGeometry(0.36, 0.26, 0.24), M.box, B, mx + 0.12, yF + 0.32, mz + 0.05);
+    mesh(new THREE.BoxGeometry(0.36, 0.01, 0.24), M.mirror, B, mx + 0.12, yF + 0.455, mz + 0.05);
+    // caméra de télévision (GCTA) dans sa feuille dorée froissée
+    const cam = new THREE.Group(); cam.position.set(mx - 0.05, yF + 0.7, mz - 0.1); cam.rotation.y = 0.35; B.add(cam);
+    mesh(new THREE.BoxGeometry(0.16, 0.36, 0.2), M.gold, cam);
+    mesh(new THREE.BoxGeometry(0.12, 0.1, 0.12), M.gold, cam, 0, 0.21, 0.02);
+    mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.09, 14), M.black, cam, 0, 0.05, -0.14, Math.PI / 2);
+    mesh(new THREE.CircleGeometry(0.035, 14), M.lens, cam, 0, 0.05, -0.186, Math.PI);
+    // rallonge de garde-boue avant arrachée/rafistolée (Apollo 17 : cartes et ruban adhésif)
+    const patch = mesh(dent(new THREE.PlaneGeometry(0.3, 0.24, 6, 6), 0.06, 3), M.tape, B, -TRACK / 2 - 0.02, WHEEL_R + 0.18, -WHEELBASE / 2 - 0.5, -0.9, 0.15, 0.2);
+    void patch;
 
-    // ---- console de commande et manche ----
-    tube(B, M.alu, [0, yF, -0.6], [0, yF + 0.38, -0.6], 0.02);
-    const con = new THREE.Group(); con.position.set(0, yF + 0.48, -0.62); con.rotation.x = -0.45; B.add(con);
-    mesh(new THREE.BoxGeometry(0.44, 0.32, 0.06), M.black, con);
-    mesh(new THREE.PlaneGeometry(0.42, 0.3), M.console, con, 0, 0, 0.031);
-    mesh(new THREE.BoxGeometry(0.008, 0.06, 0.008), M.black, con, 0, 0.19, 0.0); // ombre solaire (cadran solaire)
-    // manche en T entre les sièges
-    tube(B, M.black, [0, yF + 0.05, -0.2], [0, yF + 0.28, -0.24], 0.018);
-    tube(B, M.black, [-0.06, yF + 0.29, -0.245], [0.06, yF + 0.29, -0.245], 0.014);
+    // ---- console de commande (poussiéreuse), antenne basse blanche, manche orange ----
+    tube(B, M.alu, [0, yF, -0.62], [0, yF + 0.36, -0.62], 0.022);
+    const con = new THREE.Group(); con.position.set(0, yF + 0.5, -0.64); con.rotation.x = -0.5; B.add(con);
+    mesh(new THREE.BoxGeometry(0.46, 0.34, 0.14), M.box, con);
+    mesh(new THREE.PlaneGeometry(0.42, 0.3), M.console, con, 0, 0, 0.071);
+    mesh(new THREE.BoxGeometry(0.01, 0.07, 0.01), M.black, con, 0.15, 0.2, 0.05); // ombre solaire
+    // antenne basse : cylindre blanc au bout d'un mât, derrière la console
+    tube(B, M.alu, [0.2, yF + 0.36, -0.68], [0.2, yF + 1.05, -0.68], 0.012);
+    mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 14), M.white, B, 0.2, yF + 1.14, -0.68);
+    mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 14), M.white, B, 0.2, yF + 1.04, -0.68);
+    // manche en T (poignée orangée)
+    tube(B, M.black, [0, yF + 0.06, -0.22], [0, yF + 0.3, -0.26], 0.02);
+    tube(B, M.orange, [-0.07, yF + 0.31, -0.265], [0.07, yF + 0.31, -0.265], 0.018);
+    mesh(new THREE.BoxGeometry(0.12, 0.08, 0.12), M.box, B, 0, yF + 0.05, -0.22);
 
-    // ---- sièges : cadres tubulaires et sangles ----
+    // ---- sièges : cadres tubulaires, larges sangles noires ; un dossier un peu tordu ----
     for (const x of [-0.33, 0.33]) {
-      const s = new THREE.Group(); s.position.set(x, yF + 0.13, 0.12); B.add(s);
+      const s = new THREE.Group(); s.position.set(x, yF + 0.12, 0.1); B.add(s);
       const w = 0.46, d = 0.46;
       tube(s, M.alu, [-w / 2, 0, -d / 2], [w / 2, 0, -d / 2]); tube(s, M.alu, [-w / 2, 0, d / 2], [w / 2, 0, d / 2]);
       tube(s, M.alu, [-w / 2, 0, -d / 2], [-w / 2, 0, d / 2]); tube(s, M.alu, [w / 2, 0, -d / 2], [w / 2, 0, d / 2]);
-      mesh(new THREE.PlaneGeometry(w - 0.02, d - 0.02), M.webbing, s, 0, 0.005, 0, -Math.PI / 2);
-      const back = new THREE.Group(); back.position.set(0, 0, d / 2); back.rotation.x = -0.28; s.add(back);
-      tube(back, M.alu, [-w / 2, 0, 0], [-w / 2, 0.5, 0]); tube(back, M.alu, [w / 2, 0, 0], [w / 2, 0.5, 0]); tube(back, M.alu, [-w / 2, 0.5, 0], [w / 2, 0.5, 0]);
-      mesh(new THREE.PlaneGeometry(w - 0.02, 0.46), M.webbing, back, 0, 0.25, 0.005);
-      // accoudoir extérieur et ceinture
+      mesh(new THREE.PlaneGeometry(w - 0.02, d - 0.02), M.straps, s, 0, 0.005, 0, -Math.PI / 2);
+      const back = new THREE.Group(); back.position.set(0, 0, d / 2);
+      back.rotation.set(x < 0 ? -0.18 : -0.27, 0, x < 0 ? 0 : 0.05); // le dossier droit est légèrement de travers
+      s.add(back);
+      tube(back, M.alu, [-w / 2, 0, 0], [-w / 2, 0.62, 0]); tube(back, M.alu, [w / 2, 0, 0], [w / 2 + (x > 0 ? 0.03 : 0), 0.62, 0]);
+      tube(back, M.alu, [-w / 2, 0.62, 0], [w / 2 + (x > 0 ? 0.03 : 0), 0.62, 0]);
+      mesh(new THREE.PlaneGeometry(w - 0.02, 0.58), M.straps, back, 0, 0.31, 0.004);
       const sx = Math.sign(x) * (w / 2 + 0.02);
-      tube(s, M.alu, [sx, 0.2, -0.15], [sx, 0.2, 0.2], 0.012); tube(s, M.alu, [sx, 0, -0.15], [sx, 0.2, -0.15], 0.012);
-      mesh(new THREE.BoxGeometry(0.04, 0.003, 0.5), M.white, s, -Math.sign(x) * 0.12, 0.12, 0.05, 0.6, 0, 0);
-      // pieds du siège
+      tube(s, M.alu, [sx, 0.22, -0.18], [sx, 0.22, 0.2], 0.012); tube(s, M.alu, [sx, 0, -0.18], [sx, 0.22, -0.18], 0.012);
+      // ceinture qui pend
+      cable(s, M.black, [-Math.sign(x) * 0.2, 0.22, 0.2], [-Math.sign(x) * 0.12, 0.02, -0.15], 0.06, 0.012);
       for (const zz of [-d / 2, d / 2]) tube(s, M.alu, [0, 0, zz], [0, -0.12, zz], 0.014);
     }
 
-    // ---- arrière : porte-outils et sacs d'échantillons ----
-    const P = new THREE.Group(); P.position.set(0, yF, 1.05); B.add(P);
-    for (const x of [-0.45, 0.45]) for (const z of [-0.28, 0.28]) tube(P, M.alu, [x, 0, z], [x, 0.55, z], 0.014);
-    for (const z of [-0.28, 0.28]) tube(P, M.alu, [-0.45, 0.55, z], [0.45, 0.55, z], 0.014);
-    for (const x of [-0.45, 0.45]) tube(P, M.alu, [x, 0.55, -0.28], [x, 0.55, 0.28], 0.014);
-    mesh(new THREE.BoxGeometry(0.9, 0.02, 0.56), M.floor, P, 0, 0.12, 0);
-    mesh(new THREE.BoxGeometry(0.34, 0.3, 0.26), M.gold, P, -0.2, 0.28, 0.05); // distributeur de sacs
-    mesh(new THREE.BoxGeometry(0.3, 0.22, 0.24), M.beta, P, 0.22, 0.24, -0.05);
-    // outils : pelle, râteau, pinces, tubes de carottage, gnomon
-    const tools = [[-0.38, 0.95, -0.1, 0.25], [-0.3, 1.0, 0.12, -0.2], [0.38, 0.9, 0.1, 0.3], [0.3, 1.05, -0.15, -0.15]];
-    for (const [x, len, z, tilt] of tools) tube(P, M.aluDull, [x, 0.12, z], [x + Math.sin(tilt) * 0.2, 0.12 + len, z], 0.011);
-    mesh(new THREE.BoxGeometry(0.12, 0.005, 0.08), M.aluDull, P, -0.36, 1.08, -0.1); // pelle
-    for (let k = 0; k < 6; k++) tube(P, M.aluDull, [-0.27 + k * 0.012, 1.12, 0.12], [-0.27 + k * 0.012, 1.2, 0.12], 0.003); // râteau
-    for (let k = 0; k < 3; k++) mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.38, 10), M.alu, P, 0.05 + k * 0.05, 0.32, 0.22);
-    // gnomon (trépied coloré pour l'échelle des photos)
-    for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; tube(P, M.aluDull, [0.25 + Math.cos(a) * 0.05, 0.55, -0.2 + Math.sin(a) * 0.05], [0.25, 0.7, -0.2], 0.004); }
-    tube(P, M.black, [0.25, 0.7, -0.2], [0.25, 0.85, -0.2], 0.005);
+    // ---- arrière : porte-outils haut, panneau nervuré incliné, outils, sacs ----
+    const P = new THREE.Group(); P.position.set(0, yF, 1.08); B.add(P);
+    mesh(new THREE.BoxGeometry(0.95, 0.62, 0.5), M.box, P, 0, 0.36, 0.05);
+    for (const x of [-0.48, 0.48]) for (const z of [-0.2, 0.3]) tube(P, M.alu, [x, 0, z], [x, 0.7, z], 0.014);
+    const ribbed = mesh(new THREE.BoxGeometry(0.5, 0.012, 0.42), M.floor, P, -0.18, 0.82, 0.0, -0.75, 0, 0);
+    void ribbed;
+    mesh(new THREE.BoxGeometry(0.3, 0.26, 0.22), M.gold, P, 0.25, 0.8, 0.05);
+    const tools = [[-0.42, 1.0, -0.22, 0.2], [0.42, 0.95, -0.22, -0.15], [0.36, 1.05, 0.33, 0.1], [-0.36, 0.9, 0.33, -0.2]];
+    for (const [x, len, z, tilt] of tools) tube(P, M.aluDull, [x, 0.1, z], [x + Math.sin(tilt) * 0.15, 0.1 + len, z], 0.011);
+    mesh(new THREE.BoxGeometry(0.12, 0.005, 0.08), M.aluDull, P, -0.42, 1.12, -0.22);
+    for (let k = 0; k < 3; k++) mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 10), M.alu, P, -0.05 + k * 0.05, 0.85, 0.3);
 
-    // ---- roues, suspensions et garde-boue ----
+    // ---- câbles qui pendent ----
+    cable(B, M.cable, [mx + 0.02, yF + 1.1, mz], [0, yF + 0.5, -0.66], 0.18);        // antenne -> console
+    cable(B, M.cable, [0.2, yF + 0.95, -0.68], [0.05, yF + 0.45, -0.62], 0.05);    // antenne basse -> console
+    cable(B, M.cable, [mx - 0.05, yF + 0.55, mz - 0.05], [mx + 0.12, yF + 0.2, mz + 0.05], 0.06); // caméra -> LCRU
+    cable(B, M.cable, [0.3, yF + 0.12, -0.75], [0.45, yF + 0.6, 0.85], 0.25);      // le long du châssis
+
+    // ---- roues, suspensions, garde-boue orange-brun cabossés ----
     this.wheels = [];
     for (const [x, z] of [[-TRACK / 2, -WHEELBASE / 2], [TRACK / 2, -WHEELBASE / 2], [-TRACK / 2, WHEELBASE / 2], [TRACK / 2, WHEELBASE / 2]]) {
       const side = Math.sign(x);
       const pivot = new THREE.Group(); pivot.position.set(x, WHEEL_R, z); B.add(pivot);
       const w = buildWheel(M, side); pivot.add(w);
-      // double triangle de suspension (barres de torsion)
       for (const [dy, dz] of [[0.08, 0.16], [-0.06, 0.16]]) {
-        tube(B, M.alu, [side * 0.56, yF + dy * 0.3, z - dz], [x - side * 0.17, WHEEL_R + dy, z], 0.014);
-        tube(B, M.alu, [side * 0.56, yF + dy * 0.3, z + dz], [x - side * 0.17, WHEEL_R + dy, z], 0.014);
+        tube(B, M.alu, [side * 0.56, yF + dy * 0.3, z - dz], [x - side * 0.16, WHEEL_R + dy, z], 0.014);
+        tube(B, M.alu, [side * 0.56, yF + dy * 0.3, z + dz], [x - side * 0.16, WHEEL_R + dy, z], 0.014);
       }
-      // amortisseur
-      tube(B, M.black, [side * 0.5, yF + 0.18, z + (z < 0 ? 0.25 : -0.25)], [x - side * 0.17, WHEEL_R + 0.05, z], 0.02);
-      // garde-boue en fibre de verre, fixé au châssis (ne braque pas)
-      // arc de cylindre au-dessus de la roue (axe = essieu)
-      const fg = new THREE.CylinderGeometry(WHEEL_R + 0.075, WHEEL_R + 0.075, 0.33, 28, 1, true, Math.PI * 1.07, Math.PI * 0.86);
+      tube(B, M.black, [side * 0.5, yF + 0.18, z + (z < 0 ? 0.25 : -0.25)], [x - side * 0.16, WHEEL_R + 0.05, z], 0.02);
+      // garde-boue : arc au-dessus de la roue + bord intérieur, un peu cabossé
+      const fg = dent(new THREE.CylinderGeometry(WHEEL_R + 0.08, WHEEL_R + 0.08, 0.34, 32, 2, true, Math.PI * 1.05, Math.PI * 0.9), 0.012, x * 3 + z);
       mesh(fg, M.fender, B, x, WHEEL_R, z, 0, 0, -Math.PI / 2);
+      const lip = new THREE.CylinderGeometry(WHEEL_R + 0.08, WHEEL_R + 0.08, 0.025, 32, 1, true, Math.PI * 1.05, Math.PI * 0.9);
+      mesh(lip, M.fender, B, x + side * 0.17, WHEEL_R, z, 0, 0, -Math.PI / 2);
       this.wheels.push({ pivot, w, x, z, front: z < 0 });
     }
 
-    // poussière : un voile gris sur tout le bas du véhicule est déjà donné par les textures
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
     // état

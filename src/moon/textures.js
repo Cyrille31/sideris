@@ -195,3 +195,118 @@ export function rockTextures(type) {
   hg.filter = 'blur(0.6px)'; hg.drawImage(hc, 0, 0);
   return { map: tex(c), normalMap: nrm(heightCanvasToNormal(hc, type === 'basalt' ? 5 : 3.5)) };
 }
+
+// ---------------- Détails « vécus » du LRV (d'après les photos des missions) ----------------
+
+// Garde-boue en fibre de verre orange-brun, poussiéreux, rayé, bords salis
+export function fenderTexture() {
+  const S = 512, r = rng(61);
+  const [c, g] = canvas(S);
+  const grd = g.createLinearGradient(0, 0, 0, S);
+  grd.addColorStop(0, '#9c5a34'); grd.addColorStop(0.5, '#b4693c'); grd.addColorStop(1, '#8f5230');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  // voile de poussière irrégulier
+  for (let i = 0; i < 260; i++) {
+    const x = r() * S, y = r() * S, rad = 10 + r() * 70;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, `rgba(150,143,133,${0.15 + r() * 0.35})`); gr.addColorStop(1, 'rgba(150,143,133,0)');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // projections de régolithe (traînées le long de la roue)
+  for (let i = 0; i < 1600; i++) { g.fillStyle = `rgba(${120 + r() * 50},${115 + r() * 45},${105 + r() * 40},${0.25 + r() * 0.5})`; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 2); }
+  // rayures
+  g.strokeStyle = 'rgba(210,200,185,0.35)';
+  for (let i = 0; i < 40; i++) { g.lineWidth = 0.5 + r(); g.beginPath(); const x = r() * S, y = r() * S; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 120, y + (r() - 0.5) * 20); g.stroke(); }
+  // bords plus sales
+  g.fillStyle = 'rgba(70,60,52,0.35)'; g.fillRect(0, 0, 14, S); g.fillRect(S - 14, 0, 14, S);
+  return tex(c);
+}
+
+// Pneu : maille d'acier tressée serrée, gris sombre, chevrons de titane, poussière incrustée
+export function tireTexture() {
+  const W = 1024, H = 128, r = rng(71);
+  const [c, g] = canvas(W, H);
+  g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, W, H);
+  // maille : losanges fins
+  g.fillStyle = '#5d5f62'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#8e9194'; g.lineWidth = 1.2;
+  for (let i = -H; i < W + H; i += 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke(); g.beginPath(); g.moveTo(i, H); g.lineTo(i + H, 0); g.stroke(); }
+  // trous de la maille
+  g.fillStyle = 'rgba(0,0,0,1)';
+  for (let x = 0; x < W; x += 6) for (let y = 3; y < H; y += 6) if (r() > 0.25) g.fillRect(x + 2, y - 1, 2, 2);
+  // chevrons (titane gris clair) : 24 autour de la roue
+  const N = 24;
+  for (let k = 0; k < N; k++) {
+    const x = (k + 0.5) * W / N;
+    g.fillStyle = '#a7a9ac'; g.strokeStyle = '#3a3b3d'; g.lineWidth = 1.5;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(x, H / 2); g.lineTo(x - 12, H / 2 + s * 46); g.lineTo(x - 2, H / 2 + s * 46); g.lineTo(x + 10, H / 2); g.closePath(); g.fill(); g.stroke();
+    }
+  }
+  // poussière
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${130 + r() * 40},${125 + r() * 38},${118 + r() * 35},${0.3 + r() * 0.5})`; g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
+  return tex(c);
+}
+
+// Grand disque de moyeu en aluminium (clair, nervures rayonnantes, boulons, poussière)
+export function hubTexture() {
+  const S = 512, r = rng(81);
+  const [c, g] = canvas(S);
+  const cx = S / 2;
+  const gr = g.createRadialGradient(cx, cx, 20, cx, cx, S / 2);
+  gr.addColorStop(0, '#d9dadc'); gr.addColorStop(0.8, '#c9cacc'); gr.addColorStop(1, '#9d9ea0');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.strokeStyle = 'rgba(90,90,95,0.55)'; g.lineWidth = 3;
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; g.beginPath(); g.moveTo(cx + Math.cos(a) * 60, cx + Math.sin(a) * 60); g.lineTo(cx + Math.cos(a) * 240, cx + Math.sin(a) * 240); g.stroke(); }
+  g.beginPath(); g.arc(cx, cx, 60, 0, 7); g.stroke(); g.beginPath(); g.arc(cx, cx, 235, 0, 7); g.stroke();
+  g.fillStyle = '#6a6b6e';
+  for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; g.beginPath(); g.arc(cx + Math.cos(a) * 45, cx + Math.sin(a) * 45, 5, 0, 7); g.fill(); }
+  g.fillStyle = '#4c4d50'; g.beginPath(); g.arc(cx, cx, 28, 0, 7); g.fill();
+  for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(130,124,116,${r() * 0.45})`; g.fillRect(r() * S, r() * S, 2, 2); }
+  // traînée sombre (graisse/poussière) comme sur la photo d'Apollo 15
+  g.strokeStyle = 'rgba(60,58,55,0.55)'; g.lineWidth = 16; g.beginPath(); g.moveTo(cx - 40, cx - 130); g.lineTo(cx + 120, cx + 120); g.stroke();
+  return tex(c);
+}
+
+// Sangles larges noires croisées des sièges (fond transparent)
+export function strapTexture() {
+  const S = 256, r = rng(91);
+  const [c, g] = canvas(S);
+  g.clearRect(0, 0, S, S);
+  const strap = (x, y, w, h) => {
+    g.fillStyle = '#2a2b2d'; g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.06)'; for (let k = 0; k < (w > h ? h : w); k += 3) (w > h ? g.fillRect(x, y + k, w, 1) : g.fillRect(x + k, y, 1, h));
+    for (let i = 0; i < (w * h) / 30; i++) { g.fillStyle = `rgba(140,134,126,${r() * 0.5})`; g.fillRect(x + r() * w, y + r() * h, 2, 2); }
+  };
+  for (let k = 0; k < 4; k++) strap(0, 14 + k * 62, S, 30);   // sangles horizontales
+  for (let k = 0; k < 2; k++) strap(40 + k * 146, 0, 30, S);  // sangles verticales
+  return tex(c);
+}
+
+// Panneaux latéraux du châssis : blanc sale avec bandes noires et blanches de repérage
+export function chassisPanelTexture() {
+  const W = 1024, H = 64, r = rng(101);
+  const [c, g] = canvas(W, H);
+  g.fillStyle = '#cfcbc4'; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 64) { g.fillStyle = (x / 64) % 2 ? '#2b2b2b' : '#e8e6e1'; g.fillRect(x, 14, 64, 36); }
+  for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(120,114,106,${r() * 0.45})`; g.fillRect(r() * W, r() * H, 2, 2); }
+  g.fillStyle = 'rgba(80,74,66,0.3)'; g.fillRect(0, H - 10, W, 10);
+  return tex(c);
+}
+
+// Peinture/tissu blanc sali (boîtiers, porte-outils)
+export function dirtyWhiteTexture(seed = 111) {
+  const S = 256, r = rng(seed);
+  const [c, g] = canvas(S);
+  g.fillStyle = '#dcd8d0'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 80; i++) {
+    const x = r() * S, y = r() * S, rad = 6 + r() * 40;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, `rgba(110,104,96,${r() * 0.35})`); gr.addColorStop(1, 'rgba(110,104,96,0)');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(100,96,90,${r() * 0.4})`; g.fillRect(r() * S, r() * S, 1.5, 1.5); }
+  // taches sombres (comme le « camouflage » de poussière sur la console)
+  for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(70,68,64,0.55)'; g.beginPath(); const x = r() * S, y = r() * S; g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x + (r() - 0.3) * 60, y + (r() - 0.3) * 60); g.fill(); }
+  return tex(c);
+}
