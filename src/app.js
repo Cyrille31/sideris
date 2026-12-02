@@ -60,8 +60,7 @@ export class App {
     this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else this.tapAt = { x, y }; };
     // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
     canvas.addEventListener('pointermove', (e) => {
-      // faire glisser le ciel annule le verrouillage
-      if (e.buttons && this.track && this.lastPx && Math.hypot(e.clientX - this.lastPx.x, e.clientY - this.lastPx.y) > 3) this.track = null;
+
       this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       if (this.lockPx && Math.hypot(e.clientX - this.lockPx.x, e.clientY - this.lockPx.y) > 25) this.lockPx = null; // la souris a bougé depuis le zoom
       this.lastPx = { x: e.clientX, y: e.clientY };
@@ -253,7 +252,7 @@ export class App {
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
   }
 
-  zoomBy(f) { this.manualZoom = THREE.MathUtils.clamp(this.manualZoom * f, 1, 3000); if (!this.locked) this.zoomTarget = this.manualZoom; }
+  zoomBy(f) { this.manualZoom = THREE.MathUtils.clamp(this.manualZoom * f, 1, 60000); if (!this.locked) this.zoomTarget = this.manualZoom; }
 
   // mode 2D : toucher un bouton du menu, ou un astre pour l'identifier
   handleTapAt({ x, y }) {
@@ -281,7 +280,7 @@ export class App {
     if (dbl) {
       this.track = o;
       this.target = null; this.locked = false;
-      this.showToast(`${o.name} verrouillé : la vue le suit — molette ou pincement pour zoomer`, 3500);
+      this.showToast(`${o.name} verrouillé : la vue le suit — molette/pincement pour zoomer, glisser pour explorer autour`, 4000);
     }
   }
 
@@ -373,10 +372,23 @@ export class App {
     skyUniforms.uPx.value = pr;
 
     // tête et regard
+    // objet verrouillé (2D) : la vue le suit ; faire glisser déplace la vue AUTOUR de lui
+    // (décalage conservé), ce qui permet d'explorer la Lune à très fort zoom sans qu'elle s'échappe
     if (this.track && !state.stereo) {
       const d = this.track.dir && this.track.dir();
-      if (d) { this.head.mouse.yaw = Math.atan2(-d.x, -d.z); this.head.mouse.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)); }
-    }
+      if (d) {
+        const base = { yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)) };
+        const m = this.head.mouse;
+        if (this.trackBase && this.trackOff) {
+          this.trackOff.yaw = Math.atan2(Math.sin(m.yaw - this.trackBase.yaw), Math.cos(m.yaw - this.trackBase.yaw));
+          this.trackOff.pitch = m.pitch - this.trackBase.pitch;
+        }
+        if (!this.trackOff || this.trackOff.obj !== this.track) this.trackOff = { obj: this.track, yaw: 0, pitch: 0 };
+        m.yaw = base.yaw + this.trackOff.yaw;
+        m.pitch = THREE.MathUtils.clamp(base.pitch + this.trackOff.pitch, -1.55, 1.55);
+        this.trackBase = base;
+      }
+    } else { this.trackBase = null; this.trackOff = null; }
     // suivi par la caméra (ARCore) : orientation et position réelles de la tête
     this.head.externalQ = xr && xr.active ? xr.quat : null;
     this.head.useSensors = state.stereo || state.sensors2d;
@@ -531,7 +543,7 @@ export class App {
     } else this.locked = false;
     const fov0 = state.fov * D2R;
     if (this.locked) {
-      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 4000);
+      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 60000);
     } else {
       if (state.mode === 'moon') this.zoomTarget = this.menuOpen ? 1 : this.manualZoom * (this.crouchZoom || 1);
       else this.zoomTarget = state.stereo && pitch < -0.45 ? 1 : this.manualZoom;
@@ -546,7 +558,7 @@ export class App {
       const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), tdir, new THREE.Vector3(0, 1, 0));
       const q = new THREE.Quaternion().setFromRotationMatrix(m);
       this.qView.slerp(q, 1 - Math.exp(-dt * 6));
-    } else if (this.zoom > 1.05) {
+    } else if (this.zoom > 1.05 && !this.manual2d) {
       const tau = 0.04 * Math.sqrt(this.zoom);
       this.qView.slerp(qHead, 1 - Math.exp(-dt / tau));
     } else {

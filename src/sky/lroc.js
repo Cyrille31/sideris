@@ -5,7 +5,12 @@
 //  - niveau B : uniquement la zone regardée, à la résolution de l'écran, aux forts zooms.
 import * as THREE from 'three';
 
-const WMS = 'https://wms.im-ldi.com/?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=luna_wac_nearside_noslew&STYLES=&SRS=EPSG:4326&FORMAT=image/jpeg';
+const WMS0 = 'https://wms.im-ldi.com/?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&SRS=EPSG:4326&FORMAT=image/jpeg&LAYERS=';
+// base : mosaïque WAC globale (toute la Lune, face cachée comprise, 100 m/pixel) ;
+// très forts zooms : images NAC (caméra haute résolution, ~0,5 à 1,5 m/pixel) là où elles existent
+const WAC = WMS0 + 'luna_wac_global';
+const NAC = WMS0 + 'luna_pds_nac_stamp';
+const NAC_LEVEL = 8; // tuiles de moins de 0,7° : images NAC
 const D2R = Math.PI / 180;
 const MOON_KM = 1737.4;
 
@@ -31,8 +36,8 @@ export class MoonHiRes {
     // niveau A
     if (diskPx > 350 && this.A.state === 'idle') {
       this.A.state = 'loading';
-      loadTex(`${WMS}&BBOX=-90,-90,90,90&WIDTH=2048&HEIGHT=2048`).then((t) => {
-        u.uHiA.value = t; u.uBoxA.value.set(-90 * D2R, -90 * D2R, 90 * D2R, 90 * D2R); this.A.state = 'ready';
+      loadTex(`${WAC}&BBOX=-180,-90,180,90&WIDTH=4096&HEIGHT=2048`).then((t) => {
+        u.uHiA.value = t; u.uBoxA.value.set(-180 * D2R, -90 * D2R, 180 * D2R, 90 * D2R); this.A.state = 'ready';
       }).catch(() => { this.A.state = 'error'; });
     }
     if (this.A.state === 'ready') this.A.on += THREE.MathUtils.clamp((diskPx > 300 ? 1 : 0) - this.A.on, -dt, dt);
@@ -54,7 +59,7 @@ export class MoonHiRes {
           vec3 n = normalize(vN);
           float mu0 = max(dot(n, normalize(uLight)), 0.0), mu = max(dot(n, normalize(cameraPosition - vW)), 0.0);
           float diff = 2.0 * mu0 / (mu0 + mu + 1e-4) * smoothstep(0.0, 0.08, mu0 + 0.02) * 0.62 + mu0 * 0.4;
-          vec3 c = pow(h, vec3(0.85)) * 1.55 * (diff * 1.15 + 0.012);
+          vec3 c = pow(h, vec3(0.9)) * 1.3 * (diff * 1.05 + 0.012);
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.01, min(e.x, e.y));
           gl_FragColor = vec4(c, uAlpha * edge);
         }`,
@@ -83,22 +88,26 @@ export class MoonHiRes {
     // pixels d'écran par degré sélénographique
     const pxPerDeg = (viewportH / fovRad) * (MOON_KM * D2R / b.distKm);
     let L = Math.ceil(Math.log2((180 * pxPerDeg) / 512));
-    const active = pxPerDeg > 2048 / 180 && L >= 2;
-    L = Math.min(6, Math.max(2, L));
+    const active = pxPerDeg > 4096 / 360 && L >= 2;
+    L = Math.min(13, Math.max(2, L));
     if (this.tileClock > 0.3) {
       this.tileClock = 0;
       this.wanted = new Set();
       const box = active ? this.visibleBox(mesh, b, fovRad, viewportW / viewportH) : null;
       if (box) {
-        const span = 180 / 2 ** L;
-        const [x0, y0, x1, y1] = box;
-        for (let ty = Math.floor((y0 + 90) / span); ty <= Math.floor((y1 + 90 - 1e-9) / span); ty++)
-          for (let tx = Math.floor((x0 + 90) / span); tx <= Math.floor((x1 + 90 - 1e-9) / span); tx++) {
-            if (tx < 0 || ty < 0 || tx >= 2 ** L || ty >= 2 ** L) continue;
-            const key = `${L}/${tx}/${ty}`;
-            this.wanted.add(key);
-            if (!this.tiles.has(key)) this.loadTile(mesh, key, L, tx, ty, span);
-          }
+        // niveau demandé + (aux forts zooms) le niveau WAC le plus fin, en dessous, comme filet de sécurité
+        const levels = L >= NAC_LEVEL ? [NAC_LEVEL - 1, L] : [L];
+        for (const LL of levels) {
+          const span = 180 / 2 ** LL;
+          const [x0, y0, x1, y1] = box;
+          for (let ty = Math.floor((y0 + 90) / span); ty <= Math.floor((y1 + 90 - 1e-9) / span); ty++)
+            for (let tx = Math.floor((x0 + 180) / span); tx <= Math.floor((x1 + 180 - 1e-9) / span); tx++) {
+              if (tx < 0 || ty < 0 || tx >= 2 ** (LL + 1) || ty >= 2 ** LL) continue;
+              const key = `${LL}/${tx}/${ty}`;
+              this.wanted.add(key);
+              if (!this.tiles.has(key)) this.loadTile(mesh, key, LL, tx, ty, span);
+            }
+        }
       }
       // mémoire : au plus 80 tuiles
       if (this.tiles.size > 80) {
@@ -129,8 +138,16 @@ export class MoonHiRes {
   loadTile(mesh, key, L, tx, ty, span) {
     const t = { L, tx, ty, alpha: 0, used: performance.now(), mesh: null };
     this.tiles.set(key, t);
-    const lon0 = -90 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
-    loadTex(`${WMS}&BBOX=${lon0},${lat0},${lon1},${lat1}&WIDTH=512&HEIGHT=512`).then((tex) => {
+    const lon0 = -180 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
+    // file d'attente : le serveur NAC est lent (~15 s par tuile), on limite les requêtes simultanées
+    const nac = L >= NAC_LEVEL;
+    const url = `${nac ? NAC : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=512&HEIGHT=512`;
+    this.queue = this.queue || { nac: 0, wac: 0 };
+    const kind = nac ? 'nac' : 'wac', maxQ = nac ? 3 : 6;
+    if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
+    this.queue[kind]++;
+    const done = () => { this.queue[kind]--; };
+    loadTex(url).finally(done).then((tex) => {
       if (!this.tiles.has(key)) { tex.dispose(); return; }
       const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1.0004 + L * 0.0001), this.tileMaterial(tex));
       m.renderOrder = 7.05 + L * 0.01;
@@ -157,10 +174,9 @@ export class MoonHiRes {
     if (h < 0) return null;
     const p = o.clone().addScaledVector(d, -bb - Math.sqrt(h));
     const lon = Math.atan2(-p.z, p.x) / D2R, lat = Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) / D2R;
-    if (lon < -90 || lon > 90) return null; // mosaïque de la face visible seulement
     // demi-largeur visible (degrés sélénographiques), avec une marge
     const half = Math.min(40, (fovRad / 2) * Math.max(1, aspect) * (b.distKm / MOON_KM) / D2R * 1.35);
-    const hx = Math.min(60, half / Math.max(0.2, Math.cos(lat * D2R)));
-    return [Math.max(-90, lon - hx), Math.max(-90, lat - half), Math.min(90, lon + hx), Math.min(90, lat + half)];
+    const hx = Math.min(90, half / Math.max(0.2, Math.cos(lat * D2R)));
+    return [Math.max(-180, lon - hx), Math.max(-90, lat - half), Math.min(180, lon + hx), Math.min(90, lat + half)];
   }
 }
