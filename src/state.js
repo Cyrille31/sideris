@@ -37,7 +37,9 @@ const DEFAULTS = {
   cursorDist: 2,            // distance du pointeur (m), 0 = à l'infini
   hoverId: true,            // nom de l'objet sous le pointeur
   hoverDetails: false,      // … et ses caractéristiques
-  crouchOn: true,           // suivre l'accroupissement (Lune)
+  crouchOn: true,
+  realHorizon: false,       // relief et bâtiments réels autour du lieu
+  eyeHeight: 1.7,           // hauteur des yeux au-dessus du sol (m)           // suivre l'accroupissement (Lune)
   dwell: 1.4,               // secondes de fixation pour « cliquer »
   sunUpOnMoon: true,
 };

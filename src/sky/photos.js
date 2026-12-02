@@ -60,10 +60,11 @@ export class Photos {
           float B = skyB(d);
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0);
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
-          vVis = clamp((skyMag - uMaxB + 6.0) / 6.0, 0.08, 1.0) * pow(10.0, -0.4 * extinction(d));
+          vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `uniform sampler2D map; uniform float uAlpha; varying vec2 vUv; varying float vVis;
         void main(){ vec3 c = texture2D(map, vUv).rgb;
+          c = pow(c, vec3(0.8)) * 1.45; // éclairci
           // bords adoucis pour que l'image se fonde dans le ciel
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
           gl_FragColor = vec4(c * uAlpha * vVis * edge, 1.0); }`,

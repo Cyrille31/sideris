@@ -23,6 +23,7 @@ export class EarthGround {
     disk.rotation.x = -Math.PI / 2;
     disk.position.y = -1.65;
     this.group.add(disk);
+    this.disk = disk;
 
     // silhouette : collines et arbres
     const seg = 720, R = 900;
@@ -52,6 +53,7 @@ export class EarthGround {
       side: THREE.DoubleSide,
     }));
     this.group.add(hills);
+    this.hills = hills;
 
     const card = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SO', 225], ['O', 270], ['NO', 315]];
     this.labels = new LabelSet(card.map(([t, az]) => {

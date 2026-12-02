@@ -169,6 +169,13 @@ export class Toolbar {
     };
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
     p.append(h('div', { class: 'row' }, q, h('button', { onclick: search }, 'Chercher')), res);
+    // horizon réel et hauteur d'observation
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.realHorizon, onchange: (e) => setState({ realHorizon: e.target.checked }) }),
+      ' Montrer le vrai relief et les bâtiments autour (montagnes, maisons qui bouchent l\'horizon)'));
+    const eyeOut = h('b', {}, `${state.eyeHeight ?? 1.7} m`);
+    p.append(h('label', {}, 'Hauteur des yeux au-dessus du sol : ', eyeOut,
+      h('input', { type: 'range', min: 0.5, max: 100, step: 0.5, value: state.eyeHeight ?? 1.7, oninput: (e) => { eyeOut.textContent = `${e.target.value} m`; }, onchange: (e) => setState({ eyeHeight: +e.target.value }) }),
+      h('span', { class: 'hint' }, 'Ex. : 1,7 m debout, 10 m sur un balcon au 3e étage, 30 m en haut d\'une tour.')));
     const mapDiv = h('div', { id: 'tbMap' });
     p.append(mapDiv, h('p', { class: 'hint' }, 'Touchez ou cliquez la carte pour choisir le lieu.'));
     requestAnimationFrame(() => {

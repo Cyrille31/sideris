@@ -24,19 +24,23 @@ export class Panel {
 
   setItems(items) { this.items = items; this.dirty = true; }
 
-  itemAt(uv) {
+  // strict : seule la bande centrale (tiers de la largeur, toute la hauteur) est active,
+  // pour pouvoir parcourir les boutons du regard sans les déclencher
+  itemAt(uv, strict = false) {
     if (!uv) return null;
     const x = uv.x * this.canvas.width, y = (1 - uv.y) * this.canvas.height;
     for (const it of this.items) {
       if (!it.onClick || it.disabled) continue;
-      if (x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h) return it;
+      const x0 = strict ? it.x + it.w / 3 : it.x, x1 = strict ? it.x + (2 * it.w) / 3 : it.x + it.w;
+      if (x >= x0 && x <= x1 && y >= it.y && y <= it.y + it.h) return it;
     }
     return null;
   }
 
   // uv : coordonnées du regard sur le panneau (ou null) ; tap : clic immédiat
   update(dt, uv, tap) {
-    const it = this.itemAt(uv);
+    // regard : bande centrale seulement ; toucher l'écran : tout le bouton sous le pointeur
+    const it = this.itemAt(uv, !tap) || (tap ? this.itemAt(uv) : null);
     const id = it ? it.id : null;
     if (id !== this.hoverId) { this.hoverId = id; this.dwellT = 0; this.dirty = true; }
     let progress = 0;
@@ -74,6 +78,7 @@ export class Panel {
       c.fillStyle = it.disabled ? 'rgba(60,60,70,0.5)' : it.active ? 'rgba(40,120,220,0.92)' : 'rgba(35,50,85,0.92)';
       roundRect(c, it.x, it.y, it.w, it.h, 16); c.fill();
       if (hover) { c.strokeStyle = '#ffd166'; c.lineWidth = 5; c.stroke(); }
+      if (!it.disabled) { c.fillStyle = hover ? 'rgba(255,209,102,0.16)' : 'rgba(255,255,255,0.06)'; c.fillRect(it.x + it.w / 3, it.y + 4, it.w / 3, it.h - 8); }
       if (hover && this.progress > 0) {
         c.fillStyle = 'rgba(255,209,102,0.35)';
         roundRect(c, it.x, it.y, it.w * this.progress, it.h, 16); c.fill();

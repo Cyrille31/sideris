@@ -7,12 +7,14 @@ export const RADII = { // km
   Sun: 695700, Mercury: 2439.7, Venus: 6051.8, Earth: 6371.0, Moon: 1737.4, Mars: 3389.5,
   Jupiter: 69911, Saturn: 58232, Uranus: 25362, Neptune: 24622,
   Io: 1821.6, Europa: 1560.8, Ganymede: 2634.1, Callisto: 2410.3,
+  Mimas: 198.2, Enceladus: 252.1, Tethys: 531.1, Dione: 561.4, Rhea: 763.8, Titan: 2574.7, Iapetus: 734.5, Phobos: 11.1, Deimos: 6.2,
 };
 export const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
 export const FR_NAMES = {
   Sun: 'Soleil', Moon: 'Lune', Earth: 'Terre', Mercury: 'Mercure', Venus: 'Vénus', Mars: 'Mars',
   Jupiter: 'Jupiter', Saturn: 'Saturne', Uranus: 'Uranus', Neptune: 'Neptune',
   Io: 'Io', Europa: 'Europe', Ganymede: 'Ganymède', Callisto: 'Callisto',
+  Mimas: 'Mimas', Enceladus: 'Encelade', Tethys: 'Téthys', Dione: 'Dioné', Rhea: 'Rhéa', Titan: 'Titan', Iapetus: 'Japet', Phobos: 'Phobos', Deimos: 'Déimos',
 };
 
 // Repère « local céleste » de three.js : (x, y, z)_three = (X, Z, -Y)_équatorial
@@ -51,6 +53,13 @@ export function bodyOrientation(body, time, out = new THREE.Matrix4()) {
   // local three du corps : x=X_bf, y=Z_bf, z=-Y_bf
   return out.makeBasis(X, Z, Y.clone().negate());
 }
+
+// [nom, demi-grand axe (km), longitude moyenne à J2000 (°), mouvement moyen (°/jour)]
+const MEAN_SATS = {
+  Saturn: [['Mimas', 185539, 160.374, 381.994497], ['Enceladus', 238042, 182.269, 262.7318996], ['Tethys', 294672, 188.411, 190.6979085],
+    ['Dione', 377415, 176.962, 131.5349316], ['Rhea', 527068, 52.442, 79.6900478], ['Titan', 1221865, 11.902, 22.5769768], ['Iapetus', 3560854, 194.5, 4.5379572]],
+  Mars: [['Phobos', 9376, 88.9, 1128.8447569], ['Deimos', 23458, 250.583, 285.1618790]],
+};
 
 export class Sky {
   constructor() {
@@ -111,6 +120,22 @@ export class Sky {
       else g = A.GeoVector(name, time, true);
       vecs[name] = { x: g.x - observerEqj.x, y: g.y - observerEqj.y, z: g.z - observerEqj.z };
     }
+    // satellites de Saturne et de Mars : orbites moyennes (éléments JPL à J2000) dans le plan
+    // équatorial de la planète — positions approximatives (quelques degrés d'orbite)
+    const days = time.tt;
+    for (const [planet, list] of Object.entries(MEAN_SATS)) {
+      const pv = vecs[planet];
+      const ax = A.RotationAxis(planet, time);
+      const P = { x: ax.north.x, y: ax.north.y, z: ax.north.z };
+      let N = { x: -P.y, y: P.x, z: 0 }; // nœud de l'équateur planétaire sur l'équateur terrestre
+      const nl = Math.hypot(N.x, N.y); N = { x: N.x / nl, y: N.y / nl, z: 0 };
+      const Mv = { x: P.y * N.z - P.z * N.y, y: P.z * N.x - P.x * N.z, z: P.x * N.y - P.y * N.x };
+      for (const [name, aKm, L0, n] of list) {
+        const L = ((L0 + n * days) % 360) * D2R;
+        const r = aKm / AU_KM;
+        vecs[name] = { x: pv.x + r * (Math.cos(L) * N.x + Math.sin(L) * Mv.x), y: pv.y + r * (Math.cos(L) * N.y + Math.sin(L) * Mv.y), z: pv.z + r * (Math.cos(L) * N.z + Math.sin(L) * Mv.z) };
+      }
+    }
     const jm = A.JupiterMoons(time);
     const jv = vecs.Jupiter;
     for (const [k, n] of [['io', 'Io'], ['europa', 'Europa'], ['ganymede', 'Ganymede'], ['callisto', 'Callisto']]) {
@@ -164,7 +189,8 @@ function magnitude(name, time, distAU, sunDistAU, phase, mode) {
     if (name === 'Sun') return -26.74;
     if (name === 'Moon') return -12.73 + 0.026 * phase + 4e-9 * phase ** 4;
     if (name === 'Earth') return -17.7 + 0.026 * phase + 4e-9 * phase ** 4 + 1.5; // vue depuis la Lune
-    if (['Io', 'Europa', 'Ganymede', 'Callisto'].includes(name)) return { Io: 5.0, Europa: 5.3, Ganymede: 4.6, Callisto: 5.7 }[name];
+    const SM = { Io: 5.0, Europa: 5.3, Ganymede: 4.6, Callisto: 5.7, Mimas: 12.9, Enceladus: 11.7, Tethys: 10.2, Dione: 10.4, Rhea: 9.7, Titan: 8.4, Iapetus: 11.0, Phobos: 11.4, Deimos: 12.5 };
+    if (SM[name] !== undefined) return SM[name] + (['Phobos', 'Deimos'].includes(name) ? 5 * Math.log10(distAU / 0.52) : 0);
     if (mode === 'earth') return A.Illumination(name, time).mag;
     // approximation depuis la Lune : même que depuis la Terre (différence négligeable)
     return A.Illumination(name, time).mag;

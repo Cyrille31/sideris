@@ -104,7 +104,7 @@ export class Constellations {
       uniforms: { map: { value: tex }, uOpacity: { value: 1.0 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform sampler2D map; uniform float uOpacity; varying vec2 vUv;
-        void main(){ float l = pow(texture2D(map, vUv).r, 0.8); gl_FragColor = vec4(vec3(0.62,0.78,1.0) * l * uOpacity * 0.85, 1.0); }`,
+        void main(){ float l = pow(texture2D(map, vUv).r, 0.7); gl_FragColor = vec4(vec3(0.62,0.78,1.0) * l * uOpacity * 0.85, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     this.art.frustumCulled = false;

@@ -10,7 +10,9 @@ import { sphereGrid, eclipticLine } from './sky/grids.js';
 import { buildMilkyWay } from './sky/milkyway.js';
 import { DSO } from './sky/dso.js';
 import { Photos } from './sky/photos.js';
-import { Bodies, JOVIAN } from './sky/bodies.js';
+import { MoonHiRes } from './sky/lroc.js';
+import { RealHorizon } from './sky/horizon.js';
+import { Bodies, JOVIAN, SATS, MOON_OF } from './sky/bodies.js';
 import { Satellites } from './sky/satellites.js';
 import { buildSkyDome } from './sky/atmosphere.js';
 import { EarthGround } from './sky/ground.js';
@@ -58,6 +60,8 @@ export class App {
     this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else this.tapAt = { x, y }; };
     // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
     canvas.addEventListener('pointermove', (e) => {
+      // faire glisser le ciel annule le verrouillage
+      if (e.buttons && this.track && this.lastPx && Math.hypot(e.clientX - this.lastPx.x, e.clientY - this.lastPx.y) > 3) this.track = null;
       this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       if (this.lockPx && Math.hypot(e.clientX - this.lockPx.x, e.clientY - this.lockPx.y) > 25) this.lockPx = null; // la souris a bougé depuis le zoom
       this.lastPx = { x: e.clientX, y: e.clientY };
@@ -133,6 +137,8 @@ export class App {
 
     // --- scène du monde ---
     this.earthGround = new EarthGround();
+    this.realHorizon = new RealHorizon((m) => this.showToast && this.showToast(m, 2500));
+    this.earthGround.group.add(this.realHorizon.group);
     this.worldScene.add(this.earthGround.group);
     this.worldScene.add(new THREE.AmbientLight(0xffffff, 0.0));
 
@@ -200,6 +206,12 @@ export class App {
   applyState() {
     const moon = state.mode === 'moon';
     this.earthGround.group.visible = !moon && state.ground;
+    // horizon réel (relief + bâtiments) et hauteur des yeux
+    const eye = Math.max(0, state.eyeHeight ?? 1.7);
+    this.earthGround.disk.position.y = -eye;
+    this.earthGround.hills.visible = !state.realHorizon;
+    this.realHorizon.group.visible = !!state.realHorizon;
+    if (state.realHorizon && !moon && this.toastCanvas) this.realHorizon.load(state.lat, state.lon, eye);
     const lu = this.celLabels.uniforms;
     lu.uCatMag.value[0] = STAR_NAME_MAGS[state.starNameLevel] ?? 2.5;
     lu.uCatMag.value[2] = lu.uCatMag.value[3] = 7.6;
@@ -225,7 +237,7 @@ export class App {
       obj.traverse((o) => { if (o.material && o.material.opacity !== undefined) { if (o.userData.op0 === undefined) o.userData.op0 = o.material.opacity; o.material.opacity = o.userData.op0 * f; } });
     };
     setGroup(this.cons.lines, ease(F.constLines));
-    this.cons.art.visible = F.constArt > 0; this.cons.art.material.uniforms.uOpacity.value = ease(F.constArt);
+    this.cons.art.visible = F.constArt > 0; this.cons.art.material.uniforms.uOpacity.value = ease(F.constArt) * 1.6;
     setGroup(this.gridEq, ease(F.gridEq)); setGroup(this.gridAz, ease(F.gridAz)); setGroup(this.ecl, ease(F.ecliptic));
     this.milky.visible = F.milkyWay > 0; this.milky.material.uniforms.uGain.value = ease(F.milkyWay);
     const lu = this.celLabels.uniforms.uCatOn.value;
@@ -260,7 +272,17 @@ export class App {
     this.skyCam.updateMatrixWorld();
     rc.setFromCamera(ndc, this.skyCam);
     const o = this.pickHover(rc.ray.direction.clone().normalize(), 4);
-    if (o) this.showToast([o.name, ...o.details()].filter(Boolean).join(' · '), 5000);
+    // clic : sélection (caractéristiques affichées) ; double-clic : verrouillage (la vue suit l'objet)
+    const now = performance.now();
+    const dbl = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 30;
+    this.lastTap = { t: now, x, y };
+    if (!o) { this.selected = null; if (!dbl) this.track = null; return; }
+    this.selected = o;
+    if (dbl) {
+      this.track = o;
+      this.target = null; this.locked = false;
+      this.showToast(`${o.name} verrouillé : la vue le suit — molette ou pincement pour zoomer`, 3500);
+    }
   }
 
   // ---------- recherche ----------
@@ -287,7 +309,7 @@ export class App {
   searchList(cat) {
     const moon = state.mode === 'moon';
     if (cat === 'planets') {
-      const names = ['Sun', moon ? 'Earth' : 'Moon', ...PLANETS, ...JOVIAN];
+      const names = ['Sun', moon ? 'Earth' : 'Moon', ...PLANETS, ...SATS];
       const l = names.map((n) => this.bodyTarget(n));
       if (!moon && this.sats.ready) {
         for (const nm of ['ISS', 'Tiangong', 'Hubble']) {
@@ -351,6 +373,10 @@ export class App {
     skyUniforms.uPx.value = pr;
 
     // tête et regard
+    if (this.track && !state.stereo) {
+      const d = this.track.dir && this.track.dir();
+      if (d) { this.head.mouse.yaw = Math.atan2(-d.x, -d.z); this.head.mouse.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)); }
+    }
     this.head.useSensors = state.stereo || state.sensors2d;
     this.head.touchLook = !state.stereo;
     this.head.fovRad = (state.fov * D2R) / this.zoom;
@@ -367,6 +393,7 @@ export class App {
     const vw = stereo ? W / 2 : W, vh = H;
 
     this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
+    if (!moonMode) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
@@ -390,7 +417,7 @@ export class App {
     const moonAlt = Math.asin(this.sky.moonWorld.y) / D2R;
     const illum = (1 + Math.cos(this.sky.moonPhaseAngle * D2R)) / 2;
     const day = THREE.MathUtils.smoothstep(sunAlt, -10, 8);
-    if (!moonMode) this.earthGround.update(sunAlt, moonAlt, illum, new THREE.Color(0.02 + day * 0.4, 0.03 + day * 0.5, 0.05 + day * 0.8));
+    if (!moonMode) { this.earthGround.update(sunAlt, moonAlt, illum, new THREE.Color(0.02 + day * 0.4, 0.03 + day * 0.5, 0.05 + day * 0.8)); this.realHorizon.setLight(this.earthGround.uLight.value); }
 
     // monde lunaire / position de l'œil
     if (moonMode && this.moon) this.moon.update(dt, qHead, this.qView);
@@ -491,14 +518,14 @@ export class App {
     if (tdir && fit) {
       const off = fwd.angleTo(tdir) / D2R;
       if (!this.locked && off < 3) this.locked = true;
-      if (this.locked && (off > 9 || pitch < -0.45)) this.locked = false;
+      if (this.locked && (off > 9 || (state.stereo && pitch < -0.45))) this.locked = false;
     } else this.locked = false;
     const fov0 = state.fov * D2R;
     if (this.locked) {
       this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 4000);
     } else {
       if (state.mode === 'moon') this.zoomTarget = this.menuOpen ? 1 : this.manualZoom * (this.crouchZoom || 1);
-      else this.zoomTarget = pitch < -0.45 ? 1 : this.manualZoom;
+      else this.zoomTarget = state.stereo && pitch < -0.45 ? 1 : this.manualZoom;
     }
     // zoom exponentiel doux
     const k = 1 - Math.exp(-dt * (this.locked || this.target ? 1.6 : 3));
@@ -640,11 +667,12 @@ export class App {
       }
       this.track2d(dt);
       this.dwellZoom(dt);
-      const o = state.hoverId && this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null;
+      const sel = !state.stereo ? (this.track || this.selected) : null;
+      const o = sel || (state.hoverId && this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null);
       if (o) {
         const wd = o.dir();
         if (wd) {
-          const lines = [o.name, ...(state.hoverDetails ? o.details() : [])];
+          const lines = [(this.track === o ? '🔒 ' : '') + o.name, ...(sel || state.hoverDetails ? o.details().filter(Boolean) : [])];
           this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.radius() * this.zoom, D);
         } else this.hover.update(this.eye, qHead, null);
       } else this.hover.update(this.eye, qHead, null);
@@ -674,6 +702,7 @@ export class App {
   }
 
   dwellZoom(dt) {
+    if (!state.stereo) { this.dwellObj = null; this.dwellT = 0; return; } // en 2D : clic / double-clic à la place
     const o = this.hoverObj;
     if (this.target && this.target.auto && !this.locked && this.zoom < 1.2 && this.autoArmed) { this.target = null; this.autoArmed = false; }
     if (this.target && this.target.auto && this.locked) this.autoArmed = true;

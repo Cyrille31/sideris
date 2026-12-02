@@ -5,19 +5,36 @@ import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 
 const TEX = { Moon: 'moon.png', Mercury: 'mercury.png', Venus: 'venus.png', Mars: 'mars.png', Jupiter: 'jupiter.png', Saturn: 'saturn.png',
-  Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg' };
-const COLORS = { Sun: 0.65, Moon: 0.9, Mercury: 0.9, Venus: 0.8, Mars: 1.4, Jupiter: 0.85, Saturn: 1.0, Uranus: 0.55, Neptune: 0.4, Earth: 0.2, Io: 1.1, Europa: 0.8, Ganymede: 0.8, Callisto: 0.9 };
+  Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg',
+  Mimas: 'mimas.png', Enceladus: 'enceladus.png', Tethys: 'tethys.png', Dione: 'dione.png', Rhea: 'rhea.png', Titan: 'titan.png', Iapetus: 'iapetus.png', Phobos: 'phobos.png', Deimos: 'deimos.png' };
+const COLORS = { Sun: 0.65, Moon: 0.9, Mercury: 0.9, Venus: 0.8, Mars: 1.4, Jupiter: 0.85, Saturn: 1.0, Uranus: 0.55, Neptune: 0.4, Earth: 0.2, Io: 1.1, Europa: 0.8, Ganymede: 0.8, Callisto: 0.9, Mimas: 0.7, Enceladus: 0.6, Tethys: 0.7, Dione: 0.7, Rhea: 0.75, Titan: 1.3, Iapetus: 0.8, Phobos: 0.9, Deimos: 0.9 };
 export const JOVIAN = ['Io', 'Europa', 'Ganymede', 'Callisto'];
-export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...JOVIAN];
+// satellites naturels -> planète
+export const MOON_OF = { Io: 'Jupiter', Europa: 'Jupiter', Ganymede: 'Jupiter', Callisto: 'Jupiter',
+  Mimas: 'Saturn', Enceladus: 'Saturn', Tethys: 'Saturn', Dione: 'Saturn', Rhea: 'Saturn', Titan: 'Saturn', Iapetus: 'Saturn',
+  Phobos: 'Mars', Deimos: 'Mars' };
+export const SATS = Object.keys(MOON_OF);
+export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...SATS];
 
-const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel;
-  void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
+const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
+  void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vLoc = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w; }`;
 const planetFS = `
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
   uniform float uRingShadow; uniform vec3 uPole;
-  varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel;
+  uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uOnA;
+  uniform sampler2D uHiB; uniform vec4 uBoxB; uniform float uOnB;
+  varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
+  // carte haute résolution (LROC) dans une boîte longitude/latitude, fondue sur les bords
+  vec3 hires(vec3 c, sampler2D t, vec4 box, float on, float lon, float lat) {
+    vec2 u = vec2((lon - box.x) / (box.z - box.x), (lat - box.y) / (box.w - box.y));
+    if (on <= 0.0 || u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) return c;
+    vec3 h = texture2D(t, u).rgb;
+    float e = smoothstep(0.0, 0.04, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)));
+    float valid = smoothstep(0.02, 0.06, h.r); // pas de données = noir
+    return mix(c, pow(h, vec3(0.85)) * 1.55, on * e * valid);
+  }
   float ringDensity(float r) { // r : rayon en rayons planétaires
     float x = (r - 1.24) / (2.27 - 1.24);
     if (x < 0.0 || x > 1.0) return 0.0;
@@ -34,6 +51,12 @@ const planetFS = `
       n = normalize(t * nm.x * 1.4 + b * nm.y * 1.4 + n * nm.z);
     }
     vec3 c = texture2D(map, vUv).rgb * uTint;
+    if (uOnA > 0.0 || uOnB > 0.0) {
+      vec3 q = normalize(vLoc);
+      float lon = atan(-q.z, q.x), lat = asin(clamp(q.y, -1.0, 1.0));
+      c = hires(c, uHiA, uBoxA, uOnA, lon, lat);
+      c = hires(c, uHiB, uBoxB, uOnB, lon, lat);
+    }
     float l = dot(n, normalize(uLight));
     float diff = max(l, 0.0);
     if (uLommel < 0.5) diff = pow(diff, 0.6);
@@ -71,14 +94,14 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
       const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: planetVS, fragmentShader: planetFS, transparent: true, depthTest: true, depthWrite: true });
       const m = new THREE.Mesh(sphere, mat);
-      m.renderOrder = JOVIAN.includes(name) ? 7.2 : 7;
-      if (JOVIAN.includes(name)) mat.depthTest = false;
+      m.renderOrder = MOON_OF[name] ? 7.2 : 7;
+      if (MOON_OF[name]) mat.depthTest = false;
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
       this.meshes[name] = m;
@@ -139,7 +162,7 @@ export class Bodies {
     this.points.renderOrder = 7.8; this.points.frustumCulled = false;
     this.group.add(this.points);
 
-    this.labels = new LabelSet(ALL_BODIES.map((b) => ({ text: FR_NAMES[b], color: JOVIAN.includes(b) ? '#ffd9a0' : '#ffcc66', cat: JOVIAN.includes(b) ? 1 : (b === 'Sun' || b === 'Moon' || b === 'Earth') ? 2 : 0, offset: [10, 0], pos: new THREE.Vector3() })), { renderOrder: 9 });
+    this.labels = new LabelSet(ALL_BODIES.map((b) => ({ text: FR_NAMES[b], color: MOON_OF[b] ? '#ffd9a0' : '#ffcc66', cat: MOON_OF[b] ? 1 : (b === 'Sun' || b === 'Moon' || b === 'Earth') ? 2 : 0, offset: [10, 0], pos: new THREE.Vector3() })), { renderOrder: 9 });
     this.group.add(this.labels.mesh);
   }
 
@@ -152,7 +175,7 @@ export class Bodies {
     const pxPerRad = viewportH / fovRad;
     ALL_BODIES.forEach((name, i) => {
       const b = sky.bodies[name];
-      const isPlanet = PLANETS.includes(name) || JOVIAN.includes(name);
+      const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
       const show = !!b && (!isPlanet || planetsOn);
       const mesh = name === 'Sun' ? this.sun : this.meshes[name];
       mesh.visible = show;
@@ -168,7 +191,7 @@ export class Bodies {
         this.glare.scale.set(g, g, 1);
       } else {
         const m = new THREE.Matrix4();
-        bodyOrientation(name === 'Io' || name === 'Europa' || name === 'Ganymede' || name === 'Callisto' ? 'Jupiter' : name, sky.time, m);
+        bodyOrientation(MOON_OF[name] || name, sky.time, m);
         m.scale(new THREE.Vector3(s, s, s)).setPosition(p);
         mesh.matrix.copy(m);
         mesh.matrixWorldNeedsUpdate = true;
@@ -179,9 +202,9 @@ export class Bodies {
           this.ring.material.uniforms.uR.value = s;
           mesh.material.uniforms.uPole.value.set(0, 1, 0).applyMatrix4(new THREE.Matrix4().extractRotation(m)).applyMatrix4(rot).normalize();
         }
-        // satellites de Jupiter cachés derrière la planète
-        if (JOVIAN.includes(name) && sky.bodies.Jupiter) {
-          const J = sky.bodies.Jupiter;
+        // satellites cachés derrière leur planète
+        if (MOON_OF[name] && sky.bodies[MOON_OF[name]]) {
+          const J = sky.bodies[MOON_OF[name]];
           if (b.distKm > J.distKm && b.local.angleTo(J.local) < J.angRadius) { mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false); p.toArray(this.ptPos, i * 3); return; }
         }
         if (name === 'Moon') mesh.material.uniforms.uAmbient.value = sky.mode === 'earth' ? 0.012 : 0.0;

@@ -10,6 +10,7 @@
 //  3. exécute l'intention la plus proche dont les éléments requis sont présents.
 // Tout fonctionne dans le téléphone, sans service externe (hormis la transcription elle-même).
 import { state, setState } from '../state.js';
+import { MOON_OF } from '../sky/bodies.js';
 
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
@@ -384,10 +385,11 @@ export class Voice {
       }
       case 'target': case 'zoomObj': {
         let t = sl.obj.t;
-        if (t.kind === 'body' && (t.key === 'Jupiter' || t.key === 'Saturn')) {
-          const sys = /\b(lunes|satellites|systeme|anneaux)\b/.test(p) && !(t.key === 'Saturn' && /anneaux/.test(p) && false);
+        if (t.kind === 'body' && (t.key === 'Jupiter' || t.key === 'Saturn' || t.key === 'Mars')) {
+          const sys = /\b(lunes|satellites|systeme)\b/.test(p);
           const base = t;
-          t = { ...base, fit: () => (sys && base.key === 'Jupiter' ? base.fit() : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
+          const moonsFit = () => { let m = 0; for (const [k, pl] of Object.entries(MOON_OF)) if (pl === base.key && app.sky.bodies[k]) m = Math.max(m, app.sky.bodies[k].local.angleTo(app.sky.bodies[base.key].local) * 2.3); return m; };
+          t = { ...base, fit: () => (sys ? Math.max(moonsFit(), base.fit()) : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
         }
         app.setTarget(t);
         const d = t.dir();
