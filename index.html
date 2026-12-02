@@ -61,9 +61,9 @@
           <input id="bortle" type="range" min="1" max="9" step="1" />
           <span class="hint">1 = ciel parfait de montagne, 9 = centre-ville. La Lune ajoute sa propre lumière selon sa phase et sa hauteur.</span>
         </label>
-        <label>Relief des étoiles proches : <b id="reliefV"></b>
-          <input id="relief" type="range" min="0" max="1" step="0.1" />
-        </label>
+        <label class="chk"><input type="checkbox" id="relief" /> Relief : les étoiles proches se détachent du fond (en stéréo)</label>
+        <label>Étoiles à l'écran : <b id="maxStarsV"></b><input id="maxStars" type="range" min="0" max="7" step="1" />
+          <span class="hint">Limite le nombre d'étoiles dessinées (les plus brillantes du champ), pour un ciel plus lisible.</span></label>
       </section>
       <section>
         <h2>Rechercher un objet</h2>

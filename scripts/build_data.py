@@ -48,6 +48,7 @@ for k, v in sky['common_names'].items():
         common[int(k[4:])] = v[0].get('native') or v[0].get('english')
 
 buf = bytearray()
+vel = bytearray()
 hips = []
 names = []
 for i, r in enumerate(rows):
@@ -59,6 +60,9 @@ for i, r in enumerate(rows):
     dist = float(r['dist']) if r['dist'] else 0.0
     if dist >= 99999: dist = 0.0
     buf += struct.pack('<6f', x, y, z, mag, ci, dist)
+    # vitesse dans l'espace (pc/an, équatorial) pour le mouvement propre sur des millénaires
+    ok = dist > 0 and r['vx'] != ''
+    vel += struct.pack('<3f', *( (float(r['vx']), float(r['vy']), float(r['vz'])) if ok else (0.0, 0.0, 0.0) ))
     hip = int(r['hip']) if r['hip'] else 0
     hips.append(hip)
     proper = common.get(hip) or r['proper']
@@ -75,6 +79,7 @@ for i, r in enumerate(rows):
         names.append([i, label, round(mag, 2), (bayer + ' ' + r['con']) if bayer else ''])
 
 open(os.path.join(OUT, 'stars.bin'), 'wb').write(bytes(buf))
+open(os.path.join(OUT, 'stars_vel.bin'), 'wb').write(bytes(vel))
 open(os.path.join(OUT, 'stars_hip.bin'), 'wb').write(struct.pack('<%di' % len(hips), *hips))
 json.dump(names, open(os.path.join(OUT, 'starnames.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 print('étoiles', len(rows), 'noms', len(names))

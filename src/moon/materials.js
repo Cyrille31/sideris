@@ -61,6 +61,10 @@ export function lunarize(mat, strength = 1) {
 
 export function regolithMaterial(hole = null) {
   const mat = new THREE.MeshStandardMaterial({ color: 0x938d84, roughness: 1, metalness: 0, envMapIntensity: 0.15 });
+  // clé de cache distincte : sinon three.js réutilise le même shader pour le terrain proche et
+  // le terrain lointain, et le « trou » du terrain lointain sous le joueur disparaît
+  // (il recouvrait alors le sol proche : plus d'ombres ni de petits cailloux au premier plan)
+  mat.customProgramCacheKey = () => (hole ? 'regolith-far' : 'regolith-near');
   mat.onBeforeCompile = (sh) => {
     if (hole) Object.assign(sh.uniforms, hole);
     sh.vertexShader = sh.vertexShader

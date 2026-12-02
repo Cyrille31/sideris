@@ -77,6 +77,8 @@ const INTENTS = {
   timeBack: { need: null, ex: ['recule de num unit', 'recule d une unit', 'recule d un unit', 'reviens num unit en arriere', 'il y a num unit', 'moins num unit', 'retourne en arriere de num unit', 'num unit plus tot', 'recule le temps de num unit', 'hier', 'recule de unit', 'retour en arriere d une unit'] },
   pollution: { need: null, ex: ['pollution num', 'pollution lumineuse num', 'pollution lumineuse a num', 'mets la pollution a num', 'bortle num', 'plus de pollution', 'moins de pollution', 'ciel de ville', 'ciel pur', 'ciel de campagne', 'ciel noir', 'pollution', 'augmente la pollution', 'diminue la pollution', 'enleve la pollution'] },
   reliefUp: { need: null, ex: ['plus de relief', 'augmente le relief', 'relief', 'active le relief', 'mets du relief', 'relief maximum', 'trois dimensions', 'en 3d'] },
+  starsFewer: { need: null, ex: ['moins d etoiles', 'pas trop d etoiles', 'limite les etoiles', 'reduis le nombre d etoiles', 'seulement les etoiles brillantes', 'juste les etoiles brillantes', 'enleve des etoiles', 'affiche seulement num etoiles', 'limite a num etoiles', 'num etoiles maximum', 'pas plus de num etoiles', 'au plus num etoiles', 'montre num etoiles', 'num etoiles a l ecran', 'maximum num etoiles'] },
+  starsMore: { need: null, ex: ['plus d etoiles', 'toutes les etoiles', 'davantage d etoiles', 'remets toutes les etoiles', 'augmente le nombre d etoiles', 'pas de limite d etoiles'] },
   reliefDown: { need: null, ex: ['moins de relief', 'diminue le relief', 'enleve le relief', 'sans relief', 'pas de relief', 'coupe le relief'] },
   moreNames: { need: null, ex: ['plus de noms', 'plus de noms d etoiles', 'davantage de noms', 'tous les noms', 'plus d etoiles nommees'] },
   fewerNames: { need: null, ex: ['moins de noms', 'moins de noms d etoiles', 'que les etoiles brillantes', 'seulement les etoiles brillantes'] },
@@ -362,8 +364,19 @@ export class Voice {
         setState({ bortle: Math.max(1, Math.min(9, b)) });
         return ok(`Pollution lumineuse : ${state.bortle} sur 9.`);
       }
-      case 'reliefUp': setState({ relief: Math.min(1, +(state.relief + 0.3).toFixed(1)) }); return ok(`Relief : ${Math.round(state.relief * 100)} %.`);
-      case 'reliefDown': setState({ relief: Math.max(0, +(state.relief - 0.3).toFixed(1)) }); return ok(`Relief : ${Math.round(state.relief * 100)} %.`);
+      case 'reliefUp': setState({ relief: 1 }); return ok('Relief activé.');
+      case 'starsFewer': case 'starsMore': {
+        const S = [0, 50, 100, 200, 500, 1000, 2000, 5000];
+        const cur = state.maxStars || 0;
+        let n = sl.num > 0 ? Math.round(sl.num) : null;
+        if (n === null) {
+          if (name === 'starsMore') n = cur === 0 || cur >= 5000 ? 0 : S[S.indexOf(cur) + 1] || 0;
+          else n = cur === 0 ? 500 : S[Math.max(1, S.indexOf(cur) - 1)];
+        }
+        setState({ maxStars: n });
+        return ok(n ? `Au plus ${n} étoiles à l'écran.` : 'Toutes les étoiles visibles sont affichées.');
+      }
+      case 'reliefDown': setState({ relief: 0 }); return ok('Relief désactivé.');
       case 'moreNames': setState({ starNames: true, starNameLevel: Math.min(4, state.starNames ? state.starNameLevel + 1 : 1) }); return ok("Plus de noms d'étoiles.");
       case 'fewerNames': setState({ starNameLevel: Math.max(0, state.starNameLevel - 1) }); return ok("Moins de noms d'étoiles.");
       case 'show': case 'hide': {

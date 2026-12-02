@@ -44,6 +44,9 @@ export class MoonWorld {
     const st = buildStation();
     this.station = st;
     this.group.add(st.group);
+    // le cosmonaute : invisible pour la caméra, mais il projette son ombre
+    this.astro = buildAstronautShadow();
+    this.group.add(this.astro.group);
     this.rover = new Rover();
     // la jeep roule sur le terrain ET sur les pierres (bosses)
     this.rover.groundAt = (x, z) => heightAt(x, z) + this.rocks.bumpAt(x, z);
@@ -257,6 +260,9 @@ export class MoonWorld {
       if (!last || last.distanceTo(this.rover.pos) > 0.3) { this.addTrackPoint(); this.lastTrack = this.rover.pos.clone(); }
       this.player.copy(this.rover.pos);
       this.rover.seatEye(this.app.eye);
+      // assis dans la jeep
+      const seat = new THREE.Vector3(-0.33, 0.62, 0.12).applyMatrix4(this.rover.group.matrixWorld);
+      if (this.astro.place(seat, this.rover.heading, 0.62, 0, true)) this.shadowDirty = true;
       this.app.crouchZoom = 1;
     } else {
       // marche : pas détectés (téléphone) ou clavier
@@ -312,12 +318,43 @@ export class MoonWorld {
       this.crouch += (target - this.crouch) * Math.min(1, dt * 5);
       const eyeH = Math.max(0.35, EYE + this.crouch);
       this.app.eye.set(this.player.x, this.player.y + eyeH + hop, this.player.z);
+      if (this.astro.place(new THREE.Vector3(this.player.x, this.player.y + hop, this.player.z), yaw, eyeH / EYE, this.bob, false)) this.shadowDirty = true;
       // en se penchant vers le sol, on « regarde de plus près » : zoom progressif
       const c = THREE.MathUtils.clamp(-this.crouch / 0.9, 0, 1);
       const down = THREE.MathUtils.smoothstep(-headPitch(qHead), 0.35, 0.8);
       this.app.crouchZoom = 1 + 1.6 * c * down;
     }
     this.refreshGround(false);
+  }
+
+  // distance de ce qui est sous le regard (sol, station, jeep, gros rochers), ou Infinity
+  pickDistance(eye, dir) {
+    let best = Infinity;
+    // sol : marche le long du rayon puis affinage par dichotomie
+    let t0 = 0, t = 0.3;
+    while (t < 400) {
+      const x = eye.x + dir.x * t, y = eye.y + dir.y * t, z = eye.z + dir.z * t;
+      if (heightAt(x, z) > y) {
+        for (let k = 0; k < 10; k++) { const m = (t0 + t) / 2; if (heightAt(eye.x + dir.x * m, eye.z + dir.z * m) > eye.y + dir.y * m) t = m; else t0 = m; }
+        best = t; break;
+      }
+      t0 = t; t = t * 1.06 + 0.05;
+    }
+    // objets : station et jeep (et rochers proches)
+    this._rc = this._rc || new THREE.Raycaster();
+    this._rc.set(eye, dir); this._rc.far = Math.min(best, 200);
+    const hits = this._rc.intersectObjects([this.station.group, this.rover.group], true);
+    if (hits.length) best = Math.min(best, hits[0].distance);
+    // rochers : approximés par des sphères (beaucoup plus rapide que les triangles)
+    for (const set of this.rocks.sets.slice(1)) for (const c of set.list || []) {
+      const cy = (c.base + c.top) / 2, r = Math.max(c.r, (c.top - c.base) / 2);
+      const ox = c.x - eye.x, oy = cy - eye.y, oz = c.z - eye.z;
+      const b = ox * dir.x + oy * dir.y + oz * dir.z;
+      if (b <= 0 || b > best) continue;
+      const d2 = ox * ox + oy * oy + oz * oz - b * b;
+      if (d2 < r * r) best = Math.min(best, b - Math.sqrt(r * r - d2));
+    }
+    return best;
   }
 
   // --- HUD ---
@@ -396,3 +433,50 @@ export class MoonWorld {
 }
 
 function dead(v) { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * Math.min(1, (a - 0.12) / 0.75); }
+
+// Silhouette du cosmonaute (combinaison A7L : casque, sac de survie PLSS, bras, jambes, bottes)
+// qui ne sert qu'à projeter son ombre sur le sol.
+function buildAstronautShadow() {
+  const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const group = new THREE.Group();
+  const body = new THREE.Group(); group.add(body);
+  const add = (geo, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const legs = [-0.12, 0.12].map((x) => {
+    const hip = new THREE.Group(); hip.position.set(x, 0.88, 0); body.add(hip);
+    add(new THREE.CylinderGeometry(0.1, 0.09, 0.82, 10), 0, -0.42, 0, hip);
+    add(new THREE.BoxGeometry(0.16, 0.12, 0.3), 0, -0.84, -0.05, hip);
+    return hip;
+  });
+  add(new THREE.BoxGeometry(0.52, 0.66, 0.32), 0, 1.22, 0);          // torse
+  add(new THREE.BoxGeometry(0.5, 0.68, 0.26), 0, 1.27, 0.29);        // sac PLSS
+  add(new THREE.BoxGeometry(0.34, 0.16, 0.2), 0, 1.68, 0.29);        // OPS au-dessus du sac
+  add(new THREE.SphereGeometry(0.18, 14, 10), 0, 1.7, -0.02);        // casque
+  const arms = [-0.37, 0.37].map((x) => {
+    const sh = new THREE.Group(); sh.position.set(x, 1.48, 0); body.add(sh);
+    add(new THREE.CylinderGeometry(0.075, 0.07, 0.7, 8), 0, -0.35, 0, sh);
+    add(new THREE.SphereGeometry(0.075, 8, 6), 0, -0.72, 0, sh);
+    return sh;
+  });
+  return {
+    group,
+    // pos : pieds (ou siège), yaw : orientation, k : hauteur relative (accroupi < 1), phase : pas
+    // renvoie true si la silhouette a bougé (la carte d'ombres doit alors être recalculée)
+    last: null,
+    place(pos, yaw, k, phase, seated) {
+      const sig = [pos.x, pos.y, pos.z, yaw, k, Math.sin(phase), seated ? 1 : 0];
+      const L = this.last;
+      const moved = !L || Math.abs(L[0] - sig[0]) + Math.abs(L[1] - sig[1]) + Math.abs(L[2] - sig[2]) > 0.01 || Math.abs(L[3] - sig[3]) > 0.01 || Math.abs(L[4] - sig[4]) > 0.01 || Math.abs(L[5] - sig[5]) > 0.03 || L[6] !== sig[6];
+      if (!moved) return false;
+      this.last = sig;
+      group.position.copy(pos);
+      group.rotation.set(0, yaw, 0);
+      body.scale.set(1, seated ? 1 : Math.max(0.45, k), 1);
+      body.position.y = seated ? -0.88 : 0;
+      const sw = seated ? 0 : Math.sin(phase) * 0.35;
+      legs[0].rotation.x = seated ? -1.4 : sw; legs[1].rotation.x = seated ? -1.4 : -sw;
+      arms[0].rotation.x = -sw * 0.6; arms[1].rotation.x = sw * 0.6;
+      group.updateMatrixWorld(true);
+      return true;
+    },
+  };
+}

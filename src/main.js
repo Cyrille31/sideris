@@ -1,6 +1,6 @@
 // Point d'entrée : menu de lancement puis vision VR.
 import { App } from './app.js';
-import { state, setState, onState, MOON_SITES } from './state.js';
+import { state, setState, onState, MOON_SITES, MAX_STARS_STEPS } from './state.js';
 import { HeadTracker } from './vr/head.js';
 import { ARTracker } from './vr/artrack.js';
 
@@ -63,8 +63,15 @@ function setupForm() {
     show();
   };
   range('bortle', 'bortle');
-  range('relief', 'relief', (v) => `${Math.round(v * 100)} %`);
+  $('relief').checked = state.relief > 0;
+  $('relief').onchange = () => setState({ relief: $('relief').checked ? 1 : 0 });
   range('fov', 'fov');
+  {
+    const el = $('maxStars'), show = () => { const n = MAX_STARS_STEPS[+el.value]; $('maxStarsV').textContent = n ? `${n} au plus` : 'toutes'; };
+    el.value = Math.max(0, MAX_STARS_STEPS.indexOf(state.maxStars || 0));
+    el.oninput = () => { setState({ maxStars: MAX_STARS_STEPS[+el.value] }); show(); };
+    show();
+  }
   range('ipd', 'ipd', (v) => v, 0.001);
   range('screenDiag', 'screenDiag', (v) => v.toFixed(1));
   range('dwell', 'dwell', (v) => v.toFixed(1));

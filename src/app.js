@@ -270,7 +270,7 @@ export class App {
     // un astre près de l'endroit touché ?
     this.skyCam.updateMatrixWorld();
     rc.setFromCamera(ndc, this.skyCam);
-    const o = this.pickHover(rc.ray.direction.clone().normalize(), 4);
+    const o = this.labelAt(x, y) || this.pickHover(rc.ray.direction.clone().normalize(), 4);
     // clic : sélection (caractéristiques affichées) ; double-clic : verrouillage (la vue suit l'objet)
     const now = performance.now();
     const dbl = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 30;
@@ -282,6 +282,36 @@ export class App {
       this.target = null; this.locked = false;
       this.showToast(`${o.name} verrouillé : la vue le suit — molette/pincement pour zoomer, glisser pour explorer autour`, 4000);
     }
+  }
+
+  // nom (étiquette) d'une étoile, d'une galaxie ou d'une nébuleuse sous le doigt / la souris :
+  // le nom est dessiné à côté de l'objet (en bas à droite pour le ciel profond), souvent plus visible que l'objet lui-même
+  labelAt(x, y) {
+    const L = this.celLabels; if (!L) return null;
+    const on = L.uniforms.uCatOn.value, mm = L.uniforms.uCatMag.value;
+    if (!this._lblCtx) { this._lblCtx = document.createElement('canvas').getContext('2d'); this._lblCtx.font = '600 23px system-ui, sans-serif'; this._lblW = new Map(); }
+    const width = (t) => { let w = this._lblW.get(t); if (w === undefined) { w = (Math.ceil(this._lblCtx.measureText(t).width) + 8) * 0.62; this._lblW.set(t, w); } return w; };
+    const rot = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld);
+    const v = new THREE.Vector3(), W = window.innerWidth, H = window.innerHeight;
+    const hidden = (d) => ((state.mode === 'earth' && state.ground) || state.mode === 'moon') && d.y < -0.01;
+    let best = null, bestD = Infinity;
+    for (const o of this.hoverCandidates()) {
+      let text, ox, oy, cat;
+      if (o.kind === 'dso') { if (!state.dso) continue; text = o.name.replace(' — ', ' '); ox = 12; oy = 12; cat = o.galaxy ? 2 : 3; }
+      else { cat = 0; if (o.mag > mm[0]) continue; text = o.name; ox = 9; oy = 0; }
+      if (on[cat] < 0.5) continue;
+      v.copy(o.local).applyMatrix4(rot);
+      if (hidden(v)) continue;
+      v.multiplyScalar(100).project(this.skyCam);
+      if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) continue;
+      const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * H;
+      const lx = sx + ox, ly = sy + oy, w = width(text), h = 34 * 0.62;
+      if (x < lx - 3 || x > lx + w + 3 || y < ly - h / 2 - 3 || y > ly + h / 2 + 3) continue;
+      const d = Math.abs(y - ly);
+      if (d < bestD) { bestD = d; best = o; }
+    }
+    if (best && !best.dir) { const loc = best.local; best.dir = () => this.sky.localToWorldDir(loc); }
+    return best;
   }
 
   // ---------- recherche ----------
@@ -357,6 +387,9 @@ export class App {
     const fast = !state.paused && Math.abs(state.timeSpeed) >= 86400;
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
+    // mouvement propre des étoiles : visible sur des siècles (les dessins des constellations restent fixes)
+    const years = (this.simTime - 946728000000) / (365.25 * 86400e3);
+    if (Math.abs(years - this.stars.epoch) > 5) this.stars.setEpoch(Math.abs(years) < 5 ? 0 : years);
     if (!this.frameLock || !this.sky.toWorldFn) this.sky.update(date, state.mode, site);
     else this.sky.update(date, state.mode, site, this.frameLock);
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
@@ -494,6 +527,25 @@ export class App {
     });
     r.setScissorTest(false);
     this.tap = false;
+    this.updateStarCap();
+  }
+
+  // « nombre maximum d'étoiles à l'écran » : toutes les 0,4 s, on cherche la magnitude de la N-ième étoile
+  // la plus brillante dans le champ, et seules les étoiles plus brillantes sont dessinées
+  updateStarCap() {
+    const u = this.stars.points.material.uniforms.uMagCap;
+    const N = state.maxStars || 0;
+    if (!N) { u.value = 99; return; }
+    const now = performance.now();
+    if (now - (this.capT || 0) < 400 && this.capN === N) return;
+    this.capT = now; this.capN = N;
+    const cam = this.skyCam;
+    cam.updateMatrixWorld();
+    const Mw = new THREE.Matrix4().extractRotation(this.stars.points.matrixWorld);
+    const M = new THREE.Matrix4().extractRotation(cam.matrixWorldInverse).multiply(Mw);
+    const P = cam.projectionMatrix.elements;
+    const ground = (state.mode === 'earth' && state.ground) || state.mode === 'moon';
+    u.value = this.stars.capFor(N, M, 1 / P[0], 1 / P[5], Mw, ground);
   }
 
   showToast(text, ms = 3000) {
@@ -634,7 +686,15 @@ export class App {
     if (moon) targets.push(...moon.hudTargets());
     const hits = this.raycaster.intersectObjects(targets, false);
     // distance du pointeur réglable (0 = à l'infini)
-    const D = state.cursorDist > 0 ? state.cursorDist : 3000;
+    let D = state.cursorDist > 0 ? state.cursorDist : 3000;
+    // sur la Lune, dans le casque : le pointeur se place à la distance de ce qu'il survole (sinon à l'infini)
+    if (moon && state.stereo) {
+      this.pickClock = (this.pickClock || 0) + 1;
+      if (this.pickClock % 3 === 0) this.groundDist = moon.pickDistance(this.eye, new THREE.Vector3(0, 0, -1).applyQuaternion(qHead));
+      const target = Number.isFinite(this.groundDist) ? this.groundDist : 3000;
+      this.cursorD = this.cursorD ? Math.exp(Math.log(this.cursorD) + (Math.log(target) - Math.log(this.cursorD)) * 0.35) : target;
+      D = this.cursorD;
+    }
     let progress = 0, active = false, cdist = D;
     let menuUv = null;
     let hitObj = null;
@@ -756,7 +816,7 @@ export class App {
     const TYPES = { s: 'Galaxie spirale', s0: 'Galaxie lenticulaire', sd: 'Galaxie naine', e: 'Galaxie elliptique', i: 'Galaxie irrégulière', g: 'Galaxie', gg: 'Amas de galaxies',
       oc: 'Amas ouvert', gc: 'Amas globulaire', pn: 'Nébuleuse planétaire', snr: 'Rémanent de supernova', rn: 'Nébuleuse par réflexion', sfr: 'Région de formation d\'étoiles', en: 'Nébuleuse en émission', pos: 'Groupe d\'étoiles' };
     for (const o of this.dso.list) {
-      c.push({ kind: 'dso', name: o.name ? `${o.id} — ${o.name}` : o.id, mag: o.mag + 1.5, local: o.local, radius: () => o.angSize / 2,
+      c.push({ kind: 'dso', galaxy: o.kind === 'galaxy', name: o.name ? `${o.id} — ${o.name}` : o.id, mag: o.mag + 1.5, local: o.local, radius: () => o.angSize / 2,
         details: () => { const ph = this.photos && (this.photos.byKey.get(o.id) || (o.ngc && this.photos.byKey.get(o.ngc))); return [`${TYPES[o.type] || 'Objet du ciel profond'} · magnitude ${fmt(o.mag)}`, `Taille ${fmt(o.dim[0], 0)}′ × ${fmt(o.dim[1], 0)}′${o.ngc ? ' · ' + o.ngc : ''}`, ...(ph && ph[0].cr ? [`Photo : ${ph[0].cr.slice(0, 60)}`] : [])]; } });
     }
     this._hoverC = c;

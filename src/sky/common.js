@@ -95,9 +95,10 @@ export function bvToRgb(bv) {
 // Matériau « point lumineux » (étoiles, planètes vues comme points, satellites de Jupiter)
 export function makeStarMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { ...skyUniforms },
+    uniforms: { ...skyUniforms, uMagCap: { value: 99 } },
     vertexShader: /* glsl */`
       ${SKY_GLSL}
+      uniform float uMagCap; // limite imposée par « nombre maximum d'étoiles à l'écran »
       attribute float aMag;
       attribute vec3 aColor;
       varying vec3 vColor;
@@ -113,7 +114,8 @@ export function makeStarMaterial() {
         if (delta <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
         float size = 2.4 + 0.9 * delta + 0.16 * delta * delta;
         size = min(size, 30.0);
-        vAlpha = clamp(delta / 1.2, 0.0, 1.0);
+        vAlpha = clamp(delta / 1.2, 0.0, 1.0) * clamp((uMagCap - aMag) / 0.3 + 0.5, 0.0, 1.0);
+        if (vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
         gl_PointSize = size * uPx;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,

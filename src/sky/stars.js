@@ -5,11 +5,19 @@ export const SKY_R = 1000;
 
 export class Stars {
   async load(base) {
-    const [bin, hipBin, names] = await Promise.all([
+    const [bin, hipBin, names, velBin] = await Promise.all([
       fetch(base + 'data/stars.bin').then((r) => r.arrayBuffer()),
       fetch(base + 'data/stars_hip.bin').then((r) => r.arrayBuffer()),
       fetch(base + 'data/starnames.json').then((r) => r.json()),
+      fetch(base + 'data/stars_vel.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
     ]);
+    // vitesses dans l'espace (pc/an), repère local three
+    this.vel = new Float32Array((bin.byteLength / 24) * 3);
+    if (velBin) {
+      const v = new Float32Array(velBin);
+      for (let i = 0; i < v.length / 3; i++) { this.vel[i * 3] = v[i * 3]; this.vel[i * 3 + 1] = v[i * 3 + 2]; this.vel[i * 3 + 2] = -v[i * 3 + 1]; }
+    }
+    this.epoch = 0;
     const f = new Float32Array(bin);
     const n = f.length / 6;
     this.count = n;
@@ -28,6 +36,9 @@ export class Stars {
       colors.set(c, i * 3);
       this.dist[i] = f[i * 6 + 5];
     }
+    this.dirs0 = Float32Array.from(this.dirs);
+    this.dist0 = Float32Array.from(this.dist);
+    this.mags0 = Float32Array.from(this.mags);
     this.hip = new Int32Array(hipBin);
     this.hipIndex = new Map();
     for (let i = 0; i < n; i++) if (this.hip[i]) this.hipIndex.set(this.hip[i], i);
@@ -62,6 +73,45 @@ export class Stars {
     }
     this.geometry.attributes.position.needsUpdate = true;
     this.onRelief && this.onRelief();
+  }
+
+  // mouvement propre : position des étoiles « years » ans après J2000 (mouvement rectiligne dans l'espace)
+  setEpoch(years) {
+    if (Math.abs(years - this.epoch) < 1e-6) return;
+    this.epoch = years;
+    const d0 = this.dirs0, v = this.vel;
+    for (let i = 0; i < this.count; i++) {
+      const D = this.dist0[i];
+      if (!(D > 0) || (v[i * 3] === 0 && v[i * 3 + 1] === 0 && v[i * 3 + 2] === 0)) continue;
+      const x = d0[i * 3] * D + v[i * 3] * years, y = d0[i * 3 + 1] * D + v[i * 3 + 1] * years, z = d0[i * 3 + 2] * D + v[i * 3 + 2] * years;
+      const L = Math.hypot(x, y, z);
+      this.dirs[i * 3] = x / L; this.dirs[i * 3 + 1] = y / L; this.dirs[i * 3 + 2] = z / L;
+      this.dist[i] = L;
+      this.mags[i] = this.mags0[i] + 5 * Math.log10(L / D); // une étoile qui s'approche devient plus brillante
+    }
+    this.geometry.attributes.aMag.needsUpdate = true;
+    this.setRelief(this.relief);
+  }
+
+  // magnitude de la N-ième étoile la plus brillante dans le champ de la caméra (au-dessus de l'horizon si sol)
+  // M : matrice (rotation) repère local des étoiles -> repère caméra ; tx, ty : demi-ouvertures (tangentes)
+  capFor(N, M, tx, ty, Mw, ground) {
+    const e = M.elements, w = Mw.elements, BIN = 0.05, MIN = -2, NB = 360;
+    const hist = this._hist || (this._hist = new Uint32Array(NB));
+    hist.fill(0);
+    const d = this.dirs, m = this.mags;
+    for (let i = 0; i < this.count; i++) {
+      const x = d[i * 3], y = d[i * 3 + 1], z = d[i * 3 + 2];
+      const cz = -(e[2] * x + e[6] * y + e[10] * z);
+      if (cz <= 0) continue;
+      const cx = e[0] * x + e[4] * y + e[8] * z, cy = e[1] * x + e[5] * y + e[9] * z;
+      if (Math.abs(cx) > tx * cz || Math.abs(cy) > ty * cz) continue;
+      if (ground && w[1] * x + w[5] * y + w[9] * z < -0.01) continue;
+      hist[Math.max(0, Math.min(NB - 1, Math.floor((m[i] - MIN) / BIN)))]++;
+    }
+    let acc = 0;
+    for (let b = 0; b < NB; b++) { acc += hist[b]; if (acc >= N) return MIN + b * BIN; }
+    return 99;
   }
 
   dir(i, out = new THREE.Vector3()) { return out.fromArray(this.dirs, i * 3); }

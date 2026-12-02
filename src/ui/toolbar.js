@@ -2,7 +2,7 @@
 // Recherche et Mode.
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES } from '../state.js';
+import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
 import { CITIES, TOGGLES } from './lists.js';
 import { SPEEDS, fmtSpeed } from '../vr/menu.js';
 import { A } from '../astro.js';
@@ -223,8 +223,15 @@ export class Toolbar {
       p.append(h('label', {}, label, ' ', out, h('input', { type: 'range', min, max, step, value: state[key], oninput: (e) => { out.textContent = fmt(+e.target.value); setState({ [key]: +e.target.value }); } })));
     };
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
-    range('Relief des étoiles proches', 'relief', 0, 1, 0.1, (v) => `${Math.round(v * 100)} %`);
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.relief > 0, onchange: (e) => setState({ relief: e.target.checked ? 1 : 0 }) }), ' Relief : les étoiles proches se détachent du fond (stéréo)'));
     range('Champ de vision', 'fov', 40, 110, 1, (v) => `${v}°`);
+    {
+      const fmt = (n) => (n > 0 ? `${n} au plus` : 'toutes');
+      const out = h('b', {}, fmt(state.maxStars || 0));
+      const i0 = Math.max(0, MAX_STARS_STEPS.indexOf(state.maxStars || 0));
+      p.append(h('label', {}, "Étoiles à l'écran : ", out, h('input', { type: 'range', min: 0, max: MAX_STARS_STEPS.length - 1, step: 1, value: i0,
+        oninput: (e) => { const n = MAX_STARS_STEPS[+e.target.value]; out.textContent = fmt(n); setState({ maxStars: n }); } })));
+    }
   }
 
   // ---------------- Recherche ----------------

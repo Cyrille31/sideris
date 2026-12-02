@@ -1,6 +1,6 @@
 // Menu VR situé sous l'horizon.
 import { Panel } from './panel.js';
-import { state, setState, STAR_NAME_MAGS } from '../state.js';
+import { state, setState, STAR_NAME_MAGS, MAX_STARS_STEPS } from '../state.js';
 
 const W = 1280, H = 960;
 const DAY = 86400, MONTH = 30.44 * DAY, YEAR = 365.25 * DAY;
@@ -82,9 +82,8 @@ export class VRMenu {
       items.push({ kind: 'text', x: 315, y, h: 80, label: moon ? '—' : `${state.bortle}`, size: 34, align: 'center', bold: true });
       btn('bp', 350, 80, '+', () => setState({ bortle: Math.min(9, state.bortle + 1) }), { disabled: moon });
       lbl(470, 'Relief');
-      btn('rm', 580, 80, '−', () => setState({ relief: Math.max(0, +(state.relief - 0.1).toFixed(1)) }));
-      items.push({ kind: 'text', x: 705, y, h: 80, label: `${Math.round(state.relief * 100)}%`, size: 30, align: 'center', bold: true });
-      btn('rp', 750, 80, '+', () => setState({ relief: Math.min(1, +(state.relief + 0.1).toFixed(1)) }));
+      items.push({ id: 'relief', x: 580, y, w: 250, h: 80, label: state.relief > 0 ? 'Oui' : 'Non', size: 30, active: state.relief > 0,
+        onClick: () => { setState({ relief: state.relief > 0 ? 0 : 1 }); this.build(); } });
       lbl(870, 'Zoom');
       btn('zm', 960, 80, '−', () => app.zoomBy(1 / 1.6));
       items.push({ kind: 'text', x: 1095, y, h: 80, label: `×${app.zoomTarget < 10 ? app.zoomTarget.toFixed(1) : Math.round(app.zoomTarget)}`, size: 30, align: 'center', bold: true });
@@ -110,20 +109,22 @@ export class VRMenu {
     } else if (this.page === 'headset') {
       const DISTS = [0.6, 1, 2, 5, 20, 0];
       const di = Math.max(0, DISTS.indexOf(state.cursorDist));
+      const MAXS = MAX_STARS_STEPS, mi = Math.max(0, MAXS.indexOf(state.maxStars));
       const rows = [
         ['ipd', 'Écart des yeux', `${Math.round(state.ipd * 1000)} mm`, () => setState({ ipd: Math.max(0.045, +(state.ipd - 0.001).toFixed(3)) }), () => setState({ ipd: Math.min(0.08, +(state.ipd + 0.001).toFixed(3)) })],
         ['diag', "Diagonale de l'écran", `${state.screenDiag.toFixed(1)} "`, () => setState({ screenDiag: Math.max(4, +(state.screenDiag - 0.1).toFixed(1)) }), () => setState({ screenDiag: Math.min(8, +(state.screenDiag + 0.1).toFixed(1)) })],
         ['fov', 'Champ de vision', `${state.fov}°`, () => setState({ fov: Math.max(50, state.fov - 2) }), () => setState({ fov: Math.min(110, state.fov + 2) })],
         ['dwell', 'Temps de fixation', `${state.dwell.toFixed(1)} s`, () => setState({ dwell: Math.max(0.6, +(state.dwell - 0.2).toFixed(1)) }), () => setState({ dwell: Math.min(3, +(state.dwell + 0.2).toFixed(1)) })],
+        ['maxst', 'Étoiles max. à l\'écran', state.maxStars > 0 ? `${state.maxStars}` : 'toutes', () => setState({ maxStars: MAXS[Math.max(0, mi - 1)] }), () => setState({ maxStars: MAXS[Math.min(MAXS.length - 1, mi + 1)] })],
         ['cdist', 'Distance du pointeur', state.cursorDist > 0 ? `${state.cursorDist} m` : '∞', () => setState({ cursorDist: DISTS[Math.max(0, di - 1)] }), () => setState({ cursorDist: DISTS[Math.min(DISTS.length - 1, di + 1)] })],
       ];
       items.push({ kind: 'text', x: 40, y: 100, h: 60, label: "Réglez l'écart pour que les deux pointeurs se superposent en un seul.", size: 26, color: '#9fb8e8' });
       rows.forEach(([id, label, val, minus, plus], i) => {
-        const y = 165 + i * 98;
-        items.push({ kind: 'text', x: 60, y, h: 84, label, size: 32 });
-        items.push({ id: id + 'm', x: 620, y, w: 140, h: 84, label: '−', size: 44, repeat: true, onClick: () => { minus(); this.build(); } });
-        items.push({ kind: 'text', x: 860, y, h: 84, label: val, size: 34, align: 'center', bold: true, color: '#ffd166' });
-        items.push({ id: id + 'p', x: 960, y, w: 140, h: 84, label: '+', size: 44, repeat: true, onClick: () => { plus(); this.build(); } });
+        const y = 160 + i * 82;
+        items.push({ kind: 'text', x: 60, y, h: 74, label, size: 32 });
+        items.push({ id: id + 'm', x: 620, y, w: 140, h: 74, label: '−', size: 44, repeat: true, onClick: () => { minus(); this.build(); } });
+        items.push({ kind: 'text', x: 860, y, h: 74, label: val, size: 34, align: 'center', bold: true, color: '#ffd166' });
+        items.push({ id: id + 'p', x: 960, y, w: 140, h: 74, label: '+', size: 44, repeat: true, onClick: () => { plus(); this.build(); } });
       });
       const tg = (id, x, label, key, extra = {}) => items.push({ id, x, y: 665, w: 228, h: 84, label, size: 23, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); if (key === 'voice') state.voice ? app.voice.start() : app.voice.stop(); this.build(); }, ...extra });
       tg('voice', 40, app.voice.supported ? '🎤 Commandes\nvocales' : '🎤 (non\ndisponible)', 'voice', { disabled: !app.voice.supported });

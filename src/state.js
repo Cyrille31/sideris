@@ -34,6 +34,7 @@ const DEFAULTS = {
   paused: false,
   voice: true,              // commandes vocales
   voiceReply: false,        // réponses parlées
+  maxStars: 0,              // nombre maximum d'étoiles à l'écran, 0 = pas de limite
   cursorDist: 2,            // distance du pointeur (m), 0 = à l'infini
   hoverId: true,            // nom de l'objet sous le pointeur
   hoverDetails: false,      // … et ses caractéristiques
@@ -58,6 +59,7 @@ function load() {
 
 export const state = load();
 if (!state.v2) { state.voiceReply = false; state.v2 = true; }
+if (state.relief > 0 && state.relief < 1) state.relief = 1;
 if (!state.v3) { if (state.galaxies !== undefined) state.dsoNames = !!state.galaxies; state.dso = true; delete state.galaxies; delete state.nebulae; state.v3 = true; }
 // valeurs non persistées
 state.paused = false;
@@ -72,6 +74,8 @@ export function setState(patch) {
 export function onState(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 export const STAR_NAME_MAGS = [0.5, 1.5, 2.5, 3.5, 4.8];
+// nombre maximum d'étoiles affichées à l'écran (0 = toutes celles que l'œil verrait)
+export const MAX_STARS_STEPS = [0, 50, 100, 200, 500, 1000, 2000, 5000];
 export const MOON_SITES = {
   tranquility: { name: 'Apollo 11 — Mer de la Tranquillité (1969)', lat: 0.674, lon: 23.473 },
   apollo12: { name: 'Apollo 12 — Océan des Tempêtes (1969)', lat: -3.012, lon: -23.422 },
