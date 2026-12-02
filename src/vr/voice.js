@@ -388,7 +388,7 @@ export class Voice {
         if (t.kind === 'body' && (t.key === 'Jupiter' || t.key === 'Saturn' || t.key === 'Mars')) {
           const sys = /\b(lunes|satellites|systeme)\b/.test(p);
           const base = t;
-          const moonsFit = () => { let m = 0; for (const [k, pl] of Object.entries(MOON_OF)) if (pl === base.key && app.sky.bodies[k]) m = Math.max(m, app.sky.bodies[k].local.angleTo(app.sky.bodies[base.key].local) * 2.3); return m; };
+          const moonsFit = () => { let m = 0; for (const [k, pl] of Object.entries(MOON_OF)) if (pl === base.key && k !== 'Iapetus' && app.sky.bodies[k]) m = Math.max(m, app.sky.bodies[k].local.angleTo(app.sky.bodies[base.key].local) * 2.3); return m; };
           t = { ...base, fit: () => (sys ? Math.max(moonsFit(), base.fit()) : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
         }
         app.setTarget(t);

@@ -84,7 +84,7 @@ function rockMaterial(type) {
 
 const CLASSES = [
   // rayon d'apparition, taille de cellule, nombre de base, taille min/max, détail, ombres
-  { name: 'pebble', radius: 26, cell: 3, base: 12, smin: 0.02, smax: 0.16, detail: 2, max: 9000, cast: false, regen: 5 },
+  { name: 'pebble', radius: 26, cell: 3, base: 12, smin: 0.02, smax: 0.16, detail: 2, max: 9000, cast: true, regen: 5 },
   { name: 'rock', radius: 90, cell: 8, base: 2.2, smin: 0.12, smax: 0.55, detail: 3, max: 3000, cast: true, regen: 12 },
   { name: 'boulder', radius: 650, cell: 45, base: 0.5, smin: 0.7, smax: 3.2, detail: 4, max: 600, cast: true, regen: 120 },
 ];
@@ -125,7 +125,30 @@ export class Rocks {
     }
   }
   finish() { for (const s of this.sets) while (s.job) { if (s.job.next().done) s.job = null; } this.rebuildColliders(); }
+  // hauteur d'une pierre sous le point (x, z) — pour que les roues de la jeep montent dessus
+  bumpAt(x, z) {
+    const g = this.bumpGrid;
+    if (!g) return 0;
+    const k = `${Math.floor(x / 2)},${Math.floor(z / 2)}`;
+    const cell = g.get(k);
+    if (!cell) return 0;
+    let b = 0;
+    for (const c of cell) {
+      const d2 = ((x - c.x) ** 2 + (z - c.z) ** 2) / (c.r * c.r);
+      if (d2 < 1) b = Math.max(b, (c.top - c.base) * (1 - d2));
+    }
+    return b;
+  }
+
   rebuildColliders() {
+    // grille des pierres franchissables (10 à 60 cm) pour bumpAt
+    this.bumpGrid = new Map();
+    for (const s of this.sets) for (const c of s.list || []) {
+      if (c.s < 0.06 || c.s > 0.6) continue;
+      for (let gx = Math.floor((c.x - c.r) / 2); gx <= Math.floor((c.x + c.r) / 2); gx++) for (let gz = Math.floor((c.z - c.r) / 2); gz <= Math.floor((c.z + c.r) / 2); gz++) {
+        const k = `${gx},${gz}`; if (!this.bumpGrid.has(k)) this.bumpGrid.set(k, []); this.bumpGrid.get(k).push(c);
+      }
+    }
     this.colliders = [];
     for (const s of this.sets.slice(1)) for (const c of s.list || []) if (c.s > 0.3) this.colliders.push(c);
   }
@@ -158,7 +181,7 @@ export class Rocks {
         p.set(x, h + sc.y * 0.28, z); // en partie enfoui dans le régolithe
         m4.compose(p, q, sc);
         mats[v].push(m4.clone()); counts[v]++;
-        list.push({ x, z, r: Math.max(sc.x, sc.z) * 0.9, s: size, top: h + sc.y });
+        list.push({ x, z, r: Math.max(sc.x, sc.z) * 0.9, s: size, top: h + sc.y * 1.15, base: h });
       }
     }
     s.meshes.forEach((m, i) => { mats[i].forEach((mm, k) => m.setMatrixAt(k, mm)); m.count = counts[i]; m.instanceMatrix.needsUpdate = true; });

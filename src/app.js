@@ -751,7 +751,7 @@ export class App {
     const consider = (o, dir, mag, radius) => {
       const a = dir.angleTo(fwd);
       if (a > lim + radius) return;
-      if (state.mode === 'earth' && state.ground && dir.y < -0.01) return;
+      if (((state.mode === 'earth' && state.ground) || state.mode === 'moon') && dir.y < -0.01) return; // caché par le sol
       let score = Math.max(0, a - radius) / lim + mag * 0.04; // les objets brillants l'emportent
       // pointeur à l'intérieur d'une galaxie ou d'une nébuleuse : elle passe avant les étoiles faibles qu'elle contient
       if (o.kind === 'dso' && a < radius * 0.9) score = Math.min(score, 0.05);

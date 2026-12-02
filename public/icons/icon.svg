@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#23367a"/><stop offset="0.55" stop-color="#0c1638"/><stop offset="1" stop-color="#040714"/>
+    </radialGradient>
+    <radialGradient id="moon" cx="38%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#fff6dc"/><stop offset="0.7" stop-color="#e8dcbc"/><stop offset="1" stop-color="#b9ab8a"/>
+    </radialGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/><stop offset="1" stop-color="#f0a830"/>
+    </linearGradient>
+    <clipPath id="c"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <!-- Voie lactée -->
+    <path d="M-40 380 C 120 260, 260 250, 560 90" stroke="#9fb6ff" stroke-opacity="0.13" stroke-width="90" fill="none"/>
+    <!-- étoiles -->
+    <g fill="#fff">
+      <circle cx="70" cy="80" r="3"/><circle cx="420" cy="70" r="2.5"/><circle cx="455" cy="190" r="2"/><circle cx="60" cy="220" r="2"/>
+      <circle cx="300" cy="40" r="2"/><circle cx="200" cy="110" r="1.8"/><circle cx="470" cy="300" r="2.2"/><circle cx="35" cy="330" r="1.6"/>
+    </g>
+    <!-- constellation (Orion stylisée) -->
+    <g stroke="#7fb0ff" stroke-width="4" stroke-opacity="0.8" fill="none">
+      <path d="M120 150 L165 200 L150 250 L110 300 M165 200 L215 205 L230 160 M150 250 L200 255 L215 205 M200 255 L235 305"/>
+    </g>
+    <g fill="#ffffff"><circle cx="120" cy="150" r="7"/><circle cx="230" cy="160" r="6"/><circle cx="165" cy="200" r="4.5"/><circle cx="215" cy="205" r="4.5"/>
+      <circle cx="150" cy="250" r="5"/><circle cx="200" cy="255" r="5"/><circle cx="110" cy="300" r="7"/><circle cx="235" cy="305" r="6"/></g>
+    <circle cx="120" cy="150" r="13" fill="#ffb27a" fill-opacity="0.35"/>
+    <!-- Lune -->
+    <circle cx="360" cy="185" r="88" fill="url(#moon)"/>
+    <g fill="#a99a78" fill-opacity="0.55"><circle cx="330" cy="160" r="20"/><circle cx="385" cy="215" r="14"/><circle cx="395" cy="150" r="9"/><circle cx="345" cy="225" r="8"/></g>
+    <!-- horizon lunaire -->
+    <path d="M0 420 C 120 395, 260 405, 512 380 L512 512 L0 512 Z" fill="#3a3c44"/>
+    <path d="M0 440 C 150 420, 300 430, 512 410 L512 512 L0 512 Z" fill="#26272d"/>
+    <!-- casque VR -->
+    <g transform="translate(256 448)">
+      <rect x="-118" y="-58" width="236" height="104" rx="38" fill="#e9edf5"/>
+      <rect x="-100" y="-42" width="200" height="66" rx="26" fill="url(#visor)"/>
+      <circle cx="-48" cy="-9" r="18" fill="#2b1d05" fill-opacity="0.35"/><circle cx="48" cy="-9" r="18" fill="#2b1d05" fill-opacity="0.35"/>
+      <path d="M-20 46 Q0 26 20 46" fill="#26272d"/>
+    </g>
+  </g>
+</svg>

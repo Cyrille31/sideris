@@ -285,6 +285,7 @@ export class Rover {
 
   // throttle, steer ∈ [-1, 1]
   update(dt, throttle, steer, collide) {
+    this._dt = dt;
     const vmax = 3.6; // ≈ 13 km/h, vitesse maximale du LRV
     const target = throttle * vmax;
     const acc = Math.abs(target) > Math.abs(this.speed) ? 1.3 : 2.5;
@@ -306,13 +307,23 @@ export class Rover {
     const pts = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => {
       const x = this.pos.x + r.x * sx * TRACK / 2 - f.x * sz * WHEELBASE / 2;
       const z = this.pos.z + r.z * sx * TRACK / 2 - f.z * sz * WHEELBASE / 2;
-      return heightAt(x, z);
+      return this.groundAt ? this.groundAt(x, z) : heightAt(x, z);
     });
     const front = (pts[0] + pts[1]) / 2, back = (pts[2] + pts[3]) / 2;
     const left = (pts[0] + pts[2]) / 2, right = (pts[1] + pts[3]) / 2;
     const pitch = Math.atan2(front - back, WHEELBASE);
     const rollA = Math.atan2(left - right, TRACK);
-    this.pos.y = (pts[0] + pts[1] + pts[2] + pts[3]) / 4;
+    // suspension et gravité lunaire (1,62 m/s²) : sur une pierre, la jeep est projetée et retombe lentement
+    const target = (pts[0] + pts[1] + pts[2] + pts[3]) / 4;
+    const dt = this._dt || 0;
+    if (this.vy === undefined || dt === 0) { this.vy = 0; this.pos.y = target; }
+    else {
+      const rise = (target - (this._lastTarget ?? target)) / dt;
+      if (this.pos.y <= target + 0.005) { this.pos.y = target; this.vy = rise > 0.4 ? rise * 0.85 : 0; }
+      else { this.vy -= 1.62 * dt; this.pos.y = Math.max(target, this.pos.y + this.vy * dt); if (this.pos.y === target) this.vy = 0; }
+      if (this.vy > 0 && this.pos.y >= target) this.pos.y += this.vy * dt;
+    }
+    this._lastTarget = target;
     this.group.position.copy(this.pos);
     this.group.rotation.set(pitch, this.heading, -rollA, 'YXZ');
     this.group.updateMatrixWorld(true);

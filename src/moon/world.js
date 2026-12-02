@@ -43,6 +43,8 @@ export class MoonWorld {
     this.station = st;
     this.group.add(st.group);
     this.rover = new Rover();
+    // la jeep roule sur le terrain ET sur les pierres (bosses)
+    this.rover.groundAt = (x, z) => heightAt(x, z) + this.rocks.bumpAt(x, z);
     // environnement pour les reflets des métaux : ciel noir, sol lunaire gris, Soleil éclatant
     {
       const env = new THREE.Scene();
@@ -210,8 +212,17 @@ export class MoonWorld {
     lunarUniforms.uSunW.value.copy(sunDir);
     const sunUp = THREE.MathUtils.smoothstep(sunDir.y, -0.01, 0.02);
     this.sun.intensity = 2.8 * sunUp;
-    this.sun.position.copy(this.player).addScaledVector(sunDir, 150);
-    this.sun.target.position.copy(this.player);
+    // ombres stables : le centre de la carte d'ombre est calé sur la grille de ses texels
+    // (sinon les bords des ombres « grouillent » quand on se déplace)
+    {
+      const up = Math.abs(sunDir.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const rx = new THREE.Vector3().crossVectors(up, sunDir).normalize(), ry = new THREE.Vector3().crossVectors(sunDir, rx);
+      const texel = 90 / this.sun.shadow.mapSize.x;
+      const px = Math.round(this.player.dot(rx) / texel) * texel, py = Math.round(this.player.dot(ry) / texel) * texel, pz = this.player.dot(sunDir);
+      const c = rx.multiplyScalar(px).addScaledVector(ry, py).addScaledVector(sunDir, pz);
+      this.sun.target.position.copy(c);
+      this.sun.position.copy(c).addScaledVector(sunDir, 150);
+    }
     this.app.worldScene.environment = this.env;
     const earth = sky.bodies.Earth;
     if (earth) {
