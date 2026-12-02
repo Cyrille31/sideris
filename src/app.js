@@ -9,6 +9,7 @@ import { LabelSet } from './sky/labels.js';
 import { sphereGrid, eclipticLine } from './sky/grids.js';
 import { buildMilkyWay } from './sky/milkyway.js';
 import { DSO } from './sky/dso.js';
+import { Photos } from './sky/photos.js';
 import { Bodies, JOVIAN } from './sky/bodies.js';
 import { Satellites } from './sky/satellites.js';
 import { buildSkyDome } from './sky/atmosphere.js';
@@ -86,6 +87,7 @@ export class App {
     this.cons = await new Constellations().load(BASE, this.stars);
     progress('Ciel profond…');
     this.dso = await new DSO().load(BASE);
+    this.photos = await new Photos().load(BASE).catch(() => null);
     progress('Voie lactée…');
     this.milky = await buildMilkyWay(BASE);
     progress('Planètes…');
@@ -103,7 +105,7 @@ export class App {
     this.ecl = eclipticLine();
     this.gridAz = sphereGrid({ stepLon: 15, stepLat: 10, color: 0x8a5a3a, opacity: 0.35, equatorColor: 0xc08050 });
     this.skyRoot.add(this.gridAz);
-    this.celestial.add(this.milky, this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
+    this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
 
     // étiquettes célestes : 0 étoiles, 1 constellations, 2 galaxies, 3 nébuleuses/amas
     const items = [];
@@ -365,6 +367,17 @@ export class App {
     const vw = stereo ? W / 2 : W, vh = H;
 
     this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
+    if (this.photos && this.fades) {
+      const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
+        .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
+      this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso });
+      this.photoClock = (this.photoClock || 0) + dt;
+      if (this.photoClock > 0.25) {
+        this.photoClock = 0;
+        this.dso.list.forEach((o, i) => { this.dso.photo[i] = Math.min(1, this.photos.photoAlpha(o) * 1.3); });
+        this.dso.geo.attributes.aPhoto.needsUpdate = true;
+      }
+    }
     if (!moonMode) {
       const g = (new Date(date)).getTime();
       void g;
@@ -694,7 +707,7 @@ export class App {
       oc: 'Amas ouvert', gc: 'Amas globulaire', pn: 'Nébuleuse planétaire', snr: 'Rémanent de supernova', rn: 'Nébuleuse par réflexion', sfr: 'Région de formation d\'étoiles', en: 'Nébuleuse en émission', pos: 'Groupe d\'étoiles' };
     for (const o of this.dso.list) {
       c.push({ kind: 'dso', name: o.name ? `${o.id} — ${o.name}` : o.id, mag: o.mag + 1.5, local: o.local, radius: () => o.angSize / 2,
-        details: () => [`${TYPES[o.type] || 'Objet du ciel profond'} · magnitude ${fmt(o.mag)}`, `Taille ${fmt(o.dim[0], 0)}′ × ${fmt(o.dim[1], 0)}′${o.ngc ? ' · ' + o.ngc : ''}`] });
+        details: () => { const ph = this.photos && (this.photos.byKey.get(o.id) || (o.ngc && this.photos.byKey.get(o.ngc))); return [`${TYPES[o.type] || 'Objet du ciel profond'} · magnitude ${fmt(o.mag)}`, `Taille ${fmt(o.dim[0], 0)}′ × ${fmt(o.dim[1], 0)}′${o.ngc ? ' · ' + o.ngc : ''}`, ...(ph && ph[0].cr ? [`Photo : ${ph[0].cr.slice(0, 60)}`] : [])]; } });
     }
     this._hoverC = c;
     return c;

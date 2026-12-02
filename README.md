@@ -28,7 +28,7 @@ Le ciel réel pour un lieu et une date donnés (catalogue HYG : ~25 800 étoiles
 | Sol (la Terre) | masquable pour voir les étoiles sous l'horizon |
 | Pollution lumineuse | échelle de Bortle 1→9, **plus** la lumière de la Lune (phase, hauteur, distance angulaire, modèle Krisciunas & Schaefer), le crépuscule et le jour |
 | Station spatiale, satellites | TLE CelesTrak (SGP4), ombre de la Terre |
-| Galaxies, nébuleuses, amas | catalogue Messier + quelques objets célèbres, rendus procéduraux ; un bouton pour les objets, un autre pour leurs noms |
+| Galaxies, nébuleuses, amas | vraies photographies (674 images de la collection Stellarium, placées par leurs 4 coins sur le ciel et téléchargées seulement quand l'objet devient assez grand à l'écran), dessin procédural en secours ; un bouton pour les objets, un autre pour leurs noms |
 
 Autres fonctions :
 - **Fondus** : chaque élément apparaît ou disparaît en 2 secondes.
@@ -94,6 +94,7 @@ Copyright (c) 2026 Cyrille Gindre / CGExcel. Texte complet dans [LICENSE](LICENS
 
 ## Données de tiers
 Elles gardent leur propre licence (détail dans [LICENSE](LICENSE)) :
+- Photos de galaxies et nébuleuses : collection « nebulae/default » de [Stellarium](https://github.com/Stellarium/stellarium/tree/master/nebulae/default) (Adam Block / Mount Lemmon SkyCenter, ESO, NASA/ESA Hubble, DSS, SDSS, nombreux astrophotographes) ; elles ne sont pas copiées dans ce dépôt mais chargées depuis celui de Stellarium, et le crédit de chaque image s'affiche avec les caractéristiques de l'objet.
 - Étoiles : [HYG Database v4.1](https://codeberg.org/astronexus/hyg) — CC BY-SA 4.0.
 - Constellations et textures planétaires : [Stellarium](https://stellarium.org) — GPL ; dessins des constellations de Johan Meuris — Licence Art Libre.
 - Voie lactée, objets Messier : [d3-celestial](https://github.com/ofrohn/d3-celestial) — BSD-3.

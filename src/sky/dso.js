@@ -36,17 +36,18 @@ export class DSO {
       type[i] = TYPE_ID(o.type); seed[i] = hash(o.id + 'x'); mag[i] = o.mag;
       kind[i] = o.kind === 'galaxy' ? 0 : o.kind === 'nebula' ? 1 : 2;
     });
-    for (const [k, v, s] of [['aC', c, 3], ['aE', e, 3], ['aN', nn, 3], ['aSz', sz, 2], ['aType', type, 1], ['aSeed', seed, 1], ['aMag', mag, 1], ['aKind', kind, 1]]) {
+    for (const [k, v, s] of [['aC', c, 3], ['aE', e, 3], ['aN', nn, 3], ['aSz', sz, 2], ['aType', type, 1], ['aSeed', seed, 1], ['aMag', mag, 1], ['aKind', kind, 1], ['aPhoto', this.photo = new Float32Array(n), 1]]) {
       geo.setAttribute(k, new THREE.InstancedBufferAttribute(v, s));
     }
     geo.instanceCount = n;
+    this.geo = geo;
     this.uniforms = { ...skyUniforms, uKindOn: { value: [1, 1, 1] }, uMarker: { value: 0 } };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
         ${SKY_GLSL}
         attribute vec3 aC; attribute vec3 aE; attribute vec3 aN; attribute vec2 aSz;
-        attribute float aType; attribute float aSeed; attribute float aMag; attribute float aKind;
+        attribute float aType; attribute float aSeed; attribute float aMag; attribute float aKind; attribute float aPhoto;
         uniform float uKindOn[3];
         varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio;
         void main(){
@@ -60,7 +61,7 @@ export class DSO {
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0) + 0.0; // nL -> mag/arcsec² approx
           float vis = clamp((skyMag - sb + 4.5) / 3.5, 0.0, 1.0);
           vis = max(vis, 0.28 * smoothstep(17.0, 19.5, skyMag)); // reste visible sauf en plein jour / ciel urbain
-          vBright = vis * on;
+          vBright = vis * on * (1.0 - aPhoto); // la vraie photo remplace le dessin
           // agrandissement minimal pour rester visible quand on dézoome
           float minAng = 0.006 / uZoom;
           float sx = max(aSz.x, minAng), sy = max(aSz.y, minAng * aSz.y / aSz.x);
