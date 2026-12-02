@@ -38,7 +38,7 @@ function rockGeometry(seed, detail = 2) {
 // poussière de régolithe sur les faces tournées vers le haut et à la base.
 function rockMaterial(type) {
   const { map, normalMap } = rockTextures(type);
-  const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.93, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.93, metalness: 0, envMapIntensity: 0.15 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTP; varying vec3 vTN; varying vec3 vIX; varying vec3 vIY; varying vec3 vIZ; varying float vWUp; varying float vLow;')
@@ -119,12 +119,12 @@ export class Rocks {
     for (const s of this.sets) {
       while (s.job) {
         const r = s.job.next();
-        if (r.done) { s.job = null; this.rebuildColliders(); }
+        if (r.done) { s.job = null; this.rebuildColliders(); this.changed = true; }
         if (performance.now() - t0 > budgetMs) return;
       }
     }
   }
-  finish() { for (const s of this.sets) while (s.job) { if (s.job.next().done) s.job = null; } this.rebuildColliders(); }
+  finish() { for (const s of this.sets) while (s.job) { if (s.job.next().done) s.job = null; } this.rebuildColliders(); this.changed = true; }
   // hauteur d'une pierre sous le point (x, z) — pour que les roues de la jeep montent dessus
   bumpAt(x, z) {
     const g = this.bumpGrid;
@@ -178,7 +178,7 @@ export class Rocks {
         e.set(hash2(gx, gz, k + 50) * 6.3, hash2(gx, gz, k + 51) * 6.3, hash2(gx, gz, k + 52) * 6.3);
         q.setFromEuler(e);
         sc.set(size * (0.85 + 0.3 * hash2(gx, gz, k + 53)), size * (0.6 + 0.35 * hash2(gx, gz, k + 54)), size * (0.85 + 0.3 * hash2(gx, gz, k + 55)));
-        p.set(x, h + sc.y * 0.28, z); // en partie enfoui dans le régolithe
+        p.set(x, h + sc.y * 0.18, z); // en partie enfoui dans le régolithe
         m4.compose(p, q, sc);
         mats[v].push(m4.clone()); counts[v]++;
         list.push({ x, z, r: Math.max(sc.x, sc.z) * 0.9, s: size, top: h + sc.y * 1.15, base: h });

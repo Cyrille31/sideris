@@ -60,7 +60,7 @@ export function lunarize(mat, strength = 1) {
 }
 
 export function regolithMaterial(hole = null) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x938d84, roughness: 1, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x938d84, roughness: 1, metalness: 0, envMapIntensity: 0.15 });
   mat.onBeforeCompile = (sh) => {
     if (hole) Object.assign(sh.uniforms, hole);
     sh.vertexShader = sh.vertexShader

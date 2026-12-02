@@ -37,31 +37,108 @@ export class MoonHiRes {
     }
     if (this.A.state === 'ready') this.A.on += THREE.MathUtils.clamp((diskPx > 300 ? 1 : 0) - this.A.on, -dt, dt);
     u.uOnA.value = this.A.on;
-    // niveau B : zone regardée
-    this.clock += dt;
-    if (this.clock > 0.25) {
-      this.clock = 0;
-      const want = diskPx > 2500 ? this.visibleBox(mesh, b, fovRad, viewportW / viewportH) : null;
-      const B = this.B;
-      if (want && B.state !== 'loading' && (!B.box || this.differs(B.box, want))) {
-        // on attend que la vue soit stable ~0,5 s avant de demander
-        if (B.pending && !this.differs(B.pending, want, 0.15)) B.stableT += 0.25; else { B.pending = want; B.stableT = 0; }
-        if (B.stableT >= 0.5) {
-          B.state = 'loading';
-          const [x0, y0, x1, y1] = want;
-          const W = 1024, H = Math.round(1024 * Math.min(2, Math.max(0.5, (y1 - y0) / (x1 - x0))));
-          loadTex(`${WMS}&BBOX=${x0.toFixed(4)},${y0.toFixed(4)},${x1.toFixed(4)},${y1.toFixed(4)}&WIDTH=${W}&HEIGHT=${H}`).then((t) => {
-            if (u.uHiB.value) u.uHiB.value.dispose();
-            u.uHiB.value = t; u.uBoxB.value.set(x0 * D2R, y0 * D2R, x1 * D2R, y1 * D2R);
-            B.box = want; B.state = 'ready'; B.on = 0;
-          }).catch(() => { B.state = 'idle'; });
-        }
-      }
-      B.visible = !!want;
+    // tuiles de détail (comme une carte en ligne) au-delà de la résolution du niveau A
+    this.updateTiles(dt, mesh, b, fovRad, viewportH, viewportW);
+  }
+
+  tileMaterial(tex) {
+    const uLight = this.app.bodies.meshes.Moon.material.uniforms.uLight;
+    return new THREE.ShaderMaterial({
+      uniforms: { map: { value: tex }, uLight, uAlpha: { value: 0 } },
+      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        void main(){
+          vec3 h = texture2D(map, vUv).rgb;
+          if (h.r + h.g + h.b < 0.008) discard;
+          vec3 n = normalize(vN);
+          float mu0 = max(dot(n, normalize(uLight)), 0.0), mu = max(dot(n, normalize(cameraPosition - vW)), 0.0);
+          float diff = 2.0 * mu0 / (mu0 + mu + 1e-4) * smoothstep(0.0, 0.08, mu0 + 0.02) * 0.62 + mu0 * 0.4;
+          vec3 c = pow(h, vec3(0.85)) * 1.55 * (diff * 1.15 + 0.012);
+          vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.01, min(e.x, e.y));
+          gl_FragColor = vec4(c, uAlpha * edge);
+        }`,
+      transparent: true, depthTest: false, depthWrite: false,
+    });
+  }
+
+  tileGeometry(lon0, lat0, lon1, lat1, r) {
+    const N = 8, pos = [], uv = [], idx = [];
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const lon = (lon0 + (lon1 - lon0) * i / N) * D2R, lat = (lat0 + (lat1 - lat0) * j / N) * D2R;
+      pos.push(r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), -r * Math.cos(lat) * Math.sin(lon));
+      uv.push(i / N, j / N);
     }
-    const B = this.B;
-    if (B.state === 'ready') B.on += THREE.MathUtils.clamp((B.visible ? 1 : 0) - B.on, -dt * 2, dt * 2);
-    u.uOnB.value = B.on;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; idx.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+
+  updateTiles(dt, mesh, b, fovRad, viewportH, viewportW) {
+    this.tiles = this.tiles || new Map();
+    this.tileClock = (this.tileClock || 0) + dt;
+    // pixels d'écran par degré sélénographique
+    const pxPerDeg = (viewportH / fovRad) * (MOON_KM * D2R / b.distKm);
+    let L = Math.ceil(Math.log2((180 * pxPerDeg) / 512));
+    const active = pxPerDeg > 2048 / 180 && L >= 2;
+    L = Math.min(6, Math.max(2, L));
+    if (this.tileClock > 0.3) {
+      this.tileClock = 0;
+      this.wanted = new Set();
+      const box = active ? this.visibleBox(mesh, b, fovRad, viewportW / viewportH) : null;
+      if (box) {
+        const span = 180 / 2 ** L;
+        const [x0, y0, x1, y1] = box;
+        for (let ty = Math.floor((y0 + 90) / span); ty <= Math.floor((y1 + 90 - 1e-9) / span); ty++)
+          for (let tx = Math.floor((x0 + 90) / span); tx <= Math.floor((x1 + 90 - 1e-9) / span); tx++) {
+            if (tx < 0 || ty < 0 || tx >= 2 ** L || ty >= 2 ** L) continue;
+            const key = `${L}/${tx}/${ty}`;
+            this.wanted.add(key);
+            if (!this.tiles.has(key)) this.loadTile(mesh, key, L, tx, ty, span);
+          }
+      }
+      // mémoire : au plus 80 tuiles
+      if (this.tiles.size > 80) {
+        const old = [...this.tiles.entries()].filter(([k]) => !this.wanted.has(k)).sort((a, c) => a[1].used - c[1].used);
+        for (const [k, t] of old.slice(0, this.tiles.size - 80)) { if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); } this.tiles.delete(k); }
+      }
+    }
+    // fondu : tuiles voulues visibles, les autres s'effacent (les niveaux plus grossiers restent dessous)
+    const now = performance.now();
+    for (const [k, t] of this.tiles) {
+      if (!t.mesh) continue;
+      const want = active && this.wanted && (this.wanted.has(k) || (t.L < L && this.covers(t, L)));
+      if (want) t.used = now;
+      t.alpha = THREE.MathUtils.clamp(t.alpha + (want ? dt * 3 : -dt * 3), 0, 1);
+      t.mesh.visible = t.alpha > 0;
+      t.mesh.material.uniforms.uAlpha.value = t.alpha;
+    }
+  }
+
+  covers(t, L) { // tuile plus grossière qui contient une tuile voulue du niveau L
+    for (const k of this.wanted) {
+      const [l, x, y] = k.split('/').map(Number);
+      if (l === L && Math.floor(x / 2 ** (L - t.L)) === t.tx && Math.floor(y / 2 ** (L - t.L)) === t.ty) return true;
+    }
+    return false;
+  }
+
+  loadTile(mesh, key, L, tx, ty, span) {
+    const t = { L, tx, ty, alpha: 0, used: performance.now(), mesh: null };
+    this.tiles.set(key, t);
+    const lon0 = -90 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
+    loadTex(`${WMS}&BBOX=${lon0},${lat0},${lon1},${lat1}&WIDTH=512&HEIGHT=512`).then((tex) => {
+      if (!this.tiles.has(key)) { tex.dispose(); return; }
+      const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1.0004 + L * 0.0001), this.tileMaterial(tex));
+      m.renderOrder = 7.05 + L * 0.01;
+      m.frustumCulled = false;
+      m.visible = false;
+      mesh.add(m);
+      t.mesh = m;
+    }).catch(() => { this.tiles.delete(key); });
   }
 
   differs(a, b, tol = 0.25) {
@@ -82,7 +159,7 @@ export class MoonHiRes {
     const lon = Math.atan2(-p.z, p.x) / D2R, lat = Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) / D2R;
     if (lon < -90 || lon > 90) return null; // mosaïque de la face visible seulement
     // demi-largeur visible (degrés sélénographiques), avec une marge
-    const half = Math.min(25, (fovRad / 2) * Math.max(1, aspect) * (b.distKm / MOON_KM) / D2R * 1.35);
+    const half = Math.min(40, (fovRad / 2) * Math.max(1, aspect) * (b.distKm / MOON_KM) / D2R * 1.35);
     const hx = Math.min(60, half / Math.max(0.2, Math.cos(lat * D2R)));
     return [Math.max(-90, lon - hx), Math.max(-90, lat - half), Math.min(90, lon + hx), Math.min(90, lat + half)];
   }

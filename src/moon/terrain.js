@@ -163,5 +163,6 @@ export class TerrainPatch {
     pos.needsUpdate = true; nor.needsUpdate = true;
     this.geometry.computeBoundingSphere();
     this.center.set(j.cx, j.cz);
+    this.changed = true;
   }
 }

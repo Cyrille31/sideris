@@ -21,13 +21,15 @@ export class MoonWorld {
     // lumière : Soleil (dur), clair de Terre, renvoi du sol
     this.sun = new THREE.DirectionalLight(0xfff8ee, 2.6);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const sc = this.sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400;
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
+    // ombres nettes (pas d'atmosphère sur la Lune) : carte 4096 sur ±30 m, plage de profondeur serrée
+    const ms = Math.min(4096, app.renderer.capabilities.maxTextureSize);
+    this.sun.shadow.mapSize.set(ms, ms);
+    const sc = this.sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 90; sc.far = 220;
+    this.sun.shadow.bias = -0.00025; this.sun.shadow.normalBias = 0.0;
     this.group.add(this.sun, this.sun.target);
     this.earthLight = new THREE.DirectionalLight(0xc9d3e2, 0.0);
     this.group.add(this.earthLight, this.earthLight.target);
-    this.bounce = new THREE.HemisphereLight(0x000000, 0x8a857c, 0.12);
+    this.bounce = new THREE.HemisphereLight(0x000000, 0x8a857c, 0.06);
     this.group.add(this.bounce);
 
     // terrain
@@ -212,16 +214,19 @@ export class MoonWorld {
     lunarUniforms.uSunW.value.copy(sunDir);
     const sunUp = THREE.MathUtils.smoothstep(sunDir.y, -0.01, 0.02);
     this.sun.intensity = 2.8 * sunUp;
-    // ombres stables : le centre de la carte d'ombre est calé sur la grille de ses texels
-    // (sinon les bords des ombres « grouillent » quand on se déplace)
+    // Ombres : la carte d'ombres n'est recalculée que si quelque chose a vraiment changé
+    // (Soleil déplacé de plus de 0,05°, joueur à plus de 1 m du centre, jeep en mouvement,
+    // nouveaux cailloux). Sinon elle reste identique d'une image à l'autre : aucun scintillement.
     {
-      const up = Math.abs(sunDir.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-      const rx = new THREE.Vector3().crossVectors(up, sunDir).normalize(), ry = new THREE.Vector3().crossVectors(sunDir, rx);
-      const texel = 90 / this.sun.shadow.mapSize.x;
-      const px = Math.round(this.player.dot(rx) / texel) * texel, py = Math.round(this.player.dot(ry) / texel) * texel, pz = this.player.dot(sunDir);
-      const c = rx.multiplyScalar(px).addScaledVector(ry, py).addScaledVector(sunDir, pz);
+      if (!this.shadowSun || this.shadowSun.angleTo(sunDir) > 0.0009) { this.shadowSun = sunDir.clone(); this.shadowDirty = true; }
+      if (!this.shadowCenter || Math.hypot(this.player.x - this.shadowCenter.x, this.player.z - this.shadowCenter.z) > 1) {
+        this.shadowCenter = this.player.clone(); this.shadowDirty = true;
+      }
+      const c = this.shadowCenter, sd = this.shadowSun;
       this.sun.target.position.copy(c);
-      this.sun.position.copy(c).addScaledVector(sunDir, 150);
+      this.sun.position.copy(c).addScaledVector(sd, 150);
+      if (this.near.changed) { this.near.changed = false; this.forceShadow = true; }
+      if (this.rover.speed !== 0 || this.inRover || this.rocks.changed || this.forceShadow) { this.shadowDirty = true; this.rocks.changed = false; this.forceShadow = false; }
     }
     this.app.worldScene.environment = this.env;
     const earth = sky.bodies.Earth;
@@ -233,9 +238,9 @@ export class MoonWorld {
       this.earthLight.position.copy(this.player).addScaledVector(ew, 100);
       this.earthLight.target.position.copy(this.player);
     }
-    this.bounce.intensity = 0.03 + 0.14 * sunUp * Math.max(0.2, sunDir.y);
-    // panneaux solaires orientés vers le Soleil
-    for (const a of this.station.arrays) a.lookAt(a.position.clone().add(sunDir)), a.rotateX(Math.PI / 2);
+    this.bounce.intensity = 0.015 + 0.06 * sunUp * Math.max(0.2, sunDir.y); // les ombres lunaires sont très sombres
+    // panneaux solaires orientés vers le Soleil (suivent la même direction que les ombres)
+    if (this.shadowDirty) for (const a of this.station.arrays) a.lookAt(a.position.clone().add(this.shadowSun)), a.rotateX(Math.PI / 2);
 
     const yaw = headYaw(qHead);
     this.lastYaw = yaw;

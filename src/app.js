@@ -34,7 +34,7 @@ export class App {
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // ombres nettes
     this.renderer.shadowMap.autoUpdate = false;
     this.skyScene = new THREE.Scene();
     this.worldScene = new THREE.Scene();
@@ -445,7 +445,8 @@ export class App {
     r.setScissorTest(true);
     vp(0, 0, W, H);
     r.clear();
-    r.shadowMap.needsUpdate = state.mode === 'moon';
+    r.shadowMap.needsUpdate = state.mode === 'moon' && !!this.moon && !!this.moon.shadowDirty;
+    if (this.moon) this.moon.shadowDirty = false;
     const eyes = stereo ? [-1, 1] : [0];
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead);
     // centre optique de chaque œil : à ±(écart des yeux)/2 du milieu de l'écran, en millimètres réels
