@@ -149,8 +149,9 @@ export class HeadTracker {
 
   update(dt) {
     dt = Math.max(dt, 1 / 240);
+    if (this.externalQ) { this.rel.copy(this.externalQ); this.hasRel = true; this.sensor = true; this.relT = performance.now(); }
     if (this.sensor && this.hasRel && this.useSensors !== false) {
-      this.source = this.genericRel() ? 'gyroscope (Sensor API)' : 'DeviceOrientation';
+      this.source = this.externalQ ? 'caméra + capteurs (ARCore)' : this.genericRel() ? 'gyroscope (Sensor API)' : 'DeviceOrientation';
       // --- recalage lent du nord par la boussole ---
       if (this.hasAbs && performance.now() - this.absT < 1000) {
         const ar = azimuth(this.rel), aa = azimuth(this.abs);

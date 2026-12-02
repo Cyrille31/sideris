@@ -38,6 +38,7 @@ const DEFAULTS = {
   hoverId: true,            // nom de l'objet sous le pointeur
   hoverDetails: false,      // … et ses caractéristiques
   crouchOn: true,
+  arTracking: false,        // suivi par la caméra (ARCore, Android)
   realHorizon: false,       // relief et bâtiments réels autour du lieu
   eyeHeight: 1.7,           // hauteur des yeux au-dessus du sol (m)           // suivre l'accroupissement (Lune)
   dwell: 1.4,               // secondes de fixation pour « cliquer »

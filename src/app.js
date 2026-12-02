@@ -342,7 +342,7 @@ export class App {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
-  frame() {
+  frame(xr = null) {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
@@ -377,6 +377,8 @@ export class App {
       const d = this.track.dir && this.track.dir();
       if (d) { this.head.mouse.yaw = Math.atan2(-d.x, -d.z); this.head.mouse.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)); }
     }
+    // suivi par la caméra (ARCore) : orientation et position réelles de la tête
+    this.head.externalQ = xr && xr.active ? xr.quat : null;
     this.head.useSensors = state.stereo || state.sensors2d;
     this.head.touchLook = !state.stereo;
     this.head.fovRad = (state.fov * D2R) / this.zoom;
@@ -389,8 +391,10 @@ export class App {
     const fov0 = state.fov;
     const fov = 2 * Math.atan(Math.tan((fov0 * D2R) / 2) / this.zoom) / D2R;
     const stereo = state.stereo;
-    const W = this.renderer.domElement.width, H = this.renderer.domElement.height;
+    const xrT = xr && xr.active ? xr.target : null;
+    const W = xrT ? xrT.width : this.renderer.domElement.width, H = xrT ? xrT.height : this.renderer.domElement.height;
     const vw = stereo ? W / 2 : W, vh = H;
+    if (xrT) skyUniforms.uPx.value = W / Math.max(window.innerWidth, window.innerHeight);
 
     this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
     if (!moonMode) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
@@ -428,25 +432,29 @@ export class App {
 
     // labels : viewport
     for (const ls of [this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
-      if (ls) { ls.setViewport(vw, vh); ls.uniforms.uScale.value = pr; }
+      if (ls) { ls.setViewport(vw, vh); ls.uniforms.uScale.value = xrT ? W / Math.max(window.innerWidth, window.innerHeight) : pr; }
     }
 
     // rendu
     const r = this.renderer;
+    // zone de dessin : écran normal (pixels CSS) ou couche WebXR (pixels réels)
+    const vp = (x, y, w, h) => {
+      if (xrT) { xrT.viewport.set(x, y, w, h); xrT.scissor.set(x, y, w, h); xrT.scissorTest = true; r.setRenderTarget(xrT); }
+      else { r.setViewport(x / pr, y / pr, w / pr, h / pr); r.setScissor(x / pr, y / pr, w / pr, h / pr); }
+    };
     r.setScissorTest(true);
-    r.setViewport(0, 0, W / pr, H / pr); r.setScissor(0, 0, W / pr, H / pr);
+    vp(0, 0, W, H);
     r.clear();
     r.shadowMap.needsUpdate = state.mode === 'moon';
     const eyes = stereo ? [-1, 1] : [0];
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead);
     // centre optique de chaque œil : à ±(écart des yeux)/2 du milieu de l'écran, en millimètres réels
     const cssPerMm = Math.hypot(screen.width, screen.height) / (state.screenDiag * 25.4);
-    const ipdPx = state.ipd * 1000 * cssPerMm * pr;
+    const ipdPx = state.ipd * 1000 * cssPerMm * (xrT ? W / Math.max(window.innerWidth, window.innerHeight) : pr);
     const ipd = state.ipd;
     eyes.forEach((e, k) => {
       const x = stereo ? (k * W) / 2 : 0;
-      r.setViewport(x / pr, 0, vw / pr, vh / pr);
-      r.setScissor(x / pr, 0, vw / pr, vh / pr);
+      vp(x, 0, vw, vh);
       const aspect = vw / vh;
       const zoomIpd = (ipd / 2) * e / this.zoom;
       // décalage horizontal (NDC) du centre de l'image dans la moitié d'écran

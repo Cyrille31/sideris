@@ -2,6 +2,7 @@
 import { App } from './app.js';
 import { state, setState, onState, MOON_SITES } from './state.js';
 import { HeadTracker } from './vr/head.js';
+import { ARTracker } from './vr/artrack.js';
 
 import { CITIES, TOGGLES } from './ui/lists.js';
 import { Toolbar } from './ui/toolbar.js';
@@ -74,6 +75,12 @@ function setupForm() {
   const drefresh = () => { dbtn.forEach((b) => b.classList.toggle('on', (b.dataset.v === 'vr') === state.stereo)); $('sensors2dRow').style.display = state.stereo ? 'none' : ''; };
   dbtn.forEach((b) => { b.onclick = () => { setState({ stereo: b.dataset.v === 'vr' }); drefresh(); }; });
   drefresh();
+  ARTracker.supported().then((ok) => {
+    arSupported = ok;
+    $('arRow').style.display = ok ? '' : 'none';
+  });
+  $('arTracking').checked = state.arTracking;
+  $('arTracking').onchange = () => setState({ arTracking: $('arTracking').checked });
   $('sensors2d').checked = state.sensors2d;
   $('sensors2d').onchange = () => setState({ sensors2d: $('sensors2d').checked });
 }
@@ -111,6 +118,12 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(); });
 
 async function launch() {
+  // le suivi par la caméra doit démarrer pendant le geste de l'utilisateur (avant toute attente)
+  let arStarted = false;
+  if (state.stereo && state.arTracking && arSupported) {
+    try { app.arTracker = app.arTracker || new ARTracker(app); await app.arTracker.start(); arStarted = true; }
+    catch (e) { console.warn(e); toast('Suivi par la caméra indisponible : ' + (e.message || e), 6000); }
+  }
   keepAwake();
   await HeadTracker.requestPermission();
   if (state.voice) {
@@ -133,11 +146,13 @@ async function launch() {
   $('exitBtn').style.display = 'block';
   await app.enterMode(state.mode);
   app.resize();
-  if (!running) { app.start(); running = true; }
+  if (!running) { if (!arStarted) app.start(); running = true; }
+  if (arStarted) toast('Suivi par la caméra actif : déplacez-vous et accroupissez-vous réellement.', 5000);
   if (!state.stereo || !('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches) toast(state.stereo ? 'Glissez la souris pour regarder. Baissez les yeux (flèche ↓) pour le menu.' : 'Un doigt pour déplacer, deux doigts pour zoomer, touchez un astre pour l\'identifier. Faites glisser vers le haut pour voir le menu sous l\'horizon.', 6000);
 }
 
 let toolbar = null;
+let arSupported = false;
 onState((patch) => { if ('stereo' in patch && toolbar && running) toolbar.show(!state.stereo && $('launcher').classList.contains('hidden')); });
 
 function showLauncher() {

@@ -268,7 +268,17 @@ export class MoonWorld {
       // clavier / manette : vitesse d'un marcheur
       if (move.lengthSq() > 0) move.normalize().multiplyScalar(1.3 * dt);
       // pas détectés : distance exactement égale aux pas réalisés, dans la direction du regard
-      const d = this.pedometer.advance(dt);
+      // suivi par la caméra (ARCore) : on reproduit le déplacement réel dans la pièce
+      const xr = this.app.xr && this.app.xr.active && this.app.xr.tracking ? this.app.xr : null;
+      if (xr) {
+        const hd = this.app.head;
+        const rot = (hd.yawOffset || 0) - (hd.northOffset || 0);
+        const dd = xr.delta.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+        if (dd.length() < 0.5) move.add(dd); // un saut énorme = perte de suivi : ignoré
+        xr.speed += ((dd.length() / Math.max(dt, 1e-3)) - xr.speed) * Math.min(1, dt * 4);
+      }
+      let d = this.pedometer.advance(dt);
+      if (xr && xr.speed > 0.15) d = 0; // on marche réellement : pas de double comptage avec les pas sur place
       if (d > 0) {
         // direction lissée (les petits mouvements de tête ne font pas zigzaguer)
         // au départ d'une marche, on part droit devant (et non dans la direction de la marche précédente)
@@ -293,7 +303,7 @@ export class MoonWorld {
       const hop = Math.abs(Math.sin(this.bob)) * 0.05;
       // accroupissement : hauteur des yeux mesurée par les capteurs (touche C au clavier)
       const kc = this.app.head.keys.has('c');
-      const target = kc ? -0.85 : state.crouchOn ? this.pedometer.height : 0;
+      const target = kc ? -0.85 : this.app.xr && this.app.xr.active && this.app.xr.tracking ? this.app.xr.crouch : state.crouchOn ? this.pedometer.height : 0;
       this.crouch += (target - this.crouch) * Math.min(1, dt * 5);
       const eyeH = Math.max(0.35, EYE + this.crouch);
       this.app.eye.set(this.player.x, this.player.y + eyeH + hop, this.player.z);
