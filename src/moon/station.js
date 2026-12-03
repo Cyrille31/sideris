@@ -86,9 +86,9 @@ export function buildStation() {
   put(new THREE.BoxGeometry(LOCK.x1 - LOCK.x0 + 0.3, FLOOR + 0.25, LOCK.z1 - LOCK.z0 + 0.3), M.grey, 0, base + (FLOOR - 0.25) / 2, (LOCK.z0 + LOCK.z1) / 2);
   // plancher (texture en grille)
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(MAIN.x1 - MAIN.x0, MAIN.z1 - MAIN.z0).rotateX(-Math.PI / 2), M.floor);
-  fl.position.set((MAIN.x0 + MAIN.x1) / 2, y0 + 0.002, 0); fl.receiveShadow = true; g.add(fl);
+  fl.position.set((MAIN.x0 + MAIN.x1) / 2, y0 + 0.01, 0); fl.receiveShadow = true; g.add(fl);
   const fl2 = new THREE.Mesh(new THREE.PlaneGeometry(LOCK.x1 - LOCK.x0, LOCK.z1 - LOCK.z0).rotateX(-Math.PI / 2), M.dark);
-  fl2.position.set(0, y0 + 0.002, (LOCK.z0 + LOCK.z1) / 2); fl2.receiveShadow = true; g.add(fl2);
+  fl2.position.set(0, y0 + 0.01, (LOCK.z0 + LOCK.z1) / 2); fl2.receiveShadow = true; g.add(fl2);
   // marche devant le sas
   put(new THREE.BoxGeometry(1.6, FLOOR * 0.5, 0.6), M.grey, 0, base + FLOOR * 0.25, LOCK.z1 + 0.4);
   // toit : dalle + couche de régolithe (protection contre les radiations), sacs empilés sur les bords
@@ -122,8 +122,10 @@ export function buildStation() {
         const gl = alongX ? new THREE.BoxGeometry(o.e - o.s, o.t - o.b, 0.02) : new THREE.BoxGeometry(0.02, o.t - o.b, o.e - o.s);
         put(gl, M.glass, alongX ? (o.s + o.e) / 2 : fixed, y0 + (o.b + o.t) / 2, alongX ? fixed : (o.s + o.e) / 2);
         const fr = (s2, e2, ya, yb) => (alongX ? box(M.grey, s2, e2, ya, yb, fixed - WT / 2 - 0.03, fixed + WT / 2 + 0.03) : box(M.grey, fixed - WT / 2 - 0.03, fixed + WT / 2 + 0.03, ya, yb, s2, e2));
-        fr(o.s - 0.05, o.e + 0.05, o.b - 0.05, o.b); fr(o.s - 0.05, o.e + 0.05, o.t, o.t + 0.05);
-        fr(o.s - 0.05, o.s, o.b, o.t); fr(o.e, o.e + 0.05, o.b, o.t);
+        // l'encadrement déborde de 3 cm dans l'ouverture : aucune face confondue avec celles du mur
+        // (sinon les deux surfaces se disputent l'affichage et le pourtour scintille)
+        fr(o.s - 0.06, o.e + 0.06, o.b - 0.06, o.b + 0.03); fr(o.s - 0.06, o.e + 0.06, o.t - 0.03, o.t + 0.06);
+        fr(o.s - 0.06, o.s + 0.03, o.b + 0.03, o.t - 0.03); fr(o.e - 0.03, o.e + 0.06, o.b + 0.03, o.t - 0.03);
       }
       cur = o.e;
     }
@@ -152,14 +154,15 @@ export function buildStation() {
   wall(false, LOCK.x1, LOCK.z0, LOCK.z1 + WT / 2);
   wall(true, LOCK.z1, LOCK.x0, LOCK.x1, [D(0, 1.0)]);
   // nervures extérieures et plinthe
+  // (pas de nervure sur une fenêtre ni derrière l'enseigne)
   for (let x = MAIN.x0 + 2; x < MAIN.x1; x += 2) {
     if (Math.abs(x) < 2) continue;
-    box(M.grey, x - 0.05, x + 0.05, 0, H, MAIN.z1 + WT / 2, MAIN.z1 + WT / 2 + 0.06);
-    box(M.grey, x - 0.05, x + 0.05, 0, H, MAIN.z0 - WT / 2 - 0.06, MAIN.z0 - WT / 2);
+    if (![-8.5, -4, 4, 9.5].some((c) => Math.abs(x - c) < 0.9) && !(x > 5 && x < 9)) box(M.grey, x - 0.05, x + 0.05, 0, H, MAIN.z1 + WT / 2, MAIN.z1 + WT / 2 + 0.06);
+    if (![-8.5, 3.5].some((c) => Math.abs(x - c) < 0.9)) box(M.grey, x - 0.05, x + 0.05, 0, H, MAIN.z0 - WT / 2 - 0.06, MAIN.z0 - WT / 2);
   }
   // enseignes
-  put(new THREE.PlaneGeometry(3.2, 0.55), M.sign, 7, y0 + 2.35, MAIN.z1 + WT / 2 + 0.07);
-  put(new THREE.PlaneGeometry(1.6, 0.32), M.signLock, 0, y0 + 2.35, LOCK.z1 + WT / 2 + 0.01);
+  put(new THREE.PlaneGeometry(3.2, 0.55), M.sign, 7, y0 + 2.35, MAIN.z1 + WT / 2 + 0.03);
+  put(new THREE.PlaneGeometry(1.6, 0.32), M.signLock, 0, y0 + 2.35, LOCK.z1 + WT / 2 + 0.03);
   sph(M.green, 0.05, 0.7, 2.25, LOCK.z1 + WT / 2 + 0.03, 8);
   sph(M.green, 0.05, 0.7, 2.25, LOCK.z0 + WT / 2 + 0.03, 8);
 

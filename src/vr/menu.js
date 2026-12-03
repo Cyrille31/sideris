@@ -23,7 +23,7 @@ export class VRMenu {
     this.app = app;
     this.panel = new Panel(W, H, 1.5);
     this.page = 'main';
-    this.searchCat = 'planets';
+    this.searchCat = 'best';
     this.searchPage = 0;
     this.build();
   }
@@ -103,10 +103,12 @@ export class VRMenu {
 
       const y3 = y2 + 104;
       const nb = (id, x, w, label, onClick, extra) => items.push({ id, x, y: y3, w, h: 90, label, onClick: () => { onClick(); this.build(); }, size: 30, ...extra });
-      nb('search', 40, 300, '🔍 Rechercher', () => { this.page = 'search'; this.searchPage = 0; });
-      nb('untarget', 350, 250, 'Annuler cible', () => app.setTarget(null), { disabled: !app.target });
-      nb('headset', 610, 220, '👓 Casque', () => { this.page = 'headset'; });
-      nb('mode', 840, 400, moon ? '🌍 Revenir sur Terre' : '🌙 Aller sur la Lune', () => app.switchMode(moon ? 'earth' : 'moon'));
+      nb('search', 40, 250, '🔍 Rechercher', () => { this.page = 'search'; this.searchPage = 0; }, { size: 28 });
+      nb('untarget', 300, 220, 'Annuler\nla recherche', () => app.setTarget(null), { disabled: !app.target, size: 26 });
+      nb('headset', 530, 190, '👓 Réglages\ncasque', () => { this.page = 'headset'; }, { size: 26 });
+      // quitter le casque : retour à l'affichage normal sur l'écran du téléphone
+      nb('screen2d', 730, 220, '📱 Quitter\nle casque', () => { if (app.xr && app.xr.active) app.xr.stop(); setState({ stereo: false }); }, { size: 26 });
+      nb('mode', 960, 280, moon ? '🌍 Revenir\nsur Terre' : '🌙 Aller\nsur la Lune', () => app.switchMode(moon ? 'earth' : 'moon'), { size: 27 });
     } else if (this.page === 'headset') {
       const DISTS = [0.6, 1, 2, 5, 20, 0];
       const di = Math.max(0, DISTS.indexOf(state.cursorDist));
@@ -138,21 +140,24 @@ export class VRMenu {
       if (ped) items.push({ kind: 'text', x: 40, y: 810, h: 40, label: ped.enabled ? `Pas : ${ped.steps} (${ped.cadence.toFixed(1)}/s) — hauteur ${ped.height.toFixed(2)} m${ped.lastMove ? ` — dernier mouvement ${ped.lastMove.h > 0 ? '+' : ''}${ped.lastMove.h.toFixed(2)} m ${ped.lastMove.ok ? '✔' : '✘'}` : ''}` : 'Podomètre : accéléromètre non disponible', size: 22, color: '#9fb8e8' });
       items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
-      const cats = [['planets', 'Système solaire'], ['stars', 'Étoiles'], ['dso', 'Ciel profond'], ['const', 'Constellations']];
-      cats.forEach(([id, label], i) => items.push({ id: 'cat' + id, x: 40 + i * 302, y: 120, w: 290, h: 76, label, size: 28, active: this.searchCat === id,
+      // en haut : annuler la recherche en cours, retour
+      items.push({ id: 'untarget2', x: 40, y: 100, w: 520, h: 80, label: app.target ? `✖ Annuler la recherche (${(app.target.label || app.target.name).replace('\n', ' ')})` : '✖ Aucune recherche en cours', size: 26, disabled: !app.target,
+        onClick: () => { app.setTarget(null); app.manualZoom = 1; this.build(); } });
+      items.push({ id: 'back', x: W - 360, y: 100, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
+      const cats = [['best', 'À voir'], ['planets', 'Système solaire'], ['stars', 'Étoiles'], ['dso', 'Ciel profond'], ['const', 'Constellations']];
+      cats.forEach(([id, label], i) => items.push({ id: 'cat' + id, x: 40 + i * 242, y: 200, w: 232, h: 72, label, size: 26, active: this.searchCat === id,
         onClick: () => { this.searchCat = id; this.searchPage = 0; this.build(); } }));
       const list = app.searchList(this.searchCat);
       const per = 15;
       const pages = Math.max(1, Math.ceil(list.length / per));
       this.searchPage = Math.min(this.searchPage, pages - 1);
       const slice = list.slice(this.searchPage * per, this.searchPage * per + per);
-      grid(slice.map((t, i) => ({ id: 'res' + i + t.name, label: t.label || t.name, size: 25, active: app.target && app.target.name === t.name,
-        onClick: () => { app.setTarget(t); this.page = 'main'; this.build(); } })), 215, 3, 78, 12);
-      const yb = 215 + 5 * 90 + 20;
-      items.push({ id: 'prev', x: 40, y: yb, w: 150, h: 84, label: '◀', size: 36, disabled: this.searchPage === 0, onClick: () => { this.searchPage--; this.build(); } });
-      items.push({ kind: 'text', x: 280, y: yb, h: 84, label: `${this.searchPage + 1} / ${pages}`, size: 30, align: 'center' });
-      items.push({ id: 'next', x: 370, y: yb, w: 150, h: 84, label: '▶', size: 36, disabled: this.searchPage >= pages - 1, onClick: () => { this.searchPage++; this.build(); } });
-      items.push({ id: 'back', x: W - 360, y: yb, w: 320, h: 84, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
+      grid(slice.map((t, i) => ({ id: 'res' + i + t.name, label: t.label || t.name, size: 25, active: app.target && app.target.name === t.name, activeColor: 'rgba(40,170,90,0.95)',
+        onClick: () => { app.setTarget(t); this.page = 'main'; this.build(); } })), 290, 3, 74, 12);
+      const yb = 290 + 5 * 86 + 14;
+      items.push({ id: 'prev', x: 40, y: yb, w: 150, h: 80, label: '◀', size: 36, disabled: this.searchPage === 0, onClick: () => { this.searchPage--; this.build(); } });
+      items.push({ kind: 'text', x: 280, y: yb, h: 80, label: `${this.searchPage + 1} / ${pages}`, size: 30, align: 'center' });
+      items.push({ id: 'next', x: 370, y: yb, w: 150, h: 80, label: '▶', size: 36, disabled: this.searchPage >= pages - 1, onClick: () => { this.searchPage++; this.build(); } });
     }
     this.panel.setItems(items);
   }

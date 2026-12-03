@@ -23,7 +23,7 @@ const planetFS = `
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
   uniform float uRingShadow; uniform vec3 uPole;
-  uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uOnA;
+  uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uOnA; uniform float uFullLit;
   uniform sampler2D uHiB; uniform vec4 uBoxB; uniform float uOnB;
   varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
   // carte haute résolution (LROC) dans une boîte longitude/latitude, fondue sur les bords
@@ -33,7 +33,7 @@ const planetFS = `
     vec3 h = texture2D(t, u).rgb;
     float e = smoothstep(0.0, 0.04, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)));
     float valid = step(0.0004, h.r + h.g + h.b); // pas de données = noir absolu seulement
-    return mix(c, h * 7.5, on * e * valid); // réflectance WAC brute, étirée (même gain que les tuiles)
+    return mix(c, h * 6.4, on * e * valid); // réflectance WAC brute, étirée (même gain que les tuiles)
   }
   float ringDensity(float r) { // r : rayon en rayons planétaires
     float x = (r - 1.24) / (2.27 - 1.24);
@@ -72,6 +72,7 @@ const planetFS = `
       float dn = dot(Ls, uPole);
       if (abs(dn) > 1e-4) { float t = -dot(P, uPole) / dn; if (t > 0.0) diff *= 1.0 - 0.85 * ringDensity(length(P + Ls * t) / R); }
     }
+    diff = mix(diff, 1.0, uFullLit); // Lune plus grande que l'écran : photo pleinement éclairée
     vec3 col = c * (diff * 1.15 + uAmbient) + c * uEmissive;
     if (uHasNight > 0.5) col += texture2D(nightMap, vUv).rgb * vec3(1.0,0.8,0.5) * (1.0 - smoothstep(-0.15, 0.05, dot(normalize(vN), normalize(uLight)))) * 0.8;
     if (uAtmoRim > 0.0) {
@@ -94,7 +95,7 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }

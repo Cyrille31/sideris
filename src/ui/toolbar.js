@@ -246,12 +246,14 @@ export class Toolbar {
     const filter = () => {
       const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';
-      const list = n ? all.filter((t) => t.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(n)) : app.searchList('planets');
-      list.slice(0, 14).forEach((t) => res.append(h('button', { onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
+      const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const list = n ? all.filter((t) => norm(t.name).includes(n) || (t.label && norm(t.label).includes(n))) : app.searchList('best');
+      list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => { go(t); filter(); cancel.disabled = false; } }, (t.label || t.name).replace('\n', ' '))));
     };
     q.addEventListener('input', filter);
-    p.append(q, res);
-    p.append(h('div', { class: 'row' }, h('button', { onclick: () => { app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; } }, 'Annuler la cible')));
+    // en haut : annuler la recherche en cours
+    const cancel = h('button', { disabled: !app.target, onclick: () => { app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; cancel.disabled = true; filter(); } }, '✖ Annuler la recherche');
+    p.append(h('div', { class: 'row' }, cancel), q, res);
     filter();
     setTimeout(() => q.focus(), 50);
   }

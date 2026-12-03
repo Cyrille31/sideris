@@ -34,7 +34,8 @@ const DEFAULTS = {
   paused: false,
   voice: true,              // commandes vocales
   voiceReply: false,        // réponses parlées
-  maxStars: 0,              // nombre maximum d'étoiles à l'écran, 0 = pas de limite
+  maxStars: 200,            // nombre maximum d'étoiles à l'écran, 0 = pas de limite
+  maxStarsV: 2,
   cursorDist: 2,            // distance du pointeur (m), 0 = à l'infini
   hoverId: true,            // nom de l'objet sous le pointeur
   hoverDetails: false,      // … et ses caractéristiques
@@ -60,6 +61,8 @@ function load() {
 export const state = load();
 if (!state.v2) { state.voiceReply = false; state.v2 = true; }
 if (state.relief > 0 && state.relief < 1) state.relief = 1;
+// nouvelle valeur par défaut : 200 étoiles au plus à l'écran
+if (!(state.maxStarsV >= 2)) { state.maxStars = 200; state.maxStarsV = 2; }
 if (!state.v3) { if (state.galaxies !== undefined) state.dsoNames = !!state.galaxies; state.dso = true; delete state.galaxies; delete state.nebulae; state.v3 = true; }
 // valeurs non persistées
 state.paused = false;

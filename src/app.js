@@ -40,7 +40,7 @@ export class App {
     this.worldScene = new THREE.Scene();
     this.hudScene = new THREE.Scene();
     this.skyCam = new THREE.PerspectiveCamera(80, 1, 0.01, 4000);
-    this.worldCam = new THREE.PerspectiveCamera(80, 1, 0.05, 6000);
+    this.worldCam = new THREE.PerspectiveCamera(80, 1, 0.1, 6000); // près = 10 cm : meilleure précision de profondeur (téléphones)
     this.hudCam = new THREE.PerspectiveCamera(80, 1, 0.01, 10000);
     this.sky = new Sky();
     this.head = new HeadTracker(canvas);
@@ -348,9 +348,17 @@ export class App {
 
   searchList(cat) {
     const moon = state.mode === 'moon';
+    if (cat === 'best') { // les incontournables
+      const b = (n, label) => Object.assign(this.bodyTarget(n), label ? { label } : {});
+      const dso = this.searchList('dso');
+      const d = (id, label) => { const t = dso.find((x) => x.name.split(' ')[0] === id); return t && Object.assign({}, t, { label }); };
+      return [b(moon ? 'Earth' : 'Moon'), b('Jupiter', 'Système Jupiter'), b('Saturn', 'Saturne\net ses anneaux'), b('Mars'), b('Venus'),
+        d('M31', "Galaxie\nd'Andromède"), d('M57', 'Anneau\nde la Lyre'), d('M42', "Nébuleuse\nd'Orion"), d('M45', 'Pléiades'), d('M51', 'Galaxie du\nTourbillon'),
+        d('M13', "Amas d'Hercule"), d('M1', 'Nébuleuse\ndu Crabe'), d('M27', 'Nébuleuse\nde l\'Haltère'), d('M104', 'Galaxie\ndu Sombrero'), b('Sun')].filter(Boolean);
+    }
     if (cat === 'planets') {
       const names = ['Sun', moon ? 'Earth' : 'Moon', ...PLANETS, ...SATS];
-      const l = names.map((n) => this.bodyTarget(n));
+      const l = names.map((n) => (n === 'Jupiter' ? Object.assign(this.bodyTarget(n), { label: 'Système Jupiter' }) : this.bodyTarget(n)));
       if (!moon && this.sats.ready) {
         for (const nm of ['ISS', 'Tiangong', 'Hubble']) {
           const s = this.sats.find(nm);
@@ -435,6 +443,7 @@ export class App {
     } else { this.trackBase = null; this.trackOff = null; }
     // suivi par la caméra (ARCore) : orientation et position réelles de la tête
     this.head.externalQ = xr && xr.active ? xr.quat : null;
+    this.head.camTracking = !!(xr && xr.active && xr.tracking);
     this.head.useSensors = state.stereo || state.sensors2d;
     this.head.touchLook = !state.stereo;
     this.head.fovRad = (state.fov * D2R) / this.zoom;
@@ -630,6 +639,18 @@ export class App {
       if (!this.locked && off < 3) this.locked = true;
       if (this.locked && (off > 9 || (state.stereo && pitch < -0.45))) this.locked = false;
     } else this.locked = false;
+    // recherche terminée : objet centré (et zoom atteint) pendant 1 s -> la recherche se désactive
+    if (this.target && !this.target.auto && tdir) {
+      const off = fwd.angleTo(tdir) / D2R;
+      const done = fit ? this.locked && Math.abs(Math.log(this.zoom / Math.max(1e-6, this.zoomTarget))) < 0.04 : off < 2.5;
+      this.foundT = done ? (this.foundT || 0) + dt : 0;
+      if (!this.target.found && this.foundT > 1.0) {
+        this.target.found = true;
+        this.showToast(`${(this.target.label || this.target.name).replace('\n', ' ')} : trouvé !`, 2500);
+        if (!fit) this.setTarget(null);
+        else this.menu && this.menu.build();
+      } else if (this.target && this.target.found && fit && !this.locked) { this.setTarget(null); }
+    } else this.foundT = 0;
     const fov0 = state.fov * D2R;
     if (this.locked && this.userZoomed && !state.stereo) {
       this.zoomTarget = this.manualZoom; // cible suivie, zoom choisi à la molette / aux doigts
@@ -767,7 +788,8 @@ export class App {
     }
 
     // flèche vers la cible
-    const tdir = this.target && !this.target.auto ? this.target.dir() : null;
+    // pas de flèche quand le menu est ouvert, ni une fois l'objet trouvé
+    const tdir = this.target && !this.target.auto && !this.target.found && !this.menuOpen ? this.target.dir() : null;
     if (tdir) {
       const ad = this.apparentDir(tdir, qHead);
       const ring = this.target.size() * this.zoom;

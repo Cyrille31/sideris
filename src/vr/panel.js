@@ -49,12 +49,15 @@ export class Panel {
       progress = Math.min(1, this.dwellT / this.dwell);
       if (tap || this.dwellT >= this.dwell) {
         this.dwellT = it.repeat ? this.dwell * 0.55 : -1e9; // pas de répétition pour les bascules
+        // retour visuel : le bouton activé change de couleur un instant
+        this.flashId = it.id; this.flashUntil = performance.now() + 450;
         it.onClick();
         this.dirty = true;
       }
       if (this.dwellT < 0) progress = 0;
     }
     if (it && progress > 0) this.dirty = true;
+    if (this.flashId && performance.now() > this.flashUntil) { this.flashId = null; this.dirty = true; }
     this.progress = progress;
     if (this.dirty) this.draw();
     return it;
@@ -75,7 +78,8 @@ export class Panel {
         continue;
       }
       const hover = it.id === this.hoverId;
-      c.fillStyle = it.disabled ? 'rgba(60,60,70,0.5)' : it.active ? 'rgba(40,120,220,0.92)' : 'rgba(35,50,85,0.92)';
+      const flash = it.id === this.flashId;
+      c.fillStyle = it.disabled ? 'rgba(60,60,70,0.5)' : flash ? 'rgba(240,150,40,0.95)' : it.active ? (it.activeColor || 'rgba(40,120,220,0.92)') : 'rgba(35,50,85,0.92)';
       roundRect(c, it.x, it.y, it.w, it.h, 16); c.fill();
       if (hover) { c.strokeStyle = '#ffd166'; c.lineWidth = 5; c.stroke(); }
       if (!it.disabled) { c.fillStyle = hover ? 'rgba(255,209,102,0.16)' : 'rgba(255,255,255,0.06)'; c.fillRect(it.x + it.w / 3, it.y + 4, it.w / 3, it.h - 8); }

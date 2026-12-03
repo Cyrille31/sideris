@@ -303,9 +303,11 @@ export class MoonWorld {
       const xr = this.app.xr && this.app.xr.active && this.app.xr.tracking ? this.app.xr : null;
       if (xr) {
         const hd = this.app.head;
-        const rot = (hd.yawOffset || 0) - (hd.northOffset || 0);
+        const rot = hd.camYaw ?? ((hd.yawOffset || 0) - (hd.northOffset || 0));
         const dd = xr.delta.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-        if (dd.length() < 0.5) move.add(dd); // un saut énorme = perte de suivi : ignoré
+        // un saut énorme, ou une caméra qui a « décroché » (plafond uni, zénith) : déplacement ignoré
+        if (hd.camBad) dd.set(0, 0, 0);
+        if (dd.length() < 0.5) move.add(dd);
         xr.speed += ((dd.length() / Math.max(dt, 1e-3)) - xr.speed) * Math.min(1, dt * 4);
       }
       let d = this.pedometer.advance(dt);

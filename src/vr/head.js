@@ -10,7 +10,9 @@ const zee = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
 const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // repère capteur -> repère three (y en haut)
 const euler = new THREE.Euler();
-const q0 = new THREE.Quaternion();
+const q0 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
+// angle de rotation autour de la verticale d'une rotation (presque) horizontale
+function yawOf(q) { const v = new THREE.Vector3(1, 0, 0).applyQuaternion(q); return Math.atan2(-v.z, v.x); }
 
 function fromEuler(out, alphaDeg, betaDeg, gammaDeg, screenOrient) {
   euler.set(THREE.MathUtils.degToRad(betaDeg || 0), THREE.MathUtils.degToRad(alphaDeg || 0), -THREE.MathUtils.degToRad(gammaDeg || 0), 'YXZ');
@@ -106,7 +108,7 @@ export class HeadTracker {
     try {
       if ('RelativeOrientationSensor' in window) {
         const s = new window.RelativeOrientationSensor({ frequency: 60, referenceFrame: 'screen' });
-        s.addEventListener('reading', () => { fromSensor(this.rel, s.quaternion); this.hasRel = true; this.relT = performance.now(); this.sensor = true; });
+        s.addEventListener('reading', () => { fromSensor(this.rel, s.quaternion); this.hasRel = true; this.relT = performance.now(); this.sensor = true; this.relFromSensors = true; });
         s.addEventListener('error', () => { genericRel = false; });
         s.start(); genericRel = true;
       }
@@ -122,7 +124,7 @@ export class HeadTracker {
     window.addEventListener('deviceorientation', (e) => {
       if (e.alpha === null) return;
       this.sensor = true;
-      if (!this.genericRel()) { fromEuler(this.rel, e.alpha, e.beta, e.gamma, this.screenOrient); this.hasRel = true; this.relT = performance.now(); }
+      if (!this.genericRel()) { fromEuler(this.rel, e.alpha, e.beta, e.gamma, this.screenOrient); this.hasRel = true; this.relT = performance.now(); this.relFromSensors = true; }
       // iOS : cap de la boussole
       if (e.webkitCompassHeading !== undefined && e.webkitCompassAccuracy >= 0 && performance.now() - this.absT > 200 && !this.absFromSensor) {
         // alpha absolu = 360 - cap ; seul l'écart avec le gyroscope est utilisé, filtré plus bas
@@ -149,27 +151,34 @@ export class HeadTracker {
 
   update(dt) {
     dt = Math.max(dt, 1 / 240);
-    if (this.externalQ) { this.rel.copy(this.externalQ); this.hasRel = true; this.sensor = true; this.relT = performance.now(); }
+    const now = performance.now();
+    let src = this.rel; // orientation « relative » (sans nord absolu)
+    if (this.externalQ) { src = this.fuseCamera(dt); this.hasRel = true; this.sensor = true; } else { this.fused = null; this.camBad = false; }
     if (this.sensor && this.hasRel && this.useSensors !== false) {
-      this.source = this.externalQ ? 'caméra + capteurs (ARCore)' : this.genericRel() ? 'gyroscope (Sensor API)' : 'DeviceOrientation';
-      // --- recalage lent du nord par la boussole ---
-      if (this.hasAbs && performance.now() - this.absT < 1000) {
-        const ar = azimuth(this.rel), aa = azimuth(this.abs);
-        if (ar !== null && aa !== null) {
-          const d = wrap(aa - ar);
-          if (this.northOffset === null) this.northOffset = d;
-          else {
-            const err = wrap(d - this.northOffset);
-            // les sauts brusques de la boussole (perturbations magnétiques) sont très atténués
-            const tau = Math.abs(err) > 0.35 ? 25 : 4;
-            this.northOffset = wrap(this.northOffset + err * (1 - Math.exp(-dt / tau)));
-          }
+      this.source = this.externalQ ? (this.camBad ? 'gyroscope (caméra en attente)' : 'caméra + capteurs (ARCore)') : this.genericRel() ? 'gyroscope (Sensor API)' : 'DeviceOrientation';
+      // --- ralliement permanent au nord de la boussole, quelle que soit la position du téléphone ---
+      // on compare les orientations complètes (boussole / gyroscope) : l'écart est une rotation autour
+      // de la verticale, mesurable même en regardant le zénith ou le sol
+      if (this.hasAbs && now - this.absT < 1000) {
+        const e = q0.copy(this.abs).multiply(q2.copy(src).invert());
+        const d = -yawOf(e);
+        if (this.northOffset === null) this.northOffset = d;
+        else {
+          const err = wrap(d - this.northOffset);
+          // les sauts brusques de la boussole (perturbations magnétiques) sont très atténués
+          const tau = Math.abs(err) > 0.35 ? 25 : 4;
+          this.northOffset = wrap(this.northOffset + err * (1 - Math.exp(-dt / tau)));
         }
         this.source += ' + boussole';
       }
-      this.raw.copy(this.rel);
+      this.raw.copy(src);
       if (this.northOffset !== null) this.raw.premultiply(q0.setFromAxisAngle(Y, -this.northOffset));
       if (this.yawOffset) this.raw.premultiply(q0.setFromAxisAngle(Y, this.yawOffset));
+      // rotation qui passe du repère de la caméra (ARCore) au monde : sert aux déplacements
+      if (this.externalQ && this.fused) {
+        const phi = yawOf(q0.copy(this.fused).multiply(q2.copy(this.externalQ).invert()));
+        this.camYaw = (this.yawOffset || 0) - (this.northOffset || 0) + phi;
+      }
       // --- filtre adaptatif (type « 1 € ») ---
       const ang = this.quaternion.angleTo(this.raw);
       if (ang > 0.6) this.quaternion.copy(this.raw); // grand saut : on suit directement
@@ -190,6 +199,37 @@ export class HeadTracker {
       if (this.yawOffset) this.quaternion.premultiply(q0.setFromAxisAngle(Y, this.yawOffset));
     }
     return this.quaternion;
+  }
+
+  // Fusion caméra (ARCore) + gyroscope.
+  // La caméra donne une orientation sans dérive tant qu'elle voit des détails ; face à un plafond uni,
+  // vers le zénith ou quand le suivi est perdu, elle « décroche ». On intègre donc les petites rotations
+  // d'une image à l'autre : celles de la caméra si elles sont cohérentes avec le gyroscope, sinon celles
+  // du gyroscope. La verticale est recalée doucement (gravité), le nord par la boussole.
+  fuseCamera(dt) {
+    const cam = this.externalQ, now = performance.now();
+    const gyroOk = this.relFromSensors && now - this.relT < 250;
+    if (!this.fused) {
+      this.fused = cam.clone(); this.prevCam = cam.clone(); this.prevGyro = this.rel.clone(); this.badT = 0;
+      return this.fused;
+    }
+    const dCam = q0.copy(this.prevCam).invert().multiply(cam);
+    const dGyro = q2.copy(this.prevGyro).invert().multiply(this.rel);
+    // pas de la caméra incohérent avec le gyroscope (> 2,5° d'écart en une image) : saut de suivi
+    const jump = gyroOk && q3.copy(dCam).invert().multiply(dGyro).w < Math.cos(0.022);
+    const up = new THREE.Vector3(0, 0, -1).applyQuaternion(this.fused).y; // > 0 : on regarde vers le haut
+    const bad = !this.camTracking || up > 0.8 || jump;
+    this.badT = bad ? 0.6 : Math.max(0, this.badT - dt); // reste en mode gyroscope 0,6 s après un problème
+    this.camBad = this.badT > 0 && gyroOk;
+    this.fused.multiply(this.camBad ? dGyro : dCam).normalize();
+    // recalage de la verticale (référence : caméra si fiable, sinon capteurs)
+    const ref = this.camBad ? this.rel : cam;
+    const e = q3.copy(ref).multiply(q0.copy(this.fused).invert());
+    const v = Y.clone().applyQuaternion(e.invert());
+    const T = q0.setFromUnitVectors(v, Y);
+    this.fused.premultiply(q2.identity().slerp(T, 1 - Math.exp(-dt / 0.6))).normalize();
+    this.prevCam.copy(cam); this.prevGyro.copy(this.rel);
+    return this.fused;
   }
 
   // fait correspondre la direction actuelle du regard avec l'azimut donné (radians, 0 = nord)

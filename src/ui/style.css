@@ -68,3 +68,6 @@ button.primary:disabled { opacity: 0.6; }
 @keyframes hgspin { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
 #tileLoad .bar { width: 90px; height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; overflow: hidden; }
 #tileLoad .bar i { display: block; height: 100%; width: 0; background: #ffd166; transition: width 0.3s; }
+
+.tbResults button.on { background: #2aa85a; border-color: #2aa85a; color: #fff; }
+.tbResults button:active, .tbList button:active { background: #f0962a; border-color: #f0962a; }

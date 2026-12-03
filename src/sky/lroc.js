@@ -9,6 +9,8 @@ const WMS0 = 'https://wms.im-ldi.com/?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&S
 // base : mosaïque WAC globale (toute la Lune, face cachée comprise, 100 m/pixel) ;
 // très forts zooms : images NAC (caméra haute résolution, ~0,5 à 1,5 m/pixel) là où elles existent
 const WAC = WMS0 + 'luna_wac_global';
+// face visible : mosaïque « Nearside no-slew » (24 000 × 24 000 pixels), servie beaucoup plus vite
+const NEAR = WMS0 + 'luna_wac_nearside_noslew';
 const NAC = WMS0 + 'luna_pds_nac_stamp';
 const NAC_LEVEL = 8; // tuiles de moins de 0,7° : images NAC
 const D2R = Math.PI / 180;
@@ -18,23 +20,35 @@ const MOON_KM = 1737.4;
 // Les images WAC sont des réflectances brutes, très sombres (moyenne ~35/255) : on les étire pour retrouver
 // la luminosité de la Lune vue à l'œil. Les images NAC, d'exposition variable, sont normalisées une à une.
 const TARGET = 0.16; // luminosité moyenne visée (linéaire), celle de la carte de base
-function loadTex(url, measure = false) {
-  return new Promise((ok, ko) => {
-    new THREE.TextureLoader().setCrossOrigin('anonymous').load(url, (t) => {
-      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true;
+// Téléchargement avec délai maximal : un serveur qui ne répond pas ne bloque plus la file d'attente
+// (la tuile est redemandée au passage suivant).
+function loadTex(url, measure = false, timeoutMs = 15000) {
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), timeoutMs);
+  return fetch(url, { signal: ctl.signal, mode: 'cors' })
+    .then((r) => { if (!r.ok || !/image/.test(r.headers.get('content-type') || 'image')) throw new Error('tuile'); return r.blob(); })
+    .then((b) => new Promise((ok, ko) => {
+      const img = new Image(), u = URL.createObjectURL(b);
+      img.onload = () => { URL.revokeObjectURL(u); ok(img); };
+      img.onerror = () => { URL.revokeObjectURL(u); ko(new Error('image')); };
+      img.src = u;
+    }))
+    .finally(() => clearTimeout(tm))
+    .then((img) => {
+      const t = new THREE.Texture(img);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true;
       if (measure) {
         try {
           const c = document.createElement('canvas'); c.width = c.height = 24;
-          const g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 24, 24);
+          const g = c.getContext('2d'); g.drawImage(img, 0, 0, 24, 24);
           const d = g.getImageData(0, 0, 24, 24).data;
           let sum = 0, n = 0;
           for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 765; if (v > 0.01 && v < 0.985) { sum += Math.pow(v, 2.2); n++; } }
           t.userData.meanLin = n ? sum / n : 0;
         } catch (e) { /* pas de mesure possible */ }
       }
-      ok(t);
-    }, undefined, ko);
-  });
+      return t;
+    });
 }
 
 export class MoonHiRes {
@@ -42,6 +56,7 @@ export class MoonHiRes {
     this.app = app;
     this.clock = 0;
     this.A = { state: 'idle', on: 0 };
+    this.uFull = { value: 0 };
     this.B = { state: 'idle', on: 0, box: null, pending: null, stableT: 0 };
   }
 
@@ -53,10 +68,14 @@ export class MoonHiRes {
     // niveau A
     if (diskPx > 350 && this.A.state === 'idle') {
       this.A.state = 'loading';
-      loadTex(`${WAC}&BBOX=-180,-90,180,90&WIDTH=4096&HEIGHT=2048`).then((t) => {
-        u.uHiA.value = t; u.uBoxA.value.set(-180 * D2R, -90 * D2R, 180 * D2R, 90 * D2R); this.A.state = 'ready';
-      }).catch(() => { this.A.state = 'error'; });
+      loadTex(`${NEAR}&BBOX=-90,-90,90,90&WIDTH=2048&HEIGHT=2048`, false, 30000).then((t) => {
+        u.uHiA.value = t; u.uBoxA.value.set(-90 * D2R, -90 * D2R, 90 * D2R, 90 * D2R); this.A.state = 'ready';
+      }).catch(() => { this.A.state = 'idle'; }); // réessai plus tard
     }
+    // Lune plus grande que l'écran : on montre la photo pleinement éclairée (même à la nouvelle lune)
+    const fullT = THREE.MathUtils.smoothstep(diskPx / Math.max(viewportW, viewportH), 0.95, 1.4);
+    this.uFull.value += THREE.MathUtils.clamp(fullT - this.uFull.value, -dt * 1.5, dt * 1.5);
+    u.uFullLit.value = this.uFull.value;
     if (this.A.state === 'ready') this.A.on += THREE.MathUtils.clamp((diskPx > 300 ? 1 : 0) - this.A.on, -dt, dt);
     u.uOnA.value = this.A.on;
     // tuiles de détail (comme une carte en ligne) au-delà de la résolution du niveau A
@@ -66,10 +85,10 @@ export class MoonHiRes {
   tileMaterial(tex, gain, nac = false) {
     const uLight = this.app.bodies.meshes.Moon.material.uniforms.uLight;
     return new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, uLight, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 } },
+      uniforms: { map: { value: tex }, uLight, uFull: this.uFull, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 } },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; uniform float uFull; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){
           vec3 h = texture2D(map, vUv).rgb;
           if (h.r + h.g + h.b < 0.0004) discard;
@@ -78,6 +97,7 @@ export class MoonHiRes {
           vec3 n = normalize(vN);
           float mu0 = max(dot(n, normalize(uLight)), 0.0), mu = max(dot(n, normalize(cameraPosition - vW)), 0.0);
           float diff = 2.0 * mu0 / (mu0 + mu + 1e-4) * smoothstep(0.0, 0.08, mu0 + 0.02) * 0.62 + mu0 * 0.4;
+          diff = mix(diff, 1.0, uFull);
           vec3 c = h * (diff * 1.15 + 0.02);
           c = mix(c, 0.75 + (c - 0.75) * 0.35, step(0.75, c)); // épaule douce : pas de blancs brûlés
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.01, min(e.x, e.y));
@@ -175,13 +195,14 @@ export class MoonHiRes {
     const lon0 = -180 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
     // file d'attente : le serveur NAC est lent (~15 s par tuile), on limite les requêtes simultanées
     const nac = L >= NAC_LEVEL;
-    const url = `${nac ? NAC : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=512&HEIGHT=512`;
+    const near = !nac && Math.abs(lon0) <= 85 && Math.abs(lon1) <= 85 && Math.abs(lat0) <= 85 && Math.abs(lat1) <= 85;
+    const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=512&HEIGHT=512`;
     this.queue = this.queue || { nac: 0, wac: 0 };
     const kind = nac ? 'nac' : 'wac', maxQ = nac ? 4 : 8;
     if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
     this.queue[kind]++;
     const done = () => { this.queue[kind]--; };
-    loadTex(url, true).finally(done).then((tex) => {
+    loadTex(url, true, nac ? 70000 : 15000).finally(done).then((tex) => {
       if (!this.tiles.has(key)) { tex.dispose(); return; }
       const ml = tex.userData.meanLin;
       // NAC : même luminosité moyenne que la tuile WAC qui la contient (pas de « patchwork » sombre/clair)
@@ -192,7 +213,7 @@ export class MoonHiRes {
         const pm = par && par.mesh && par.mesh.material.uniforms.map.value.userData.meanLin;
         if (pm > 0) target = pm * WAC_GAIN;
       }
-      const gain = nac ? THREE.MathUtils.clamp(ml > 0 ? target / ml : 1, 0.2, 12) : WAC_GAIN;
+      const gain = nac ? THREE.MathUtils.clamp(ml > 0 ? target / ml : 1, 0.2, 12) : near ? WAC_GAIN * 0.85 : WAC_GAIN;
       const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1.0004 + L * 0.0001), this.tileMaterial(tex, gain, nac));
       m.renderOrder = 7.05 + L * 0.01;
       m.frustumCulled = false;
