@@ -25,7 +25,7 @@ export class MoonWorld {
     const ms = Math.min(4096, app.renderer.capabilities.maxTextureSize);
     this.sun.shadow.mapSize.set(ms, ms);
     const sc = this.sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 90; sc.far = 220;
-    this.sun.shadow.bias = -0.00025; this.sun.shadow.normalBias = 0.0;
+    this.sun.shadow.bias = -0.0001; this.sun.shadow.normalBias = 0.02; // 2 cm : pas d'« acné » sur les surfaces courbes
     this.group.add(this.sun, this.sun.target);
     this.earthLight = new THREE.DirectionalLight(0xc9d3e2, 0.0);
     this.group.add(this.earthLight, this.earthLight.target);
@@ -122,7 +122,7 @@ export class MoonWorld {
   }
 
   collide(x, z, rad) {
-    for (const c of this.station.colliders) if (Math.hypot(x - c.x, z - c.z) < c.r + rad) return true;
+    if (Math.abs(x - 1) < 26 && Math.abs(z) < 14 && this.station.collide(x, z, rad)) return true;
     for (const c of this.rocks.colliders) if (c.s > 0.45 && Math.hypot(x - c.x, z - c.z) < c.r + rad * 0.6) return true;
     return false;
   }
@@ -130,9 +130,20 @@ export class MoonWorld {
   respawn() {
     if (this.inRover) this.exitRover(true);
     this.player.set(this.station.spawn.x, 0, this.station.spawn.z);
-    this.player.y = heightAt(this.player.x, this.player.z);
+    this.player.y = this.groundY(this.player.x, this.player.z);
     this.refreshGround(true);
   }
+
+  // entrer directement dans la station (pièce de vie)
+  enterStation() {
+    if (this.inRover) this.exitRover(true);
+    this.player.set(this.station.inside.x, 0, this.station.inside.z);
+    this.player.y = this.groundY(this.player.x, this.player.z);
+    this.refreshGround(true);
+  }
+
+  // hauteur du sol sous les pieds : plancher de la station ou terrain
+  groundY(x, z) { const f = this.station.floorAt(x, z); return f !== null ? f : heightAt(x, z); }
 
   walkToRover() {
     const f = this.rover.forward();
@@ -178,6 +189,7 @@ export class MoonWorld {
   }
 
   addPrint(pos, yaw, side) {
+    if (this.station.floorAt(pos.x, pos.z) !== null) return; // pas d'empreintes dans la station
     const r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const x = pos.x + r.x * side * 0.12, z = pos.z + r.z * side * 0.12;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + 0.012, z),
@@ -225,7 +237,15 @@ export class MoonWorld {
       if (!this.shadowCenter || Math.hypot(this.player.x - this.shadowCenter.x, this.player.z - this.shadowCenter.z) > 1) {
         this.shadowCenter = this.player.clone(); this.shadowDirty = true;
       }
-      const c = this.shadowCenter, sd = this.shadowSun;
+      // centre calé sur la grille des texels de la carte d'ombres : quand il se déplace, les bords des ombres
+      // ne « grouillent » pas (sinon les ombres de la station et des panneaux semblent clignoter)
+      const sd = this.shadowSun, c = this.shadowCenter.clone();
+      {
+        const tex = 60 / this.sun.shadow.mapSize.x;
+        const u = new THREE.Vector3(0, 1, 0).cross(sd).normalize(), v = sd.clone().cross(u);
+        const a = c.dot(u), b = c.dot(v);
+        c.addScaledVector(u, Math.round(a / tex) * tex - a).addScaledVector(v, Math.round(b / tex) * tex - b);
+      }
       this.sun.target.position.copy(c);
       this.sun.position.copy(c).addScaledVector(sd, 150);
       if (this.near.changed) { this.near.changed = false; this.forceShadow = true; }
@@ -310,7 +330,7 @@ export class MoonWorld {
           if (this.distSincePrint > STRIDE) { this.distSincePrint = 0; this.footStep(); }
         }
       }
-      this.player.y = heightAt(this.player.x, this.player.z);
+      this.player.y = this.groundY(this.player.x, this.player.z);
       const hop = Math.abs(Math.sin(this.bob)) * 0.05;
       // accroupissement : hauteur des yeux mesurée par les capteurs (touche C au clavier)
       const kc = this.app.head.keys.has('c');
@@ -324,6 +344,9 @@ export class MoonWorld {
       const down = THREE.MathUtils.smoothstep(-headPitch(qHead), 0.35, 0.8);
       this.app.crouchZoom = 1 + 1.6 * c * down;
     }
+    // station : portes automatiques et équipage
+    this.stClock = (this.stClock || 0) + dt;
+    if (this.station.update(dt, this.stClock, this.player, this.app.eye.y, (m) => this.app.showToast(m, 7000))) this.shadowDirty = true;
     this.refreshGround(false);
   }
 

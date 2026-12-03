@@ -32,8 +32,8 @@ const planetFS = `
     if (on <= 0.0 || u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) return c;
     vec3 h = texture2D(t, u).rgb;
     float e = smoothstep(0.0, 0.04, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)));
-    float valid = step(0.008, h.r + h.g + h.b); // pas de données = noir absolu seulement
-    return mix(c, pow(h, vec3(0.85)) * 1.55, on * e * valid);
+    float valid = step(0.0004, h.r + h.g + h.b); // pas de données = noir absolu seulement
+    return mix(c, h * 7.5, on * e * valid); // réflectance WAC brute, étirée (même gain que les tuiles)
   }
   float ringDensity(float r) { // r : rayon en rayons planétaires
     float x = (r - 1.24) / (2.27 - 1.24);

@@ -12,11 +12,28 @@ const WAC = WMS0 + 'luna_wac_global';
 const NAC = WMS0 + 'luna_pds_nac_stamp';
 const NAC_LEVEL = 8; // tuiles de moins de 0,7° : images NAC
 const D2R = Math.PI / 180;
+export const WAC_GAIN = 7.5;
 const MOON_KM = 1737.4;
 
-function loadTex(url) {
+// Les images WAC sont des réflectances brutes, très sombres (moyenne ~35/255) : on les étire pour retrouver
+// la luminosité de la Lune vue à l'œil. Les images NAC, d'exposition variable, sont normalisées une à une.
+const TARGET = 0.16; // luminosité moyenne visée (linéaire), celle de la carte de base
+function loadTex(url, measure = false) {
   return new Promise((ok, ko) => {
-    new THREE.TextureLoader().setCrossOrigin('anonymous').load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; ok(t); }, undefined, ko);
+    new THREE.TextureLoader().setCrossOrigin('anonymous').load(url, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true;
+      if (measure) {
+        try {
+          const c = document.createElement('canvas'); c.width = c.height = 24;
+          const g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 24, 24);
+          const d = g.getImageData(0, 0, 24, 24).data;
+          let sum = 0, n = 0;
+          for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 765; if (v > 0.01 && v < 0.985) { sum += Math.pow(v, 2.2); n++; } }
+          t.userData.meanLin = n ? sum / n : 0;
+        } catch (e) { /* pas de mesure possible */ }
+      }
+      ok(t);
+    }, undefined, ko);
   });
 }
 
@@ -31,7 +48,7 @@ export class MoonHiRes {
   update(dt, { fovRad, viewportW, viewportH }) {
     const app = this.app, mesh = app.bodies.meshes.Moon, b = app.sky.bodies.Moon;
     const u = mesh.material.uniforms;
-    if (!b || !mesh.visible) { u.uOnA.value = u.uOnB.value = 0; return; }
+    if (!b || !mesh.visible) { u.uOnA.value = u.uOnB.value = 0; this.progress = null; return; }
     const diskPx = b.angRadius * 2 * (viewportH / fovRad);
     // niveau A
     if (diskPx > 350 && this.A.state === 'idle') {
@@ -46,20 +63,23 @@ export class MoonHiRes {
     this.updateTiles(dt, mesh, b, fovRad, viewportH, viewportW);
   }
 
-  tileMaterial(tex) {
+  tileMaterial(tex, gain, nac = false) {
     const uLight = this.app.bodies.meshes.Moon.material.uniforms.uLight;
     return new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, uLight, uAlpha: { value: 0 } },
+      uniforms: { map: { value: tex }, uLight, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 } },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){
           vec3 h = texture2D(map, vUv).rgb;
-          if (h.r + h.g + h.b < 0.008) discard;
+          if (h.r + h.g + h.b < 0.0004) discard;
+          if (uNac > 0.5 && min(h.r, min(h.g, h.b)) > 0.93) discard; // NAC : zones sans image = blanc
+          h *= uGain;
           vec3 n = normalize(vN);
           float mu0 = max(dot(n, normalize(uLight)), 0.0), mu = max(dot(n, normalize(cameraPosition - vW)), 0.0);
           float diff = 2.0 * mu0 / (mu0 + mu + 1e-4) * smoothstep(0.0, 0.08, mu0 + 0.02) * 0.62 + mu0 * 0.4;
-          vec3 c = pow(h, vec3(0.9)) * 1.3 * (diff * 1.05 + 0.012);
+          vec3 c = h * (diff * 1.15 + 0.02);
+          c = mix(c, 0.75 + (c - 0.75) * 0.35, step(0.75, c)); // épaule douce : pas de blancs brûlés
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.01, min(e.x, e.y));
           gl_FragColor = vec4(c, uAlpha * edge);
         }`,
@@ -97,23 +117,37 @@ export class MoonHiRes {
       if (box) {
         // niveau demandé + (aux forts zooms) le niveau WAC le plus fin, en dessous, comme filet de sécurité
         const levels = L >= NAC_LEVEL ? [NAC_LEVEL - 1, L] : [L];
+        const [x0, y0, x1, y1] = box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        const todo = [];
         for (const LL of levels) {
           const span = 180 / 2 ** LL;
-          const [x0, y0, x1, y1] = box;
           for (let ty = Math.floor((y0 + 90) / span); ty <= Math.floor((y1 + 90 - 1e-9) / span); ty++)
             for (let tx = Math.floor((x0 + 180) / span); tx <= Math.floor((x1 + 180 - 1e-9) / span); tx++) {
               if (tx < 0 || ty < 0 || tx >= 2 ** (LL + 1) || ty >= 2 ** LL) continue;
               const key = `${LL}/${tx}/${ty}`;
               this.wanted.add(key);
-              if (!this.tiles.has(key)) this.loadTile(mesh, key, LL, tx, ty, span);
+              if (!this.tiles.has(key)) {
+                // priorité : niveau grossier d'abord (rapide), puis les tuiles du centre de la vue
+                const d = Math.hypot(-180 + (tx + 0.5) * span - cx, -90 + (ty + 0.5) * span - cy) / span;
+                todo.push([LL * 1000 + d, key, LL, tx, ty, span]);
+              }
             }
         }
+        todo.sort((a, b) => a[0] - b[0]);
+        for (const [, key, LL, tx, ty, span] of todo) this.loadTile(mesh, key, LL, tx, ty, span);
       }
       // mémoire : au plus 80 tuiles
       if (this.tiles.size > 80) {
         const old = [...this.tiles.entries()].filter(([k]) => !this.wanted.has(k)).sort((a, c) => a[1].used - c[1].used);
         for (const [k, t] of old.slice(0, this.tiles.size - 80)) { if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); } this.tiles.delete(k); }
       }
+    }
+    // avancement du chargement (sablier) : tuiles voulues déjà reçues
+    {
+      let tot = 0, ok = 0;
+      if (active && this.wanted) for (const k of this.wanted) { tot++; const t = this.tiles.get(k); if (t && t.mesh) ok++; }
+      if (this.A.state === 'loading') { tot++; }
+      this.progress = { total: tot, done: ok };
     }
     // fondu : tuiles voulues visibles, les autres s'effacent (les niveaux plus grossiers restent dessous)
     const now = performance.now();
@@ -143,13 +177,23 @@ export class MoonHiRes {
     const nac = L >= NAC_LEVEL;
     const url = `${nac ? NAC : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=512&HEIGHT=512`;
     this.queue = this.queue || { nac: 0, wac: 0 };
-    const kind = nac ? 'nac' : 'wac', maxQ = nac ? 3 : 6;
+    const kind = nac ? 'nac' : 'wac', maxQ = nac ? 4 : 8;
     if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
     this.queue[kind]++;
     const done = () => { this.queue[kind]--; };
-    loadTex(url).finally(done).then((tex) => {
+    loadTex(url, true).finally(done).then((tex) => {
       if (!this.tiles.has(key)) { tex.dispose(); return; }
-      const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1.0004 + L * 0.0001), this.tileMaterial(tex));
+      const ml = tex.userData.meanLin;
+      // NAC : même luminosité moyenne que la tuile WAC qui la contient (pas de « patchwork » sombre/clair)
+      let target = TARGET;
+      if (nac) {
+        const k = 2 ** (L - (NAC_LEVEL - 1));
+        const par = this.tiles.get(`${NAC_LEVEL - 1}/${Math.floor(tx / k)}/${Math.floor(ty / k)}`);
+        const pm = par && par.mesh && par.mesh.material.uniforms.map.value.userData.meanLin;
+        if (pm > 0) target = pm * WAC_GAIN;
+      }
+      const gain = nac ? THREE.MathUtils.clamp(ml > 0 ? target / ml : 1, 0.2, 12) : WAC_GAIN;
+      const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1.0004 + L * 0.0001), this.tileMaterial(tex, gain, nac));
       m.renderOrder = 7.05 + L * 0.01;
       m.frustumCulled = false;
       m.visible = false;

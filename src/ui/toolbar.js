@@ -201,7 +201,8 @@ export class Toolbar {
     if (moon) {
       p.append(h('div', { class: 'row wrap' },
         h('button', { onclick: () => { app.moon.inRover ? app.moon.exitRover() : (app.moon.walkToRover(), app.moon.enterRover()); this.render(); } }, app.moon && app.moon.inRover ? 'Descendre de la jeep' : '🚙 Monter dans la jeep'),
-        h('button', { onclick: () => app.moon.respawn() }, 'Retour à la station'),
+        h('button', { onclick: () => app.moon.enterStation() }, '🏠 Entrer dans la station'),
+        h('button', { onclick: () => app.moon.respawn() }, 'Devant la station'),
         h('button', { onclick: () => { app.switchMode('earth'); this.render(); } }, '🌍 Revenir sur Terre')));
       p.append(h('p', { class: 'hint' }, 'Clavier : Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, C pour s\'accroupir.'));
     }

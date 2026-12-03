@@ -58,3 +58,13 @@ button.primary:disabled { opacity: 0.6; }
 .tbResults, .tbList { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
 .tbResults button, .tbList button { text-align: left; }
 #tbMap { height: 240px; border-radius: 10px; margin-top: 8px; }
+
+/* zoom et chargement des images de la Lune (mode 2D) */
+#zoomInfo { position: fixed; right: 12px; bottom: 12px; z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-size: 0.85rem; color: #e8eefc; }
+#zoomInfo > span { background: rgba(10,20,40,0.82); border: 1px solid rgba(140,170,230,0.25); border-radius: 9px; padding: 5px 10px; }
+#zoomPct { font-weight: 700; font-variant-numeric: tabular-nums; }
+#tileLoad { display: none; align-items: center; gap: 8px; }
+#tileLoad .hg { display: inline-block; animation: hgspin 1.6s ease-in-out infinite; }
+@keyframes hgspin { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+#tileLoad .bar { width: 90px; height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; overflow: hidden; }
+#tileLoad .bar i { display: block; height: 100%; width: 0; background: #ffd166; transition: width 0.3s; }

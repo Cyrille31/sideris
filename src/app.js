@@ -70,11 +70,10 @@ export class App {
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
-      this.locked = false;
       this.zoomBy(Math.exp(-e.deltaY * 0.0015));
       if (!state.stereo) this.zoom = this.zoomTarget;
     }, { passive: false });
-    this.head.onPinch = (r) => { if (!state.stereo) { this.target = this.target && !this.target.auto ? this.target : null; this.locked = false; this.zoomBy(r); this.zoom = this.zoomTarget; } };
+    this.head.onPinch = (r) => { if (!state.stereo) { this.target = this.target && !this.target.auto ? this.target : null; this.zoomBy(r); this.zoom = this.zoomTarget; } };
   }
 
   get simDate() { return new Date(this.simTime); }
@@ -252,7 +251,19 @@ export class App {
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
   }
 
-  zoomBy(f) { this.manualZoom = THREE.MathUtils.clamp(this.manualZoom * f, 1, 60000); if (!this.locked) this.zoomTarget = this.manualZoom; }
+  // zoom manuel. En 2D on peut dézoomer en dessous de 100 % (champ plus large) ; en passant 100 %,
+  // le zoom marque un petit arrêt (cran) pour qu'on puisse s'y arrêter facilement.
+  zoomBy(f) {
+    const now = performance.now();
+    const minZ = state.stereo ? 1 : 0.35;
+    const old = this.target ? this.zoom : this.manualZoom;
+    let z = THREE.MathUtils.clamp(old * f, minZ, 60000);
+    if (this.detentUntil && now < this.detentUntil) z = 1;
+    else if ((old > 1.0001 && z < 1) || (old < 0.9999 && z > 1)) { z = 1; this.detentUntil = now + 600; }
+    this.manualZoom = z;
+    if (this.target) this.userZoomed = true; // la cible reste suivie, mais c'est l'utilisateur qui règle le zoom
+    this.zoomTarget = z;
+  }
 
   // mode 2D : toucher un bouton du menu, ou un astre pour l'identifier
   handleTapAt({ x, y }) {
@@ -364,7 +375,7 @@ export class App {
     }));
   }
 
-  setTarget(t) { this.target = t; this.locked = false; this.menu.build(); }
+  setTarget(t) { this.target = t; this.locked = false; this.userZoomed = false; this.menu.build(); }
 
   // ---------- boucle ----------
   start() {
@@ -434,7 +445,7 @@ export class App {
     this.head.zoomScale = 1 / this.zoom;
 
     const fov0 = state.fov;
-    const fov = 2 * Math.atan(Math.tan((fov0 * D2R) / 2) / this.zoom) / D2R;
+    const fov = Math.min(150, 2 * Math.atan(Math.tan((fov0 * D2R) / 2) / this.zoom) / D2R);
     const stereo = state.stereo;
     const xrT = xr && xr.active ? xr.target : null;
     const W = xrT ? xrT.width : this.renderer.domElement.width, H = xrT ? xrT.height : this.renderer.domElement.height;
@@ -528,6 +539,32 @@ export class App {
     r.setScissorTest(false);
     this.tap = false;
     this.updateStarCap();
+    this.updateZoomInfo();
+  }
+
+  // pourcentage de zoom et sablier de chargement des images LROC de la Lune
+  updateZoomInfo() {
+    const now = performance.now();
+    if (now - (this.ziT || 0) < 200) return;
+    this.ziT = now;
+    const el = this.ziEl || (this.ziEl = { box: document.getElementById('zoomInfo'), pct: document.getElementById('zoomPct'), load: document.getElementById('tileLoad'), txt: document.getElementById('tileTxt'), bar: document.getElementById('tileBar') });
+    if (!el.box) return;
+    const pr = this.lroc && this.lroc.progress;
+    const loading = !!(pr && pr.total > 0 && pr.done < pr.total);
+    const pctTxt = `${Math.round(this.zoom * 100).toLocaleString('fr-FR')} %`;
+    if (state.stereo) {
+      el.box.style.display = 'none';
+      if (loading && this.zoom > 3 && now - (this.ziToastT || 0) > 1000) { this.ziToastT = now; this.showToast(`⏳ Images de la Lune : ${Math.round(100 * pr.done / pr.total)} % — zoom ${pctTxt}`, 1300); }
+      return;
+    }
+    const show = Math.abs(this.zoom - 1) > 0.01 || loading;
+    el.box.style.display = show && this.started !== false ? 'flex' : 'none';
+    el.pct.textContent = `🔍 Zoom ${pctTxt}`;
+    el.load.style.display = loading ? 'flex' : 'none';
+    if (loading) {
+      el.txt.textContent = `Images LROC : ${pr.done}/${pr.total}`;
+      el.bar.style.width = `${Math.round(100 * pr.done / pr.total)}%`;
+    }
   }
 
   // « nombre maximum d'étoiles à l'écran » : toutes les 0,4 s, on cherche la magnitude de la N-ième étoile
@@ -594,7 +631,9 @@ export class App {
       if (this.locked && (off > 9 || (state.stereo && pitch < -0.45))) this.locked = false;
     } else this.locked = false;
     const fov0 = state.fov * D2R;
-    if (this.locked) {
+    if (this.locked && this.userZoomed && !state.stereo) {
+      this.zoomTarget = this.manualZoom; // cible suivie, zoom choisi à la molette / aux doigts
+    } else if (this.locked) {
       this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 60000);
     } else {
       if (state.mode === 'moon') this.zoomTarget = this.menuOpen ? 1 : this.manualZoom * (this.crouchZoom || 1);

@@ -86,6 +86,7 @@ const INTENTS = {
   earth: { need: null, ex: ['retourne sur terre', 'rentre sur terre', 'ramene moi sur terre', 'retour sur la terre', 'reviens sur terre', 'retour sur terre', 'mode terre', 'rentrer a la maison', 'je veux rentrer sur terre'] },
   roverIn: { need: null, ex: ['monte dans la jeep', 'en voiture', 'je veux conduire', 'prends la jeep', 'monte dans le rover', 'conduis la jeep', 'je monte', 'monter dans la jeep', 'on prend la jeep', 'installe moi dans la jeep'] },
   roverOut: { need: null, ex: ['descends de la jeep', 'sors de la jeep', 'je descends', 'descendre', 'sortir de la jeep', 'quitte la jeep', 'descends du rover', 'je veux marcher'] },
+  enterBase: { need: null, ex: ['entre dans la station', 'rentre dans la station', 'va dans la station', 'a l interieur', 'entre dans la base', 'va a l interieur', 'je veux entrer', 'visite la station', 'montre l interieur de la station', 'va dans le laboratoire', 'va dans la cuisine'] },
   station: { need: null, ex: ['retour a la station', 'retourne a la base', 'ramene moi a la station', 'rentre a la station', 'va a la station', 'retour a la base', 'retourne a la station'] },
   toRover: { need: null, ex: ['va a la jeep', 'rejoins la jeep', 'amene moi a la jeep', 'ou est la jeep', 'emmene moi a la jeep', 'va au rover'] },
   north: { need: null, ex: ['cale le nord', 'le nord est devant moi', 'recale le nord', 'recentre', 'le nord est ici', 'regle le nord', 'calibre la boussole', 'je regarde le nord'] },
@@ -332,6 +333,7 @@ export class Voice {
       case 'earth': if (!moon) return ok('Vous êtes déjà sur Terre.'); app.switchMode('earth'); return ok('Retour sur Terre.');
       case 'roverIn': if (!moon || !app.moon) return ok('La jeep est sur la Lune.'); if (!app.moon.inRover) { app.moon.walkToRover(); app.moon.enterRover(); } return ok('Vous êtes dans la jeep. Le pavé devant vous sert à conduire.');
       case 'roverOut': if (moon && app.moon && app.moon.inRover) { app.moon.exitRover(); return ok('Vous êtes descendu de la jeep.'); } return ok("Vous n'êtes pas dans la jeep.");
+      case 'enterBase': if (!moon || !app.moon) return ok('La station est sur la Lune : dites « va sur la Lune ».'); app.moon.enterStation(); return ok('Vous êtes dans la station. Le laboratoire est à droite, les chambres à gauche.');
       case 'station': if (!moon || !app.moon) return ok('La station est sur la Lune.'); app.moon.respawn(); return ok('Retour à la station.');
       case 'toRover': if (!moon || !app.moon) return ok('La jeep est sur la Lune.'); app.moon.walkToRover(); return ok('Vous êtes à côté de la jeep.');
       case 'north': app.head.alignYawTo(0); return ok('Le nord est maintenant devant vous.');

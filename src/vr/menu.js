@@ -66,7 +66,8 @@ export class VRMenu {
         toggle('ecliptic', 'Écliptique'),
         toggle('milkyWay', 'Voie lactée'),
         toggle('planets', 'Planètes'),
-        moon ? { id: 'station', label: 'Retour à\nla station', onClick: () => app.moon && app.moon.respawn() } : toggle('ground', 'Sol (Terre)'),
+        moon ? (() => { const ins = app.moon && app.moon.station.isInside(app.moon.player.x, app.moon.player.z);
+          return { id: 'station', label: ins ? 'Sortir de\nla station' : 'Entrer dans\nla station', onClick: () => { if (!app.moon) return; ins ? app.moon.respawn() : app.moon.enterStation(); this.build(); } }; })() : toggle('ground', 'Sol (Terre)'),
         moon ? { id: 'jeep', label: app.moon && app.moon.inRover ? 'Descendre\nde la jeep' : 'Aller à\nla jeep', onClick: () => { app.moon && (app.moon.inRover ? app.moon.exitRover() : app.moon.walkToRover()); this.build(); } } : toggle('atmosphere', 'Atmosphère'),
         toggle('dso', 'Galaxies &\nnébuleuses'),
         toggle('dsoNames', 'Noms galaxies\n& nébuleuses'),
