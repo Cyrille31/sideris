@@ -5,7 +5,7 @@ import { HeadTracker } from './vr/head.js';
 import { ARTracker } from './vr/artrack.js';
 
 import { CITIES, TOGGLES } from './ui/lists.js';
-import { Toolbar } from './ui/toolbar.js';
+import { Toolbar, claudeKeyField } from './ui/toolbar.js';
 
 const $ = (id) => document.getElementById(id);
 const app = new App($('view'));
@@ -28,6 +28,35 @@ function setupForm() {
     setState({ lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4), placeName: 'Ma position' });
     $('lat').value = state.lat; $('lon').value = state.lon; city.value = '';
   }, () => toast('Position indisponible'));
+  // lieu tapé librement : coordonnées ou recherche OpenStreetMap (Nominatim)
+  const placeRes = $('placeRes');
+  const pickPlace = (lat, lon, name) => {
+    setState({ lat: +(+lat).toFixed(4), lon: +(+lon).toFixed(4), placeName: name });
+    $('lat').value = state.lat; $('lon').value = state.lon; city.value = '';
+    placeRes.innerHTML = ''; $('placeQ').value = name;
+  };
+  const placeSearch = async () => {
+    const text = $('placeQ').value.trim();
+    placeRes.innerHTML = '';
+    if (!text) return;
+    const c = text.replace(/[°NnEe]/g, ' ').match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[;, ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+    if (c) { const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.'); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return pickPlace(la, lo, `${la}°, ${lo}°`); }
+    placeRes.textContent = 'Recherche…';
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=${encodeURIComponent(text)}`);
+      const js = await r.json();
+      placeRes.innerHTML = '';
+      if (!js.length) { placeRes.textContent = 'Aucun lieu trouvé.'; return; }
+      for (const x of js) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = x.display_name;
+        b.onclick = () => pickPlace(x.lat, x.lon, x.display_name.split(',')[0]);
+        placeRes.append(b);
+      }
+    } catch (e) { placeRes.textContent = 'Recherche en ligne indisponible.'; }
+  };
+  $('placeGo').onclick = placeSearch;
+  $('placeQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); placeSearch(); } });
+  if (state.placeName && ci < 0) $('placeQ').value = state.placeName;
   $('moonSite').innerHTML = Object.entries(MOON_SITES).map(([k, s]) => `<option value="${k}">${s.name}</option>`).join('');
   $('moonSite').value = state.moonSite;
   $('moonSite').onchange = () => setState({ moonSite: $('moonSite').value });
@@ -77,7 +106,7 @@ function setupForm() {
   range('dwell', 'dwell', (v) => v.toFixed(1));
   $('cursorDist').value = String(state.cursorDist);
   $('cursorDist').onchange = () => setState({ cursorDist: +$('cursorDist').value });
-  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
+  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn', 'autoZoom']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
   const dbtn = [...$('displaySeg').querySelectorAll('button')];
   const drefresh = () => { dbtn.forEach((b) => b.classList.toggle('on', (b.dataset.v === 'vr') === state.stereo)); $('sensors2dRow').style.display = state.stereo ? 'none' : ''; };
   dbtn.forEach((b) => { b.onclick = () => { setState({ stereo: b.dataset.v === 'vr' }); drefresh(); }; });
@@ -88,6 +117,13 @@ function setupForm() {
   });
   $('arTracking').checked = state.arTracking;
   $('arTracking').onchange = () => setState({ arTracking: $('arTracking').checked });
+  $('claudeKeyBox').append(claudeKeyField((tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+    if (tag === 'button') e.type = 'button';
+    return e;
+  }, (m) => toast(m)));
   $('sensors2d').checked = state.sensors2d;
   $('sensors2d').onchange = () => setState({ sensors2d: $('sensors2d').checked });
 }
@@ -133,10 +169,11 @@ async function launch() {
   }
   keepAwake();
   await HeadTracker.requestPermission();
-  if (state.voice) {
-    if (app.voice.start()) toast('🎤 Commandes vocales actives : « où est Jupiter », « zoom sur Saturne »…', 5000);
-  }
-  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ }
+  if (state.voice) app.voice.start();
+  // plein écran seulement dans le casque (et pas pour l'application installée, déjà en plein écran) :
+  // le navigateur afficherait sinon « pour quitter le plein écran… »
+  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  if (state.stereo && !installed) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ } }
   try { if (state.stereo) await screen.orientation.lock('landscape'); } catch (e) { /* non supporté */ }
   // date
   if (state.dateMode === 'custom' && state.customDate) app.simTime = new Date(state.customDate).getTime();
@@ -155,7 +192,6 @@ async function launch() {
   app.resize();
   if (!running) { if (!arStarted) app.start(); running = true; }
   if (arStarted) toast('Suivi par la caméra actif : déplacez-vous et accroupissez-vous réellement.', 5000);
-  if (!state.stereo || !('DeviceOrientationEvent' in window) || !matchMedia('(pointer: coarse)').matches) toast(state.stereo ? 'Glissez la souris pour regarder. Baissez les yeux (flèche ↓) pour le menu.' : 'Un doigt pour déplacer, deux doigts pour zoomer, touchez un astre pour l\'identifier. Faites glisser vers le haut pour voir le menu sous l\'horizon.', 6000);
 }
 
 let toolbar = null;

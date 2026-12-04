@@ -142,6 +142,13 @@ export class MoonWorld {
     this.refreshGround(true);
   }
 
+  // membre d'équipage le plus proche (à moins de maxDist mètres), ou null
+  nearestCrew(maxDist = 4) {
+    let best = null, bd = maxDist;
+    for (const c of this.station.crew) { const d = Math.hypot(this.player.x - c.x, this.player.z - c.z); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+
   // hauteur du sol sous les pieds : plancher de la station ou terrain
   groundY(x, z) { const f = this.station.floorAt(x, z); return f !== null ? f : heightAt(x, z); }
 
@@ -233,7 +240,7 @@ export class MoonWorld {
     // (Soleil déplacé de plus de 0,05°, joueur à plus de 1 m du centre, jeep en mouvement,
     // nouveaux cailloux). Sinon elle reste identique d'une image à l'autre : aucun scintillement.
     {
-      if (!this.shadowSun || this.shadowSun.angleTo(sunDir) > 0.0009) { this.shadowSun = sunDir.clone(); this.shadowDirty = true; }
+      if (!this.shadowSun || this.shadowSun.angleTo(sunDir) > 0.0025) { this.shadowSun = sunDir.clone(); this.shadowDirty = true; }
       if (!this.shadowCenter || Math.hypot(this.player.x - this.shadowCenter.x, this.player.z - this.shadowCenter.z) > 1) {
         this.shadowCenter = this.player.clone(); this.shadowDirty = true;
       }

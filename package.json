@@ -1,6 +1,6 @@
 {
   "name": "sideris",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Planétarium 3D VR (Terre et Lune) pour casque de téléphone",
   "scripts": {
     "dev": "vite",
@@ -19,6 +19,7 @@
   },
   "homepage": "https://github.com/Cyrille31/sideris#readme",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "astronomy-engine": "^2.1.19",
     "leaflet": "^1.9.4",
     "satellite.js": "^5.0.0",

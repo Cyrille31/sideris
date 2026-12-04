@@ -45,6 +45,10 @@ const DEFAULTS = {
   eyeHeight: 1.7,           // hauteur des yeux au-dessus du sol (m)           // suivre l'accroupissement (Lune)
   dwell: 1.4,               // secondes de fixation pour « cliquer »
   sunUpOnMoon: true,
+  moonTimeSpeed: 3600,      // vitesse du temps à l'arrivée sur la Lune (1 h par seconde)
+  autoZoom: false,          // zoom automatique sur l'objet recherché ou fixé
+  claudeKey: '',            // clé API Claude (dialogue avec l'équipage), stockée sur l'appareil
+  crewVoice: true,          // réponses de l'équipage lues à voix haute
 };
 
 const KEY = 'sideris.settings.v1';

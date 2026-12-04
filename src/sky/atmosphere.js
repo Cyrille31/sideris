@@ -26,7 +26,7 @@ export function buildSkyDome() {
         float az = max(dot(hs, hd), 0.0);
         float low = pow(1.0 - dd.y, 6.0);
         col = mix(col, vec3(1.25, 0.55, 0.22), tw * low * (0.3 + 0.7 * az * az));
-        gl_FragColor = vec4(col * L, 1.0);
+        gl_FragColor = vec4(col * L * uSkyDim, 1.0);
       }`,
     side: THREE.BackSide, depthTest: false, depthWrite: false, transparent: true,
   });

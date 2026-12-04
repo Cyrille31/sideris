@@ -60,17 +60,18 @@ export class HeadTracker {
     //  - deux doigts : pincer pour zoomer ;
     //  - toucher bref : clic à cet endroit (onTap).
     const ptrs = new Map();
-    let pinch0 = null, downT = 0, moved = 0;
+    let pinch0 = null, mid0 = null, downT = 0, moved = 0;
+    const two = () => { const [p, q] = [...ptrs.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' && !this.touchLook) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 1) { downT = performance.now(); moved = 0; }
-      if (ptrs.size === 2) { const [p, q] = [...ptrs.values()]; pinch0 = Math.hypot(p.x - q.x, p.y - q.y); }
+      if (ptrs.size === 2) { const t = two(); pinch0 = t.d; mid0 = t; }
     });
     const up = (e) => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.delete(e.pointerId);
-      if (ptrs.size < 2) pinch0 = null;
+      if (ptrs.size < 2) { pinch0 = null; mid0 = null; }
       if (ptrs.size === 0 && moved < 10 && performance.now() - downT < 400) { this.dragged = false; this.onTap && this.onTap(e.clientX, e.clientY, e.pointerType); }
       else if (ptrs.size === 0) this.dragged = true;
     };
@@ -82,24 +83,41 @@ export class HeadTracker {
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       prev.x = e.clientX; prev.y = e.clientY;
       moved += Math.abs(dx) + Math.abs(dy);
+      if (moved >= 10 && this.onDragStart) this.onDragStart();
       if (ptrs.size === 2 && pinch0) {
-        const [p, q] = [...ptrs.values()];
-        const d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d > 10) { this.onPinch && this.onPinch(d / pinch0); pinch0 = d; }
+        // deux doigts : zoom (écartement) ET déplacement (milieu des doigts) en même temps
+        const t = two();
+        this.pan(t.x - mid0.x, t.y - mid0.y);
+        mid0 = t;
+        if (t.d > 10 && Math.abs(t.d / pinch0 - 1) > 0.002) { this.onPinch && this.onPinch(t.d / pinch0, t.x, t.y); pinch0 = t.d; }
         return;
       }
       if (ptrs.size !== 1) return;
-      // on « attrape » le ciel : il suit le doigt
-      const k = (this.fovRad || 1.4) / (window.innerHeight || 800);
-      if (this.sensor && this.hasRel && this.useSensors) this.yawOffset += dx * k;
-      else {
-        this.mouse.yaw += dx * k;
-        this.mouse.pitch = THREE.MathUtils.clamp(this.mouse.pitch + dy * k, -1.55, 1.55);
-      }
+      this.pan(dx, dy);
     });
     this.keys = new Set();
     window.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+  }
+
+  // on « attrape » le ciel : il suit le doigt
+  pan(dx, dy) {
+    const k = (this.fovRad || 1.4) / (window.innerHeight || 800);
+    if (this.sensor && this.hasRel && this.useSensors) this.yawOffset += dx * k;
+    else {
+      this.mouse.yaw += dx * k;
+      this.mouse.pitch = THREE.MathUtils.clamp(this.mouse.pitch + dy * k, -1.55, 1.55);
+    }
+  }
+
+  // zoom d'un facteur r autour du point (x, y) de l'écran : ce point reste sous les doigts / la souris
+  // (fovRad est encore le champ d'avant le zoom)
+  zoomAbout(x, y, r) {
+    if (!(r > 0) || Math.abs(r - 1) < 1e-6 || (this.sensor && this.hasRel && this.useSensors)) return;
+    const k = (this.fovRad || 1.4) / (window.innerHeight || 800);
+    const f = 1 - 1 / r;
+    this.mouse.yaw -= (x - window.innerWidth / 2) * k * f;
+    this.mouse.pitch = THREE.MathUtils.clamp(this.mouse.pitch - (y - window.innerHeight / 2) * k * f, -1.55, 1.55);
   }
 
   startSensors() {

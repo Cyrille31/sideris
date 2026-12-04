@@ -27,7 +27,7 @@ button.primary:disabled { opacity: 0.6; }
 .hint { color: var(--muted); font-size: 0.85rem; display: block; margin: 6px 0 0; }
 .center { text-align: center; }
 .credits { color: #5d6f99; font-size: 0.75rem; text-align: center; }
-#exitBtn { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; display: none; background: rgba(0,0,0,0.4); color: #fff; border: 1px solid #555; border-radius: 8px; font-size: 1.2rem; padding: 4px 12px; }
+#exitBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); z-index: 4; display: none; background: rgba(0,0,0,0.4); color: #fff; border: 1px solid #555; border-radius: 8px; font-size: 1.2rem; padding: 4px 12px; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 6; background: rgba(10,20,40,0.9); color: #fff; padding: 8px 14px; border-radius: 10px; display: none; font-size: 0.9rem; }
 
 /* ---- barre d'outils du mode 2D ---- */
@@ -60,7 +60,7 @@ button.primary:disabled { opacity: 0.6; }
 #tbMap { height: 240px; border-radius: 10px; margin-top: 8px; }
 
 /* zoom et chargement des images de la Lune (mode 2D) */
-#zoomInfo { position: fixed; right: 12px; bottom: 12px; z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-size: 0.85rem; color: #e8eefc; }
+#zoomInfo { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-size: 0.85rem; color: #e8eefc; }
 #zoomInfo > span { background: rgba(10,20,40,0.82); border: 1px solid rgba(140,170,230,0.25); border-radius: 9px; padding: 5px 10px; }
 #zoomPct { font-weight: 700; font-variant-numeric: tabular-nums; }
 #tileLoad { display: none; align-items: center; gap: 8px; }
@@ -71,3 +71,10 @@ button.primary:disabled { opacity: 0.6; }
 
 .tbResults button.on { background: #2aa85a; border-color: #2aa85a; color: #fff; }
 .tbResults button:active, .tbList button:active { background: #f0962a; border-color: #f0962a; }
+
+.tbButtons button.tbPause { min-width: 40px; padding: 6px 8px; font-size: 1.15rem; justify-content: center; }
+#tbPanel .chatOut { margin: 6px 0; padding: 8px 10px; border-radius: 9px; background: rgba(40,60,110,0.35); color: #fff3c8; font-size: 0.92rem; min-height: 1.2em; }
+#launcher input[type=password], #launcher input[type=search] { width: 100%; margin-top: 4px; padding: 10px; font-size: 1rem; border-radius: 10px; border: 1px solid var(--line); background: #0a1124; color: var(--text); }
+#tbPanel input[type=password] { flex: 1; min-width: 0; padding: 7px; border-radius: 8px; border: 1px solid #2c3d6b; background: #0a1124; color: #e4ecff; font-size: 0.92rem; }
+.placeRes { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; color: var(--muted); font-size: 0.85rem; }
+.placeRes button { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #13214a; color: var(--text); font-size: 0.9rem; }

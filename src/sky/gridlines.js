@@ -1,0 +1,224 @@
+// Grilles graduées (équatoriale en heures / degrés, azimutale en degrés).
+// Les lignes sont calculées dans un shader : l'espacement s'adapte au zoom et des sous-graduations
+// apparaissent en fondu quand on grossit (jusqu'à la seconde d'arc). Les valeurs sont écrites le long
+// des lignes proches du centre de la vue.
+import * as THREE from 'three';
+import { SKY_R } from './stars.js';
+import { state } from '../state.js';
+
+const R = SKY_R * 0.97;
+const D = Math.PI / 180;
+// pas possibles (degrés), du plus grossier au plus fin
+const STEPS = {
+  eqLon: [15, 7.5, 2.5, 1.25, 0.25, 0.125, 1 / 24, 1 / 48, 1 / 240], // 1 h, 30 min, 10 min, 5 min, 1 min, 30 s, 10 s, 5 s, 1 s
+  lat: [10, 5, 1, 0.5, 1 / 6, 1 / 12, 1 / 60, 1 / 120, 1 / 360, 1 / 3600],
+  azLon: [15, 5, 1, 0.5, 1 / 6, 1 / 12, 1 / 60, 1 / 120, 1 / 360, 1 / 3600],
+};
+
+const VS = /* glsl */`varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FS = /* glsl */`
+  precision highp float;
+  varying vec3 vP;
+  uniform vec3 uColor, uEqColor;
+  uniform float uOpacity, uPx, uLon0, uLat0, uLonMaj, uLonMin, uLatMaj, uLatMin, uMinA, uW;
+  const float PI = 3.14159265;
+  float wrapA(float a) { return a - 2.0 * PI * floor((a + PI) / (2.0 * PI)); }
+  // couverture d'une ligne de largeur w pixels, à la distance angulaire d (radians)
+  float line(float d, float w) { float p = d / uPx; return 1.0 - smoothstep(w * 0.5, w * 0.5 + 1.0, p); }
+  float near(float x, float s) { return abs(x - s * floor(x / s + 0.5)); }
+  void main() {
+    vec3 d = normalize(vP);
+    float lat = asin(clamp(d.y, -1.0, 1.0));
+    float cl = max(cos(lat), 1e-4);
+    float lon = wrapA(atan(-d.z, d.x) - uLon0);   // relatif au centre de la vue : bonne précision
+    float la = lat - uLat0;
+    // méridiens : estompés quand ils se resserrent près des pôles
+    float spMaj = uLonMaj * cl / uPx, spMin = uLonMin * cl / uPx;
+    float a = line(near(lon, uLonMaj) * cl, uW) * smoothstep(6.0, 18.0, spMaj) * 0.55;
+    a = max(a, line(near(lon, uLonMin) * cl, uW * 0.8) * uMinA * smoothstep(6.0, 18.0, spMin) * 0.35);
+    // parallèles
+    a = max(a, line(near(la, uLatMaj), uW) * 0.55);
+    a = max(a, line(near(la, uLatMin), uW * 0.8) * uMinA * 0.35);
+    // équateur / horizon
+    float e = line(abs(lat), uW * 1.8) * 0.85;
+    vec3 col = mix(uColor * a, uEqColor * e, step(a, e));
+    float A = max(a, e) * uOpacity;
+    if (A < 0.004) discard;
+    gl_FragColor = vec4(col / max(max(a, e), 1e-3) * A, 1.0);
+  }`;
+
+// étiquettes dynamiques : chacune a sa petite texture redessinée quand le texte change
+class DynLabels {
+  constructor(n, color) {
+    this.group = new THREE.Group();
+    this.shared = { uViewport: { value: new THREE.Vector2(1000, 1000) }, uScale: { value: 1 }, uOpacity: { value: 1 } };
+    this.uniforms = this.shared; // compatibilité avec LabelSet (setViewport / uScale)
+    this.slots = [];
+    const geo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 40;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+      const u = { ...this.shared, map: { value: tex }, uPos: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(100, 20) } };
+      const mat = new THREE.ShaderMaterial({
+        uniforms: u,
+        vertexShader: /* glsl */`
+          uniform vec3 uPos; uniform vec2 uSize, uViewport; uniform float uScale; varying vec2 vUv;
+          void main() {
+            vec4 clip = projectionMatrix * modelViewMatrix * vec4(uPos, 1.0);
+            if (clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            vec2 px = (position.xy * uSize + vec2(5.0, -9.0)) * uScale;
+            clip.xy += px * 2.0 / uViewport * clip.w;
+            gl_Position = clip; vUv = uv;
+          }`,
+        fragmentShader: /* glsl */`
+          uniform sampler2D map; uniform float uOpacity; varying vec2 vUv;
+          void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.02) discard; gl_FragColor = vec4(t.rgb, t.a * 0.9 * uOpacity); }`,
+        transparent: true, depthTest: false, depthWrite: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.frustumCulled = false; m.renderOrder = 9; m.visible = false;
+      this.group.add(m);
+      this.slots.push({ m, c, tex, u, text: '' });
+    }
+    this.color = color;
+  }
+  setViewport(w, h) { this.shared.uViewport.value.set(w, h); }
+  set(i, text, pos) {
+    const s = this.slots[i];
+    if (s.text !== text) {
+      s.text = text;
+      const ctx = s.c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 40);
+      ctx.font = '600 22px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+      const w = Math.min(250, Math.ceil(ctx.measureText(text).width) + 8);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(text, 4, 20);
+      ctx.fillStyle = this.color; ctx.fillText(text, 4, 20);
+      s.tex.needsUpdate = true;
+      s.w = w;
+      // la texture fait 256 px de large : on n'en affiche que la partie utile
+      s.u.uSize.value.set(256 * 0.62, 40 * 0.62);
+    }
+    s.u.uPos.value.copy(pos);
+    s.m.visible = true;
+  }
+  hideFrom(i) { for (let k = i; k < this.slots.length; k++) this.slots[k].m.visible = false; }
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+function fmtDeg(deg, step, signed) {
+  const sg = deg < -1e-9 ? '−' : signed && deg > 1e-9 ? '+' : '';
+  let s = Math.round(Math.abs(deg) * 3600);
+  const d = Math.floor(s / 3600); s -= d * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (step >= 1) return `${sg}${d}°`;
+  if (step >= 1 / 60) return `${sg}${d}°${pad(m)}′`;
+  return `${sg}${d}°${pad(m)}′${pad(s)}″`;
+}
+function fmtHours(deg, step) {
+  let s = Math.round((((deg % 360) + 360) % 360) / 15 * 3600) % 86400;
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (step >= 15) return `${h}h`;
+  if (step >= 0.25) return m ? `${h}h${pad(m)}m` : `${h}h`;
+  return `${h}h${pad(m)}m${pad(s)}s`;
+}
+const CARD = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
+function fmtAz(lonDeg, step) {
+  const az = ((90 - lonDeg) % 360 + 360) % 360;
+  const r = Math.round(az * 3600) / 3600;
+  if (step >= 1 && CARD[Math.round(r)] !== undefined && Math.abs(r - Math.round(r)) < 1e-6) return `${CARD[Math.round(r)]} ${Math.round(r)}°`;
+  return fmtDeg(r, step, false);
+}
+
+export class AdaptiveGrid {
+  constructor({ kind = 'eq', color = 0x3a6fb0, equatorColor = 0x5fa0ff, labelColor = '#9cc4ff' } = {}) {
+    this.kind = kind;
+    this.group = new THREE.Group();
+    this.u = {
+      uColor: { value: new THREE.Color(color) }, uEqColor: { value: new THREE.Color(equatorColor) },
+      uOpacity: { value: 1 }, uPx: { value: 0.003 }, uLon0: { value: 0 }, uLat0: { value: 0 },
+      uLonMaj: { value: 15 * D }, uLonMin: { value: 5 * D }, uLatMaj: { value: 10 * D }, uLatMin: { value: 5 * D }, uMinA: { value: 0 }, uW: { value: 1.3 },
+    };
+    const mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VS, fragmentShader: FS, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
+    // l'opacité du matériau sert au fondu d'affichage (voir App.updateFades)
+    mat.opacity = 1;
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 48), mat);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 4;
+    this.labels = new DynLabels(36, labelColor);
+    this.group.add(this.mesh, this.labels.group);
+    this.clock = 0;
+    this._m = new THREE.Matrix4(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
+  }
+
+  // qView : orientation de la vue ; fovRad : champ vertical ; vh, vw : taille de la vue en pixels
+  update(qView, fovRad, vh, vw) {
+    const u = this.u;
+    u.uOpacity.value = this.mesh.material.opacity;
+    this.labels.shared.uOpacity.value = this.mesh.material.opacity;
+    const pxAng = fovRad / Math.max(1, vh);
+    u.uPx.value = pxAng;
+    u.uW.value = 1.3 * Math.max(1, vh / 900);
+    // direction de la vue dans le repère de la grille
+    const inv = this._m.extractRotation(this.group.matrixWorld).invert();
+    const f = this._v.set(0, 0, -1).applyQuaternion(qView).applyMatrix4(inv).normalize();
+    const lat0 = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
+    const lon0 = Math.atan2(-f.z, f.x);
+    const cl0 = Math.max(Math.cos(lat0), 0.25);
+    const pick = (list, scale, min) => {
+      let maj = list[0];
+      for (const s of list) { if ((s * D * scale) / pxAng >= min) maj = s; else break; }
+      const i = list.indexOf(maj);
+      const mn = list[Math.min(list.length - 1, i + 1)];
+      return { maj, min: mn, minA: mn === maj ? 0 : THREE.MathUtils.smoothstep((mn * D * scale) / pxAng, 35, 80) };
+    };
+    const lonList = this.kind === 'eq' ? STEPS.eqLon : STEPS.azLon;
+    const L = pick(lonList, cl0, 110), P = pick(STEPS.lat, 1, 110);
+    u.uLonMaj.value = L.maj * D; u.uLonMin.value = L.min * D;
+    u.uLatMaj.value = P.maj * D; u.uLatMin.value = P.min * D;
+    u.uMinA.value = Math.min(L.minA, P.minA);
+    // centre (multiple du pas principal) : calcul relatif dans le shader
+    u.uLon0.value = Math.round(lon0 / (L.maj * D)) * L.maj * D;
+    u.uLat0.value = Math.round(lat0 / (P.maj * D)) * P.maj * D;
+
+    // étiquettes (rafraîchies quelques fois par seconde)
+    this.clock += 1;
+    if (this.clock % 6 !== 1 && this.lastFov === fovRad) return;
+    this.lastFov = fovRad;
+    const lab = this.labels;
+    const toV = (lon, lat, out) => out.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)).multiplyScalar(R);
+    const hideGround = state.mode === 'moon' || state.ground;
+    const wm = this.group.matrixWorld;
+    const below = (p) => hideGround && this._w.copy(p).applyMatrix4(wm).y < -0.5;
+    let n = 0;
+    const p = new THREE.Vector3();
+    const span = fovRad * 0.62;
+    const aspect = Math.max(1, vw / Math.max(1, vh));
+    // valeurs des parallèles, écrites le long du méridien principal le plus proche du centre
+    const latStep = P.maj * D, lonStep = L.maj * D;
+    const lonM = Math.round(lon0 / lonStep) * lonStep;
+    const showLon = Math.abs(lat0) < 1.45;
+    const latP = Math.round((lat0 - span * 0.45) / latStep) * latStep;
+    const latTxt = (lat) => fmtDeg(lat / D, P.maj, this.kind === 'eq');
+    const lonTxt = (lon) => (this.kind === 'eq' ? fmtHours(lon / D, L.maj) : fmtAz(lon / D, L.maj));
+    for (let k = Math.ceil((lat0 - span) / latStep); k * latStep <= lat0 + span && n < 14; k++) {
+      const lat = k * latStep;
+      if (Math.abs(lat) > Math.PI / 2 + 1e-6) continue;
+      toV(lonM, lat, p);
+      if (below(p)) continue;
+      // au croisement des deux lignes porteuses : les deux valeurs
+      lab.set(n++, showLon && Math.abs(lat - latP) < latStep * 0.5 ? `${lonTxt(lonM)}  ${latTxt(lat)}` : latTxt(lat), p);
+    }
+    // valeurs des méridiens, écrites le long d'un parallèle un peu sous le centre
+    if (showLon) {
+      const half = Math.min(Math.PI, (span * aspect) / Math.max(Math.cos(latP), 0.15));
+      for (let k = Math.ceil((lon0 - half) / lonStep); k * lonStep <= lon0 + half && n < lab.slots.length; k++) {
+        const lon = k * lonStep;
+        if (Math.abs(lon - lonM) < lonStep * 0.5) continue; // déjà au croisement
+        toV(lon, latP, p);
+        if (below(p)) continue;
+        lab.set(n++, lonTxt(lon), p);
+      }
+    }
+    lab.hideFrom(n);
+  }
+}

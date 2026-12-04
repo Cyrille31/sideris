@@ -28,7 +28,11 @@
           <button type="button" data-mode="moon">🌙 Sur la Lune</button>
         </div>
         <div id="earthPlace">
-          <label>Ville
+          <label>Lieu désiré (ville, adresse, lieu-dit… ou coordonnées « 43.6, 1.44 »)
+            <div class="row"><input id="placeQ" type="search" placeholder="Ex. : Albi, Pic du Midi, Mont Ventoux…" autocomplete="off" enterkeyhint="search" /><button type="button" id="placeGo" class="small" style="margin-top:4px">Chercher</button></div>
+          </label>
+          <div id="placeRes" class="placeRes"></div>
+          <label>… ou une ville de la liste
             <select id="city"></select>
           </label>
           <div class="row">
@@ -69,12 +73,14 @@
         <h2>Rechercher un objet</h2>
         <input id="search" list="searchList" placeholder="Jupiter, Véga, M31, Orion…" autocomplete="off" />
         <datalist id="searchList"></datalist>
-        <p class="hint">Une flèche vous guidera ; sur un objet « grossissable », le zoom s'active tout seul.</p>
+        <label class="chk"><input type="checkbox" id="autoZoom" /> Zoom automatique sur l'objet trouvé (Lune, planètes, galaxies…)</label>
+        <p class="hint">Une flèche vous guidera (en 2D, la vue tourne toute seule jusqu'à l'objet).</p>
       </section>
       <section>
         <h2>Voix</h2>
         <label class="chk"><input type="checkbox" id="voice" /> Commandes vocales</label>
         <label class="chk"><input type="checkbox" id="voiceReply" /> Réponses parlées</label>
+        <div id="claudeKeyBox"></div>
         <p class="hint">Exemples : « indique-moi la direction de Jupiter », « zoom sur Jupiter et ses lunes », « montre-moi la galaxie du Tourbillon », « affiche les constellations », « cache la grille », « accélère le temps », « pause », « avance d'une heure », « va sur la Lune », « monte dans la jeep », « aide ». Nécessite Chrome (Android) ou Safari (iOS) et une connexion Internet.</p>
       </section>
       <section>

@@ -11,6 +11,7 @@
 // Tout fonctionne dans le téléphone, sans service externe (hormis la transcription elle-même).
 import { state, setState } from '../state.js';
 import { MOON_OF } from '../sky/bodies.js';
+import { CREW_NAMES } from '../moon/crewchat.js';
 
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
@@ -72,6 +73,9 @@ const INTENTS = {
   slower: { need: null, ex: ['ralentis', 'moins vite', 'ralentis le temps', 'plus lentement', 'va moins vite', 'temps plus lent'] },
   speed: { need: null, ex: ['num unit par seconde', 'un unit par seconde', 'une unit par seconde', 'vitesse num unit par seconde', 'vitesse de num unit par seconde', 'mets le temps a num unit par seconde', 'avance de num unit par seconde', 'unit par seconde', 'fais defiler num unit par seconde', 'num unit a la seconde', 'vitesse un unit par seconde', 'temps a num unit par seconde'] },
   realtime: { need: null, ex: ['temps reel', 'vitesse normale', 'vitesse reelle', 'remets la vitesse normale'] },
+  night: { need: null, ex: ['la nuit', 'montre moi la nuit', 'passe a la nuit', 'va a la nuit', 'ce soir', 'le ciel de ce soir', 'montre moi le ciel ce soir', 'quand il fera nuit', 'la nuit tombee', 'cette nuit', 'le soir', 'montre le soir', 'fais la nuit', 'prochaine nuit', 'nuit noire', 'la nuit lunaire', 'attends la nuit'] },
+  sunset: { need: null, ex: ['coucher du soleil', 'le coucher de soleil', 'montre le coucher du soleil', 'va au coucher du soleil', 'crepuscule'] },
+  sunrise: { need: null, ex: ['lever du soleil', 'le lever de soleil', 'montre le lever du soleil', 'va au lever du soleil', 'l aube', 'demain matin', 'aurore'] },
   now: { need: null, ex: ['maintenant', 'reviens a maintenant', 'heure actuelle', 'aujourd hui', 'remets l heure', 'retour au present', 'le ciel de maintenant', 'date actuelle', 'retour a l heure actuelle'] },
   timeFwd: { need: null, ex: ['avance de num unit', 'avance d une unit', 'avance d un unit', 'dans num unit', 'plus num unit', 'avance le temps de num unit', 'va num unit plus tard', 'num unit plus tard', 'avance de unit', 'avance le temps d une unit', 'demain', 'la nuit prochaine'] },
   timeBack: { need: null, ex: ['recule de num unit', 'recule d une unit', 'recule d un unit', 'reviens num unit en arriere', 'il y a num unit', 'moins num unit', 'retourne en arriere de num unit', 'num unit plus tot', 'recule le temps de num unit', 'hier', 'recule de unit', 'retour en arriere d une unit'] },
@@ -316,8 +320,22 @@ export class Voice {
       if (sl.feat && sl.feat.key === 'starNames' && /\bmoins\b/.test(sl.p)) { name = 'fewerNames'; score = 1; }
       if (!best || score > best.score) best = { name, score, sl };
     }
+    // sur la Lune : une phrase adressée à un membre d'équipage (nommé, ou tout proche) part vers Claude
+    const crew = this.crewTarget(alts[0], best);
+    if (crew) { this.app.crewChat.talk(crew, alts[0].trim(), (t, ms) => this.onText(t, ms)); return; }
     if (!best || best.score < 0.33) { this.say(`Je n'ai pas compris : « ${alts[0]} ». Dites « aide » pour des exemples.`); return; }
     this.run(best.name, best.sl);
+  }
+
+  crewTarget(raw, best) {
+    const app = this.app;
+    if (state.mode !== 'moon' || !app.moon || !app.crewChat) return null;
+    const n = norm(raw);
+    const named = CREW_NAMES.find((c) => new RegExp(`^((dis|demande|explique|raconte) (a|moi) |(he|eh|hey|bonjour|salut|coucou|bonsoir|dis) )?${norm(c)}\\b`).test(n));
+    if (named) return named;
+    const near = app.moon.nearestCrew(4);
+    if (near && (!best || best.score < 0.6)) return near.name;
+    return null;
   }
 
   // ---------- exécution ----------
@@ -349,7 +367,10 @@ export class Voice {
         return ok(`Vitesse : ${app.menu.fmtSpeed(state.timeSpeed)}${Math.abs(state.timeSpeed) >= 86400 ? '. Les étoiles restent fixes, les planètes se déplacent.' : '.'}`);
       }
       case 'realtime': setState({ timeSpeed: 1, paused: false }); return ok('Temps réel.');
-      case 'now': app.setNow(); setState({ timeSpeed: 1, paused: false }); return ok('Retour à maintenant.');
+      case 'now': app.closeMenu(); return ok(app.goTime('now'));
+      case 'night': app.closeMenu(); return ok(app.goTime('night'));
+      case 'sunset': app.closeMenu(); return ok(app.goTime('set'));
+      case 'sunrise': app.closeMenu(); return ok(app.goTime('rise'));
       case 'timeFwd': case 'timeBack': {
         let unit = sl.unit || (/\b(demain|hier)\b/.test(p) ? 'jour' : /nuit/.test(p) ? 'jour' : 'heure');
         const n = sl.num || 1;
@@ -406,6 +427,8 @@ export class Voice {
           const moonsFit = () => { let m = 0; for (const [k, pl] of Object.entries(MOON_OF)) if (pl === base.key && k !== 'Iapetus' && app.sky.bodies[k]) m = Math.max(m, app.sky.bodies[k].local.angleTo(app.sky.bodies[base.key].local) * 2.3); return m; };
           t = { ...base, fit: () => (sys ? Math.max(moonsFit(), base.fit()) : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
         }
+        t = { ...t, forceZoom: name === 'zoomObj', found: false };
+        app.closeMenu();
         app.setTarget(t);
         const d = t.dir();
         const below = d && state.mode === 'earth' && state.ground && d.y < 0 ? " Attention : sous l'horizon." : '';

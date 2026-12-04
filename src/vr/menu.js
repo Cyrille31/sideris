@@ -96,7 +96,10 @@ export class VRMenu {
       tb('play', 175, 120, state.paused ? '▶' : '⏸', () => setState({ paused: !state.paused }), { active: state.paused });
       tb('fwd', 310, 120, '⏩', () => this.shiftSpeed(1), { repeat: true });
       items.push({ kind: 'text', x: 445, y: y2, h: 84, label: this.fmtSpeed(state.timeSpeed), size: 30, bold: true, color: '#ffd166' });
-      tb('now', 640, 190, 'Maintenant', () => { app.setNow(); setState({ timeSpeed: 1, paused: false }); });
+      // le menu s'efface et l'on va progressivement à la date demandée
+      const goT = (kind) => { const m = app.goTime(kind); app.closeMenu(); if (m && !/…$/.test(m)) app.showToast(m, 4000); };
+      tb('now', 640, 95, 'Main-\ntenant', () => goT('now'), { size: 22 });
+      tb('night', 740, 95, '🌙\nNuit', () => goT('night'), { size: 24 });
       tb('hour', 845, 120, '+1 h', () => app.shiftTime(3600e3), { repeat: true });
       tb('day', 980, 120, '+1 j', () => app.shiftTime(86400e3), { repeat: true });
       tb('hourm', 1115, 125, '−1 h', () => app.shiftTime(-3600e3), { repeat: true });
@@ -135,9 +138,12 @@ export class VRMenu {
       tg('hoverId', 520, '🏷 Nom sous\nle pointeur', 'hoverId');
       tg('hoverDetails', 760, 'ℹ️ Détails\nde l\'objet', 'hoverDetails');
       tg('crouchOn', 1000, '🧎 Suivre\nl\'accroupi', 'crouchOn');
+      const tg2 = (id, x, label, key) => items.push({ id, x, y: 760, w: 228, h: 72, label, size: 23, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); this.build(); } });
+      tg2('autoZoom', 40, '🔍 Zoom auto\nsur l\'objet', 'autoZoom');
+      tg2('crewVoice', 280, '🧑‍🚀 Voix de\nl\'équipage', 'crewVoice');
       const ped = app.moon && app.moon.pedometer;
-      items.push({ kind: 'text', x: 40, y: 770, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
-      if (ped) items.push({ kind: 'text', x: 40, y: 810, h: 40, label: ped.enabled ? `Pas : ${ped.steps} (${ped.cadence.toFixed(1)}/s) — hauteur ${ped.height.toFixed(2)} m${ped.lastMove ? ` — dernier mouvement ${ped.lastMove.h > 0 ? '+' : ''}${ped.lastMove.h.toFixed(2)} m ${ped.lastMove.ok ? '✔' : '✘'}` : ''}` : 'Podomètre : accéléromètre non disponible', size: 22, color: '#9fb8e8' });
+      items.push({ kind: 'text', x: 40, y: 845, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
+      if (ped) items.push({ kind: 'text', x: 40, y: 885, h: 36, label: ped.enabled ? `Pas : ${ped.steps} (${ped.cadence.toFixed(1)}/s) — hauteur ${ped.height.toFixed(2)} m${ped.lastMove ? ` — dernier mouvement ${ped.lastMove.h > 0 ? '+' : ''}${ped.lastMove.h.toFixed(2)} m ${ped.lastMove.ok ? '✔' : '✘'}` : ''}` : 'Podomètre : accéléromètre non disponible', size: 22, color: '#9fb8e8' });
       items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
       // en haut : annuler la recherche en cours, retour
@@ -153,7 +159,7 @@ export class VRMenu {
       this.searchPage = Math.min(this.searchPage, pages - 1);
       const slice = list.slice(this.searchPage * per, this.searchPage * per + per);
       grid(slice.map((t, i) => ({ id: 'res' + i + t.name, label: t.label || t.name, size: 25, active: app.target && app.target.name === t.name, activeColor: 'rgba(40,170,90,0.95)',
-        onClick: () => { app.setTarget(t); this.page = 'main'; this.build(); } })), 290, 3, 74, 12);
+        onClick: () => { app.setTarget({ ...t, found: false }); app.closeMenu(); this.page = 'main'; this.build(); } })), 290, 3, 74, 12);
       const yb = 290 + 5 * 86 + 14;
       items.push({ id: 'prev', x: 40, y: yb, w: 150, h: 80, label: '◀', size: 36, disabled: this.searchPage === 0, onClick: () => { this.searchPage--; this.build(); } });
       items.push({ kind: 'text', x: 280, y: yb, h: 80, label: `${this.searchPage + 1} / ${pages}`, size: 30, align: 'center' });

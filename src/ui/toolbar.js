@@ -5,7 +5,6 @@ import 'leaflet/dist/leaflet.css';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
 import { CITIES, TOGGLES } from './lists.js';
 import { SPEEDS, fmtSpeed } from '../vr/menu.js';
-import { A } from '../astro.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (tag, attrs = {}, ...kids) => {
@@ -19,6 +18,16 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const pad = (n) => String(n).padStart(2, '0');
+
+// champ de la clé API Claude (dialogue avec l'équipage lunaire) ; la clé reste sur cet appareil
+export function claudeKeyField(h, toast) {
+  const inp = h('input', { type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off', value: state.claudeKey || '' });
+  const save = () => { setState({ claudeKey: inp.value.trim() }); toast(inp.value.trim() ? 'Clé API Claude enregistrée sur cet appareil.' : 'Clé API Claude effacée.'); };
+  inp.addEventListener('change', save);
+  return h('div', {}, h('label', {}, '🧑‍🚀 Clé API Claude (dialogue avec l\'équipage sur la Lune)'),
+    h('div', { class: 'row' }, inp, h('button', { onclick: () => { inp.value = ''; save(); } }, 'Effacer')),
+    h('p', { class: 'hint' }, 'Créez une clé sur console.anthropic.com (usage facturé par Anthropic). Elle est gardée seulement sur cet appareil et envoyée uniquement à api.anthropic.com.'));
+}
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 
@@ -33,13 +42,21 @@ export class Toolbar {
     const bar = h('div', { class: 'tbButtons' });
     for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['mode', '⚙', 'Mode']]) {
       bar.append(h('button', { 'data-p': id, title: label, onclick: () => this.toggle(id) }, h('b', {}, icon), h('span', {}, label)));
+      // petit bouton pause / lecture juste à côté du bouton Temps
+      if (id === 'time') {
+        this.pauseBtn = h('button', { class: 'tbPause', title: 'Pause / lecture', onclick: () => { this.app.timeAnim = null; setState({ paused: !state.paused }); } }, '⏸');
+        bar.append(this.pauseBtn);
+      }
     }
     this.root.append(this.panel, bar, this.clock);
     document.body.append(this.root);
     // les clics dans la barre ne doivent pas faire tourner le ciel
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
+    // toucher le ciel à côté du menu le ferme
+    document.getElementById('view').addEventListener('pointerdown', () => { if (this.open) this.close(); });
+    onState(() => { if (this.pauseBtn) this.pauseBtn.textContent = state.paused ? '▶' : '⏸'; });
     onState(() => { if (this.open && this.open !== 'place' && this.open !== 'search' && !this.panel.contains(document.activeElement)) this.render(); });
-    setInterval(() => this.tick(), 500);
+    setInterval(() => this.tick(), 250);
   }
 
   show(on) { this.root.classList.toggle('hidden', !on); if (!on) this.close(); }
@@ -55,7 +72,7 @@ export class Toolbar {
   tick() {
     const d = this.app.simDate;
     const moon = state.mode === 'moon';
-    this.clock.textContent = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    this.clock.textContent = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
       + ` · ${state.paused ? '⏸' : fmtSpeed(state.timeSpeed)} · ${moon ? this.app.siteName() : state.placeName || 'Lieu'}`;
     const t = $('#tbTimeNow', this.panel);
     if (t) t.textContent = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
@@ -91,10 +108,10 @@ export class Toolbar {
     const inp = h('input', { type: 'datetime-local', value: d.toISOString().slice(0, 16) });
     p.append(h('div', { class: 'row' }, inp, h('button', { onclick: () => { const t = new Date(inp.value).getTime(); if (!isNaN(t)) { app.simTime = t; this.tick(); } } }, 'Aller')));
     p.append(h('div', { class: 'row wrap' },
-      h('button', { onclick: () => { app.setNow(); setState({ timeSpeed: 1, paused: false }); } }, 'Maintenant'),
-      h('button', { onclick: () => this.goNight() }, '🌙 Prochaine nuit'),
-      h('button', { onclick: () => this.goSun(-1) }, '🌇 Coucher du Soleil'),
-      h('button', { onclick: () => this.goSun(1) }, '🌅 Lever du Soleil')));
+      h('button', { onclick: () => this.goTime('now') }, 'Maintenant'),
+      h('button', { onclick: () => this.goTime('night') }, '🌙 Prochaine nuit'),
+      h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher du Soleil'),
+      h('button', { onclick: () => this.goTime('rise') }, '🌅 Lever du Soleil')));
     const sel = h('select', { onchange: (e) => setState({ timeSpeed: +e.target.value, paused: false }) },
       SPEEDS.map((v) => h('option', { value: v, selected: Math.abs(v - state.timeSpeed) < 1e-6 }, fmtSpeed(v))));
     if (!SPEEDS.some((v) => Math.abs(v - state.timeSpeed) < 1e-6)) sel.prepend(h('option', { value: state.timeSpeed, selected: true }, fmtSpeed(state.timeSpeed)));
@@ -106,34 +123,11 @@ export class Toolbar {
     this.tick();
   }
 
-  observer() { return new A.Observer(state.lat, state.lon, 0); }
-  goSun(dir) {
-    if (state.mode === 'moon') return this.toast('Sur la Lune : utilisez « Prochaine nuit ».');
-    const t = A.SearchRiseSet(A.Body.Sun, this.observer(), dir, new Date(this.app.simTime), 2);
-    if (t) { this.app.simTime = t.date.getTime(); this.tick(); } else this.toast('Pas de ' + (dir > 0 ? 'lever' : 'coucher') + ' du Soleil dans les 2 jours (jour ou nuit polaire).');
-  }
-  goNight() {
-    const app = this.app;
-    const start = new Date(app.simTime);
-    if (state.mode === 'earth') {
-      const alt = (d) => A.Horizon(d, this.observer(), ...(() => { const e = A.Equator(A.Body.Sun, d, this.observer(), true, true); return [e.ra, e.dec]; })(), 'normal').altitude;
-      if (alt(start) < -18) return this.toast("C'est déjà la nuit noire.");
-      for (const a of [-18, -12, -8]) {
-        const t = A.SearchAltitude(A.Body.Sun, this.observer(), -1, start, 2, a);
-        if (t) { app.simTime = t.date.getTime() + (a === -18 ? 15 * 60000 : 0); this.tick(); if (a !== -18) this.toast(`Pas de nuit complète ici à cette date : Soleil à ${a}° sous l'horizon.`); return; }
-      }
-      // nuit impossible (été polaire) : moment où le Soleil est le plus bas
-      let best = start, bestA = 99;
-      for (let k = 0; k < 48 * 4; k++) { const d = new Date(start.getTime() + k * 15 * 60000); const a = alt(d); if (a < bestA) { bestA = a; best = d; } }
-      app.simTime = best.getTime(); this.tick();
-      return this.toast(`Soleil de minuit : au plus bas à ${bestA.toFixed(0)}°.`);
-    }
-    // Lune : on cherche le coucher du Soleil (la nuit lunaire dure ~15 jours)
-    const sky = new app.sky.constructor();
-    const sunAlt = (d) => { sky.update(d, 'moon', app.site()); return Math.asin(sky.sunWorld.y) * 180 / Math.PI; };
-    if (sunAlt(start) < -2) return this.toast("C'est déjà la nuit lunaire.");
-    for (let k = 1; k < 31 * 8; k++) { const d = new Date(start.getTime() + k * 3 * 3600e3); if (sunAlt(d) < -3) { app.simTime = d.getTime(); this.tick(); return; } }
-    this.toast('Sur ce site, le Soleil ne se couche pas en ce moment.');
+  // le menu s'efface et l'on va progressivement à la date demandée
+  goTime(kind) {
+    const msg = this.app.goTime(kind);
+    this.close();
+    if (msg && !/…$/.test(msg)) this.toast(msg);
   }
 
   // ---------------- Lieu ----------------
@@ -151,24 +145,37 @@ export class Toolbar {
       if (!navigator.geolocation) return this.toast('Géolocalisation indisponible');
       navigator.geolocation.getCurrentPosition((pos) => setLoc(pos.coords.latitude, pos.coords.longitude, 'Ma position'), () => this.toast('Position refusée ou indisponible'));
     } }, '📍 Ici (ma position)')));
-    const q = h('input', { type: 'search', placeholder: 'Rechercher une ville…' });
+    const q = h('input', { type: 'search', placeholder: 'Ville, adresse, lieu-dit… ou « 43.6, 1.44 »', enterkeyhint: 'search' });
     const res = h('div', { class: 'tbResults' });
-    const search = async () => {
+    let seq = 0, timer = 0;
+    const search = async (online = true) => {
       const text = q.value.trim();
+      const my = ++seq;
       res.innerHTML = '';
       if (!text) return;
+      // coordonnées tapées directement : « 43.6, 1.44 » ou « 43,6 1,44 »
+      const c = text.replace(/[°NnEe]/g, ' ').match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[;, ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+      const show = (list) => { res.innerHTML = ''; list.slice(0, 8).forEach((r) => res.append(h('button', { onclick: () => { setLoc(r.lat, r.lon, r.name.split(',')[0]); this.toast(`Lieu : ${r.name.split(',')[0]}`); } }, r.name))); };
+      if (c) {
+        const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.');
+        if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return show([{ name: `Coordonnées ${la}°, ${lo}°`, lat: la, lon: lo }]);
+      }
       const n = text.toLowerCase();
-      const local = CITIES.filter(([c]) => c.toLowerCase().includes(n)).map(([c, la, lo]) => ({ name: c, lat: la, lon: lo }));
-      const show = (list) => { res.innerHTML = ''; list.slice(0, 8).forEach((r) => res.append(h('button', { onclick: () => setLoc(r.lat, r.lon, r.name.split(',')[0]) }, r.name))); };
+      const local = CITIES.filter(([cn]) => cn.toLowerCase().includes(n)).map(([cn, la, lo]) => ({ name: cn, lat: la, lon: lo }));
       show(local);
+      if (!online || text.length < 3) return;
       try {
         const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=${encodeURIComponent(text)}`);
         const js = await r.json();
-        show([...local, ...js.map((x) => ({ name: x.display_name, lat: +x.lat, lon: +x.lon }))]);
-      } catch (e) { if (!local.length) res.append(h('p', { class: 'hint' }, 'Recherche en ligne indisponible.')); }
+        if (my !== seq) return; // une recherche plus récente est en cours
+        const all = [...local, ...js.map((x) => ({ name: x.display_name, lat: +x.lat, lon: +x.lon }))];
+        if (!all.length) res.append(h('p', { class: 'hint' }, 'Aucun lieu trouvé.')); else show(all);
+      } catch (e) { if (!local.length && my === seq) res.append(h('p', { class: 'hint' }, 'Recherche en ligne indisponible.')); }
     };
-    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
-    p.append(h('div', { class: 'row' }, q, h('button', { onclick: search }, 'Chercher')), res);
+    // recherche pendant la frappe (en ligne après une courte pause)
+    q.addEventListener('input', () => { search(false); clearTimeout(timer); timer = setTimeout(() => search(true), 600); });
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); search(true); } });
+    p.append(h('label', {}, 'Entrez le lieu désiré :'), h('div', { class: 'row' }, q, h('button', { onclick: () => search(true) }, 'Chercher')), res);
     // horizon réel et hauteur d'observation
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.realHorizon, onchange: (e) => setState({ realHorizon: e.target.checked }) }),
       ' Montrer le vrai relief et les bâtiments autour (montagnes, maisons qui bouchent l\'horizon)'));
@@ -204,8 +211,42 @@ export class Toolbar {
         h('button', { onclick: () => app.moon.enterStation() }, '🏠 Entrer dans la station'),
         h('button', { onclick: () => app.moon.respawn() }, 'Devant la station'),
         h('button', { onclick: () => { app.switchMode('earth'); this.render(); } }, '🌍 Revenir sur Terre')));
+      // vitesse du temps : un jour lunaire dure 29,5 jours terrestres
+      p.append(h('label', {}, 'Temps sur la Lune (ombres qui s\'allongent, nuit lunaire) :'));
+      const sp = h('div', { class: 'row wrap' });
+      for (const [v, label] of [[1, 'Réel'], [600, '10 min/s'], [3600, '1 h/s'], [6 * 3600, '6 h/s'], [86400, '1 j/s']]) {
+        sp.append(h('button', { class: Math.abs(state.timeSpeed - v) < 1e-6 && !state.paused ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ timeSpeed: v, paused: false, moonTimeSpeed: v }); this.render(); } }, label));
+      }
+      sp.append(h('button', { onclick: () => this.goTime('night') }, '🌑 Nuit lunaire'));
+      p.append(sp);
       p.append(h('p', { class: 'hint' }, 'Clavier : Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, C pour s\'accroupir.'));
+      this.renderCrewChat(p);
     }
+  }
+
+  // dialogue avec l'équipage (Claude)
+  renderCrewChat(p) {
+    const app = this.app, chat = app.crewChat;
+    p.append(h('h3', { style: 'margin-top:14px' }, '🧑‍🚀 Parler à l\'équipage'));
+    if (!chat.ready) {
+      p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : ajoutez votre clé API dans le menu ⚙ Mode.'));
+      return;
+    }
+    const near = app.moon && app.moon.nearestCrew(6);
+    const who = h('select', {}, ['Malik', 'Léa'].map((n) => h('option', { value: n, selected: near ? near.name === n : n === 'Malik' }, n)));
+    const q = h('input', { type: 'search', placeholder: 'Votre question…', enterkeyhint: 'send' });
+    const out = h('div', { class: 'chatOut' }, this.lastChat || '');
+    const send = async () => {
+      const text = q.value.trim(); if (!text || chat.busy) return;
+      q.value = '';
+      out.textContent = `${who.value} réfléchit…`;
+      const reply = await chat.talk(who.value, text, (t, ms) => app.showToast(t, ms));
+      this.lastChat = reply ? `${who.value} : « ${reply} »` : 'Pas de réponse (voir le message à l\'écran).';
+      out.textContent = this.lastChat;
+    };
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+    p.append(h('div', { class: 'row' }, who, q, h('button', { onclick: send }, 'Envoyer')), out,
+      h('p', { class: 'hint' }, 'Dans le casque : approchez-vous d\'eux et parlez (ou commencez par « Malik, … » / « Léa, … »).'));
   }
 
   // ---------------- Affichage ----------------
@@ -242,13 +283,14 @@ export class Toolbar {
     const q = h('input', { type: 'search', placeholder: 'Jupiter, Véga, M31, Orion…' });
     const res = h('div', { class: 'tbResults' });
     const all = app.allTargets || [];
-    const go = (t) => { app.setTarget(t); this.toast(`${t.name} : suivez la flèche, ou laissez le pointeur dessus pour zoomer.`); this.centerOnTarget(t); };
+    // le menu s'efface et la vue tourne jusqu'à l'objet
+    const go = (t) => { app.setTarget({ ...t, found: false }); this.close(); if (!app.manual2d) this.toast(`${(t.label || t.name).replace('\n', ' ')} : suivez la flèche.`); };
     const filter = () => {
       const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';
       const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       const list = n ? all.filter((t) => norm(t.name).includes(n) || (t.label && norm(t.label).includes(n))) : app.searchList('best');
-      list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => { go(t); filter(); cancel.disabled = false; } }, (t.label || t.name).replace('\n', ' '))));
+      list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
     };
     q.addEventListener('input', filter);
     // en haut : annuler la recherche en cours
@@ -257,16 +299,6 @@ export class Toolbar {
     filter();
     setTimeout(() => q.focus(), 50);
   }
-  // en 2D manuel, on tourne directement la vue vers l'objet
-  centerOnTarget(t) {
-    const app = this.app;
-    if (!app.manual2d) return;
-    const d = t.dir();
-    if (!d) return;
-    app.head.mouse.yaw = Math.atan2(-d.x, -d.z);
-    app.head.mouse.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
-  }
-
   // ---------------- Mode ----------------
   render_mode(p) {
     const app = this.app;
@@ -280,8 +312,11 @@ export class Toolbar {
         try { await screen.orientation.lock('landscape'); } catch (e) { /* ignore */ }
       } }, '👓 Passer en mode casque VR'),
       h('button', { onclick: () => app.head.alignYawTo(0) }, 'Caler le nord devant moi')));
-    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées']]) {
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.autoZoom, onchange: (e) => setState({ autoZoom: e.target.checked }) }),
+      ' 🔍 Zoom automatique sur l\'objet recherché (Lune, planètes, galaxies…)'));
+    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées'], ['crewVoice', '🧑‍🚀 Réponses de l\'équipage lues à voix haute']]) {
       p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], disabled: k === 'voice' && !app.voice.supported, onchange: (e) => { setState({ [k]: e.target.checked }); if (k === 'voice') e.target.checked ? app.voice.start() : app.voice.stop(); } }), ' ' + label));
     }
+    p.append(claudeKeyField(h, (m) => this.toast(m)));
   }
 }

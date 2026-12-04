@@ -11,6 +11,7 @@ export const skyUniforms = {
   uMagGain: { value: 0 },      // gain de magnitude dû au zoom
   uPx: { value: 1 },           // facteur taille de point (pixel ratio)
   uZoom: { value: 1 },
+  uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
 };
 
 const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];
@@ -29,6 +30,7 @@ uniform float uAtmo;
 uniform float uMagGain;
 uniform float uPx;
 uniform float uZoom;
+uniform float uSkyDim;
 const float NAT_B = 54.0;
 float airmass(float sinAlt) { float s = max(sinAlt, 0.0); return min(1.0 / (s + 0.025 * exp(-11.0 * s)), 40.0); }
 float ksScatter(float rho) {
@@ -106,7 +108,7 @@ export function makeStarMaterial() {
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vec3 d = normalize(wp.xyz - cameraPosition * 0.0);
-        float B = skyB(d);
+        float B = skyB(d) * uSkyDim; // zoom : fond de ciel assombri, les étoiles brillantes ressortent (même de jour)
         float m = aMag + extinction(d);
         float lim = limMag(B);
         float delta = lim - m;

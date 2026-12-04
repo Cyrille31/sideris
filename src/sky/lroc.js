@@ -65,6 +65,8 @@ export class MoonHiRes {
     const u = mesh.material.uniforms;
     if (!b || !mesh.visible) { u.uOnA.value = u.uOnB.value = 0; this.progress = null; return; }
     const diskPx = b.angRadius * 2 * (viewportH / fovRad);
+    // la Lune est-elle dans la vue ? (le sablier n'apparaît que dans ce cas)
+    this.inView = new THREE.Vector3(0, 0, -1).applyQuaternion(app.qView).angleTo(app.sky.localToWorldDir(b.local)) < fovRad * 0.9 + b.angRadius;
     // niveau A
     if (diskPx > 350 && this.A.state === 'idle') {
       this.A.state = 'loading';
@@ -166,7 +168,7 @@ export class MoonHiRes {
     {
       let tot = 0, ok = 0;
       if (active && this.wanted) for (const k of this.wanted) { tot++; const t = this.tiles.get(k); if (t && t.mesh) ok++; }
-      if (this.A.state === 'loading') { tot++; }
+      if (this.A.state === 'loading' && this.inView) { tot++; } // seulement si la Lune est dans la vue
       this.progress = { total: tot, done: ok };
     }
     // fondu : tuiles voulues visibles, les autres s'effacent (les niveaux plus grossiers restent dessous)

@@ -1,12 +1,13 @@
 // Application : scènes, boucle de rendu stéréo, zoom, recherche.
 import * as THREE from 'three';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES } from './state.js';
-import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight } from './astro.js';
+import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight, A } from './astro.js';
 import { skyUniforms, bortleToNl } from './sky/common.js';
 import { Stars, SKY_R } from './sky/stars.js';
 import { Constellations } from './sky/constellations.js';
 import { LabelSet } from './sky/labels.js';
-import { sphereGrid, eclipticLine } from './sky/grids.js';
+import { eclipticLine } from './sky/grids.js';
+import { AdaptiveGrid } from './sky/gridlines.js';
 import { buildMilkyWay } from './sky/milkyway.js';
 import { DSO } from './sky/dso.js';
 import { Photos } from './sky/photos.js';
@@ -21,6 +22,7 @@ import { VRMenu } from './vr/menu.js';
 import { Cursor, Arrow, HoverMark } from './vr/hud.js';
 import { Panel } from './vr/panel.js';
 import { Voice } from './vr/voice.js';
+import { CrewChat } from './moon/crewchat.js';
 
 const BASE = import.meta.env.BASE_URL;
 const D2R = Math.PI / 180;
@@ -70,14 +72,98 @@ export class App {
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
+      const z0 = this.zoom;
       this.zoomBy(Math.exp(-e.deltaY * 0.0015));
-      if (!state.stereo) this.zoom = this.zoomTarget;
+      if (!state.stereo) { this.zoom = this.zoomTarget; if (this.manual2d) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
+      this.fly = null;
     }, { passive: false });
-    this.head.onPinch = (r) => { if (!state.stereo) { this.target = this.target && !this.target.auto ? this.target : null; this.zoomBy(r); this.zoom = this.zoomTarget; } };
+    // pincement : zoom centré entre les deux doigts (le déplacement des doigts fait aussi glisser le ciel)
+    this.head.onPinch = (r, mx, my) => {
+      if (state.stereo) return;
+      this.target = this.target && !this.target.auto ? this.target : null;
+      const z0 = this.zoom;
+      this.zoomBy(r); this.zoom = this.zoomTarget;
+      if (this.manual2d) this.head.zoomAbout(mx, my, this.zoom / z0);
+      this.fly = null;
+    };
+    this.head.onDragStart = () => { this.fly = null; };
   }
 
   get simDate() { return new Date(this.simTime); }
-  setNow() { this.simTime = Date.now(); }
+  setNow() { this.timeAnim = null; this.simTime = Date.now(); }
+
+  // passage progressif à une autre date : on voit le ciel tourner et la lumière changer
+  animateTimeTo(t, dur = null) {
+    const d = Math.abs(t - this.simTime);
+    if (d < 1000) return;
+    dur = dur ?? THREE.MathUtils.clamp(1.5 + Math.log10(1 + d / 3600e3) * 2.2, 1.5, 6);
+    this.timeAnim = { from: this.simTime, to: t, t: 0, dur };
+  }
+
+  // « ce soir », « la nuit », lever / coucher du Soleil : calcule la date visée et y va progressivement
+  goTime(kind) {
+    const start = new Date(this.simTime);
+    const obs = new A.Observer(state.lat, state.lon, 0);
+    const go = (t, msg) => { this.animateTimeTo(t); return msg; };
+    if (kind === 'now') { this.animateTimeTo(Date.now()); setState({ timeSpeed: 1, paused: false }); return 'Retour à maintenant.'; }
+    if (state.mode === 'moon') {
+      if (kind !== 'night') return 'Sur la Lune : demandez « la nuit ».';
+      const sky = new this.sky.constructor();
+      const sunAlt = (d) => { sky.update(d, 'moon', this.site()); return Math.asin(sky.sunWorld.y) / D2R; };
+      if (sunAlt(start) < -2) return "C'est déjà la nuit lunaire.";
+      for (let k = 1; k < 31 * 8; k++) { const d = new Date(start.getTime() + k * 3 * 3600e3); if (sunAlt(d) < -3) return go(d.getTime(), 'Vers la nuit lunaire…'); }
+      return 'Sur ce site, le Soleil ne se couche pas en ce moment.';
+    }
+    if (kind === 'rise' || kind === 'set') {
+      const t = A.SearchRiseSet(A.Body.Sun, obs, kind === 'rise' ? 1 : -1, start, 2);
+      if (!t) return `Pas de ${kind === 'rise' ? 'lever' : 'coucher'} du Soleil dans les 2 jours (jour ou nuit polaire).`;
+      return go(t.date.getTime(), kind === 'rise' ? 'Vers le lever du Soleil…' : 'Vers le coucher du Soleil…');
+    }
+    // soir / nuit
+    const alt = (d) => { const e = A.Equator(A.Body.Sun, d, obs, true, true); return A.Horizon(d, obs, e.ra, e.dec, 'normal').altitude; };
+    if (alt(start) < -18) return "C'est déjà la nuit noire.";
+    for (const a of [-18, -12, -8]) {
+      const t = A.SearchAltitude(A.Body.Sun, obs, -1, start, 2, a);
+      if (t) return go(t.date.getTime() + (a === -18 ? 15 * 60000 : 0), a === -18 ? 'Vers la nuit…' : `Pas de nuit complète ici à cette date : Soleil à ${a}° sous l'horizon.`);
+    }
+    let best = start, bestA = 99;
+    for (let k = 0; k < 48 * 4; k++) { const d = new Date(start.getTime() + k * 15 * 60000); const a = alt(d); if (a < bestA) { bestA = a; best = d; } }
+    return go(best.getTime(), `Soleil de minuit : au plus bas à ${bestA.toFixed(0)}°.`);
+  }
+
+  // 2D manuel : la vue tourne progressivement jusqu'à l'objet (on voit le ciel défiler)
+  flyTo(t) {
+    if (!this.manual2d || !t || !t.dir()) return;
+    const m = this.head.mouse;
+    const d = t.dir();
+    const ang = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView).angleTo(d);
+    this.track = null;
+    this.fly = { t: 0, dur: THREE.MathUtils.clamp(0.7 + ang * 0.9, 0.8, 3), from: { yaw: m.yaw, pitch: m.pitch }, target: t, z0: this.manualZoom };
+    // on dézoome pendant le trajet s'il était zoomé
+    if (this.manualZoom > 1) { this.manualZoom = 1; this.zoomTarget = 1; }
+  }
+
+  stepFly(dt) {
+    const f = this.fly;
+    if (!f) return;
+    if (!this.manual2d || !f.target.dir()) { this.fly = null; return; }
+    f.t += dt;
+    const k = Math.min(1, f.t / f.dur), e = k * k * (3 - 2 * k);
+    const d = f.target.dir();
+    const yaw = Math.atan2(-d.x, -d.z), pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+    const m = this.head.mouse;
+    m.yaw = f.from.yaw + Math.atan2(Math.sin(yaw - f.from.yaw), Math.cos(yaw - f.from.yaw)) * e;
+    m.pitch = f.from.pitch + (pitch - f.from.pitch) * e;
+    if (k >= 1) {
+      this.fly = null;
+      // arrivé : zoom automatique (option) sur les objets « grossissables », puis main libre
+      const fit = this.target === f.target && f.target.fit && f.target.fit();
+      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((state.fov * D2R * 0.75) / fit, 1, 60000); this.zoomTarget = this.manualZoom; }
+    }
+  }
+
+  // efface le menu du casque (il ne réapparaît qu'après avoir relevé la tête)
+  closeMenu() { this.menuOpen = false; this.menuHold = true; }
   shiftTime(ms) { this.simTime += ms; }
   siteName() { return (MOON_SITES[state.moonSite] || MOON_SITES.tranquility).name; }
   site() { return state.mode === 'moon' ? (MOON_SITES[state.moonSite] || MOON_SITES.tranquility) : { lat: state.lat, lon: state.lon }; }
@@ -103,9 +189,10 @@ export class App {
     this.celestial = new THREE.Group();
     this.celestial.matrixAutoUpdate = false;
     this.skyRoot.add(this.celestial);
-    this.gridEq = sphereGrid({ stepLon: 15, stepLat: 10, color: 0x3a6fb0, opacity: 0.35, equatorColor: 0x5fa0ff });
+    // grilles graduées (heures / degrés), plus fines quand on zoome
+    this.gridEqA = new AdaptiveGrid({ kind: 'eq', color: 0x3a6fb0, equatorColor: 0x5fa0ff, labelColor: '#9cc4ff' }); this.gridEq = this.gridEqA.group;
     this.ecl = eclipticLine();
-    this.gridAz = sphereGrid({ stepLon: 15, stepLat: 10, color: 0x8a5a3a, opacity: 0.35, equatorColor: 0xc08050 });
+    this.gridAzA = new AdaptiveGrid({ kind: 'az', color: 0x8a5a3a, equatorColor: 0xc08050, labelColor: '#f0c090' }); this.gridAz = this.gridAzA.group;
     this.skyRoot.add(this.gridAz);
     this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
 
@@ -161,13 +248,15 @@ export class App {
     this.raycaster = new THREE.Raycaster();
 
     // bandeau de messages (commandes vocales)
-    this.toastCanvas = document.createElement('canvas'); this.toastCanvas.width = 1024; this.toastCanvas.height = 96;
+    this.toastCanvas = document.createElement('canvas'); this.toastCanvas.width = 1024; this.toastCanvas.height = 256;
     this.toastTex = new THREE.CanvasTexture(this.toastCanvas); this.toastTex.colorSpace = THREE.SRGBColorSpace;
-    this.toast = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.084), new THREE.MeshBasicMaterial({ map: this.toastTex, transparent: true, depthTest: false, depthWrite: false }));
+    // plan de 0,9 × 0,225 m dont le haut est aligné sur l'ancien bandeau d'une ligne
+    this.toast = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.225).translate(0, -0.0705, 0), new THREE.MeshBasicMaterial({ map: this.toastTex, transparent: true, depthTest: false, depthWrite: false }));
     this.toast.renderOrder = 95; this.toast.visible = false;
     this.hudScene.add(this.toast);
     this.toastUntil = 0;
     this.voice = new Voice(this, { onText: (t, ms) => this.showToast(t, ms) });
+    this.crewChat = new CrewChat(this);
 
     onState((patch) => this.applyState(patch));
     this.applyState({});
@@ -186,6 +275,11 @@ export class App {
       this.moon.group.visible = true; this.moon.hud.visible = true;
       this.moon.respawn();
       if (state.sunUpOnMoon) this.simTime = findLunarDaylight(new Date(this.simTime), this.site()).getTime();
+      // un jour lunaire dure 29,5 jours : par défaut le temps y passe plus vite pour voir les ombres bouger
+      if (state.moonTimeSpeed && state.moonTimeSpeed !== 1) {
+        setState({ timeSpeed: state.moonTimeSpeed, paused: false });
+        this.showToast(`Temps lunaire accéléré : ${state.moonTimeSpeed >= 86400 ? state.moonTimeSpeed / 86400 + ' j' : state.moonTimeSpeed / 3600 + ' h'} par seconde (menu Lune)`, 5000);
+      }
     } else if (this.moon) {
       this.worldScene.environment = null;
       this.moon.group.visible = false; this.moon.hud.visible = false;
@@ -197,7 +291,7 @@ export class App {
 
   async switchMode(mode) {
     setState({ mode });
-    if (mode === 'earth') this.setNow();
+    if (mode === 'earth') { this.setNow(); setState({ timeSpeed: 1, paused: false }); }
     await this.enterMode(mode);
   }
 
@@ -383,7 +477,13 @@ export class App {
     }));
   }
 
-  setTarget(t) { this.target = t; this.locked = false; this.userZoomed = false; this.menu.build(); }
+  setTarget(t) {
+    this.target = t; this.locked = false; this.userZoomed = false; this.foundT = 0;
+    if (t) this.flyTo(t); else this.fly = null;
+    this.menu.build();
+  }
+  // le zoom automatique sur un objet recherché est une option (ou demandé explicitement : « zoom sur… »)
+  targetFit() { return this.target && (state.autoZoom || this.target.forceZoom || this.target.auto) ? this.target.fit() : null; }
 
   // ---------- boucle ----------
   start() {
@@ -397,7 +497,13 @@ export class App {
     this.pollGamepad();
     if (this.fades) this.updateFades(dt);
     this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
-    if (!state.paused) this.simTime += dt * 1000 * state.timeSpeed;
+    if (this.timeAnim) {
+      const a = this.timeAnim; a.t += dt;
+      const k = Math.min(1, a.t / a.dur), e = k * k * (3 - 2 * k);
+      this.simTime = a.from + (a.to - a.from) * e;
+      if (k >= 1) this.timeAnim = null;
+    } else if (!state.paused) this.simTime += dt * 1000 * state.timeSpeed;
+    this.stepFly(dt);
     const date = this.simDate;
     const moonMode = state.mode === 'moon';
     const site = this.site();
@@ -451,6 +557,8 @@ export class App {
     this.updateZoomAndView(dt, qHead);
     skyUniforms.uZoom.value = this.zoom;
     skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
+    // en zoomant, le fond du ciel (de jour) s'assombrit vite, comme dans l'oculaire d'une lunette
+    skyUniforms.uSkyDim.value = Math.pow(Math.max(1, this.zoom), -1.4);
     this.head.zoomScale = 1 / this.zoom;
 
     const fov0 = state.fov;
@@ -461,6 +569,7 @@ export class App {
     const vw = stereo ? W / 2 : W, vh = H;
     if (xrT) skyUniforms.uPx.value = W / Math.max(window.innerWidth, window.innerHeight);
 
+    for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
     if (!moonMode) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
@@ -496,7 +605,7 @@ export class App {
     this.updateHud(dt, qHead);
 
     // labels : viewport
-    for (const ls of [this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
+    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
       if (ls) { ls.setViewport(vw, vh); ls.uniforms.uScale.value = xrT ? W / Math.max(window.innerWidth, window.innerHeight) : pr; }
     }
 
@@ -594,14 +703,28 @@ export class App {
     u.value = this.stars.capFor(N, M, 1 / P[0], 1 / P[5], Mw, ground);
   }
 
+  // bandeau de messages sous le pointeur : jusqu'à 4 lignes (réponses de l'équipage)
   showToast(text, ms = 3000) {
     const c = this.toastCanvas.getContext('2d');
-    c.clearRect(0, 0, 1024, 96);
-    let fs = 50; c.font = `600 ${fs}px system-ui, sans-serif`;
-    while (c.measureText(text).width > 980 && fs > 20) { fs -= 2; c.font = `600 ${fs}px system-ui, sans-serif`; }
-    const w = Math.min(1010, c.measureText(text).width + 40);
-    c.fillStyle = 'rgba(8,14,30,0.78)'; c.beginPath(); c.roundRect((1024 - w) / 2, 8, w, 80, 24); c.fill();
-    c.fillStyle = '#ffe9a8'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 512, 50);
+    c.clearRect(0, 0, 1024, 256);
+    const wrap = (fs) => {
+      c.font = `600 ${fs}px system-ui, sans-serif`;
+      const lines = []; let cur = '';
+      for (const w of String(text).split(/\s+/)) {
+        const t = cur ? cur + ' ' + w : w;
+        if (c.measureText(t).width > 960 && cur) { lines.push(cur); cur = w; } else cur = t;
+      }
+      if (cur) lines.push(cur);
+      return lines;
+    };
+    let fs = 50, lines = wrap(fs);
+    while ((lines.length > 1 && fs > 40 && lines.length * fs * 1.2 > 80) || (lines.length * fs * 1.2 > 236 && fs > 24)) { fs -= 2; lines = wrap(fs); }
+    if (lines.length * fs * 1.2 > 236) { lines = lines.slice(0, Math.floor(236 / (fs * 1.2))); lines[lines.length - 1] += '…'; }
+    const lh = fs * 1.2, hBox = Math.max(80, lines.length * lh + 22);
+    const w = Math.min(1010, Math.max(...lines.map((l) => c.measureText(l).width)) + 40);
+    c.fillStyle = 'rgba(8,14,30,0.8)'; c.beginPath(); c.roundRect((1024 - w) / 2, 8, w, hBox, 24); c.fill();
+    c.fillStyle = '#ffe9a8'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    lines.forEach((l, i) => c.fillText(l, 512, 8 + hBox / 2 + (i - (lines.length - 1) / 2) * lh));
     this.toastTex.needsUpdate = true;
     this.toastUntil = performance.now() + ms;
   }
@@ -632,22 +755,25 @@ export class App {
   updateZoomAndView(dt, qHead) {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
     let tdir = this.target ? this.target.dir() : null;
-    const fit = this.target ? this.target.fit() : null;
+    const fit = this.targetFit();
     const pitch = headPitch(qHead);
-    if (tdir && fit) {
+    const m2d = this.manual2d;
+    // 2D manuel : la vue reste aux doigts (le trajet vers l'objet est animé par flyTo), pas de verrouillage
+    if (tdir && fit && !m2d) {
       const off = fwd.angleTo(tdir) / D2R;
       if (!this.locked && off < 3) this.locked = true;
       if (this.locked && (off > 9 || (state.stereo && pitch < -0.45))) this.locked = false;
     } else this.locked = false;
-    // recherche terminée : objet centré (et zoom atteint) pendant 1 s -> la recherche se désactive
+    // recherche terminée : objet centré (et zoom atteint) pendant un moment -> la recherche se désactive
     if (this.target && !this.target.auto && tdir) {
       const off = fwd.angleTo(tdir) / D2R;
-      const done = fit ? this.locked && Math.abs(Math.log(this.zoom / Math.max(1e-6, this.zoomTarget))) < 0.04 : off < 2.5;
+      const done = m2d ? !this.fly && off < 2.5 && Math.abs(Math.log(this.zoom / Math.max(1e-6, this.zoomTarget))) < 0.05
+        : fit ? this.locked && Math.abs(Math.log(this.zoom / Math.max(1e-6, this.zoomTarget))) < 0.04 : off < 2.5;
       this.foundT = done ? (this.foundT || 0) + dt : 0;
-      if (!this.target.found && this.foundT > 1.0) {
+      if (!this.target.found && this.foundT > (m2d ? 0.3 : 1.0)) {
         this.target.found = true;
         this.showToast(`${(this.target.label || this.target.name).replace('\n', ' ')} : trouvé !`, 2500);
-        if (!fit) this.setTarget(null);
+        if (!fit || m2d) this.setTarget(null);
         else this.menu && this.menu.build();
       } else if (this.target && this.target.found && fit && !this.locked) { this.setTarget(null); }
     } else this.foundT = 0;
@@ -705,6 +831,7 @@ export class App {
     const inRover = moon && moon.inRover;
     // menu sous l'horizon
     let want = pitch < -0.42 && state.stereo;
+    if (this.menuHold) { if (pitch > -0.3 || !state.stereo) this.menuHold = false; else want = false; }
     if (!state.stereo) { this.menuTab.visible = false; this.menuOpen = false; }
     else if (moon) {
       // sur la Lune on regarde souvent le sol : un bouton « Menu » sous l'horizon ouvre le menu
@@ -724,7 +851,7 @@ export class App {
       this.menuTab.visible = false;
       if (want && this.menuAlpha === 0) this.menuYaw = yaw;
     }
-    const keep = !moon && this.menuAlpha > 0 && pitch < -0.3;
+    const keep = !moon && !this.menuHold && this.menuAlpha > 0 && pitch < -0.3;
     this.menuAlpha = THREE.MathUtils.clamp(this.menuAlpha + (want || keep ? dt * 4 : -dt * 4), 0, 1);
     const mp = this.menu.panel.mesh;
     mp.visible = this.menuAlpha > 0;
@@ -848,7 +975,7 @@ export class App {
     const o = this.hoverObj;
     if (this.target && this.target.auto && !this.locked && this.zoom < 1.2 && this.autoArmed) { this.target = null; this.autoArmed = false; }
     if (this.target && this.target.auto && this.locked) this.autoArmed = true;
-    if (this.target || !o || !(o.kind === 'dso' || (o.kind === 'body' && o.key !== 'Sun'))) { this.dwellObj = null; this.dwellT = 0; return; }
+    if (!state.autoZoom || this.target || !o || !(o.kind === 'dso' || (o.kind === 'body' && o.key !== 'Sun'))) { this.dwellObj = null; this.dwellT = 0; return; }
     if (this.dwellObj !== o.name) { this.dwellObj = o.name; this.dwellT = 0; return; }
     this.dwellT += dt;
     if (this.dwellT < 2.0) return;
