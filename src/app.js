@@ -162,6 +162,33 @@ export class App {
     }
   }
 
+  // « Monture motorisée » (2D manuel, zoomé à partir de ×4) : la vue compense la rotation du ciel,
+  // et suit l'astre (Lune, planète) qui est au centre. Sans cela, à fort zoom, l'objet sort de l'écran
+  // en quelques secondes et de nouvelles images de la Lune sont sans cesse demandées.
+  siderealDrive() {
+    const cur = (this._celQ || (this._celQ = new THREE.Quaternion())).setFromRotationMatrix(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix));
+    const bodies = this._bodyDirs || (this._bodyDirs = new Map());
+    const on = this.manual2d && !this.fly && !this.track && this.zoom >= 4 && this.prevCelQ;
+    if (on) {
+      const m = this.head.mouse;
+      const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ'));
+      let q = null;
+      // astre au centre de la vue : on suit son propre mouvement
+      for (const [key, b] of Object.entries(this.sky.bodies)) {
+        const prev = bodies.get(key);
+        if (!prev || key === 'Sun') continue;
+        if (d.angleTo(prev) < Math.max(b.angRadius * 1.3, 2e-5)) { q = new THREE.Quaternion().setFromUnitVectors(prev, this.sky.localToWorldDir(b.local)); break; }
+      }
+      // sinon : les étoiles
+      if (!q) q = cur.clone().multiply(this.prevCelQ.clone().invert());
+      d.applyQuaternion(q);
+      m.yaw = Math.atan2(-d.x, -d.z);
+      m.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)), -1.55, 1.55);
+    }
+    this.prevCelQ = (this.prevCelQ || new THREE.Quaternion()).copy(cur);
+    for (const [key, b] of Object.entries(this.sky.bodies)) bodies.set(key, (bodies.get(key) || new THREE.Vector3()).copy(this.sky.localToWorldDir(b.local)));
+  }
+
   // efface le menu du casque (il ne réapparaît qu'après avoir relevé la tête)
   closeMenu() { this.menuOpen = false; this.menuHold = true; }
   shiftTime(ms) { this.simTime += ms; }
@@ -520,6 +547,7 @@ export class App {
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     this.celestial.matrix.copy(this.sky.celestialMatrix);
     this.celestial.matrixWorldNeedsUpdate = true;
+    this.siderealDrive();
     this.skyScene.updateMatrixWorld();
 
     // uniformes du ciel

@@ -12,18 +12,19 @@ const WAC = WMS0 + 'luna_wac_global';
 // face visible : mosaïque « Nearside no-slew » (24 000 × 24 000 pixels), servie beaucoup plus vite
 const NEAR = WMS0 + 'luna_wac_nearside_noslew';
 const NAC = WMS0 + 'luna_pds_nac_stamp';
-const NAC_LEVEL = 8; // tuiles de moins de 0,7° : images NAC
+const NAC_LEVEL = 7; // tuiles de moins de 1,4° (1024 px) : images NAC
 const D2R = Math.PI / 180;
 export const WAC_GAIN = 7.5;
 const MOON_KM = 1737.4;
+const TILE = 1024;    // côté des tuiles (pixels) : grandes tuiles = beaucoup moins de requêtes
+const MAX_TILES = 40; // tuiles gardées en mémoire
 
 // Les images WAC sont des réflectances brutes, très sombres (moyenne ~35/255) : on les étire pour retrouver
 // la luminosité de la Lune vue à l'œil. Les images NAC, d'exposition variable, sont normalisées une à une.
 const TARGET = 0.16; // luminosité moyenne visée (linéaire), celle de la carte de base
 // Téléchargement avec délai maximal : un serveur qui ne répond pas ne bloque plus la file d'attente
 // (la tuile est redemandée au passage suivant).
-function loadTex(url, measure = false, timeoutMs = 15000) {
-  const ctl = new AbortController();
+function loadTex(url, measure = false, timeoutMs = 15000, ctl = new AbortController()) {
   const tm = setTimeout(() => ctl.abort(), timeoutMs);
   return fetch(url, { signal: ctl.signal, mode: 'cors' })
     .then((r) => { if (!r.ok || !/image/.test(r.headers.get('content-type') || 'image')) throw new Error('tuile'); return r.blob(); })
@@ -129,13 +130,17 @@ export class MoonHiRes {
     this.tileClock = (this.tileClock || 0) + dt;
     // pixels d'écran par degré sélénographique
     const pxPerDeg = (viewportH / fovRad) * (MOON_KM * D2R / b.distKm);
-    let L = Math.ceil(Math.log2((180 * pxPerDeg) / 512));
+    // niveau dont les tuiles de TILE pixels ont à peu près la résolution de l'écran (arrondi au plus proche :
+    // arrondir au-dessus donnait des tuiles deux fois trop fines, donc quatre fois plus nombreuses)
+    let L = Math.round(Math.log2((180 * pxPerDeg) / TILE));
     const active = pxPerDeg > 4096 / 360 && L >= 2;
     L = Math.min(13, Math.max(2, L));
+    // niveau stable depuis 0,4 s : on ne télécharge pas les niveaux qu'on ne fait que traverser en zoomant
+    if (L !== this.lastL) { this.lastL = L; this.stableT = 0; } else this.stableT = (this.stableT || 0) + dt;
     if (this.tileClock > 0.3) {
       this.tileClock = 0;
       this.wanted = new Set();
-      const box = active ? this.visibleBox(mesh, b, fovRad, viewportW / viewportH) : null;
+      const box = active ? this.visibleBox(mesh) : null;
       if (box) {
         // niveau demandé + (aux forts zooms) le niveau WAC le plus fin, en dessous, comme filet de sécurité
         const levels = L >= NAC_LEVEL ? [NAC_LEVEL - 1, L] : [L];
@@ -146,6 +151,8 @@ export class MoonHiRes {
           for (let ty = Math.floor((y0 + 90) / span); ty <= Math.floor((y1 + 90 - 1e-9) / span); ty++)
             for (let tx = Math.floor((x0 + 180) / span); tx <= Math.floor((x1 + 180 - 1e-9) / span); tx++) {
               if (tx < 0 || ty < 0 || tx >= 2 ** (LL + 1) || ty >= 2 ** LL) continue;
+              // seulement les tuiles qui recouvrent vraiment l'écran (la vue est souvent tournée par rapport aux méridiens)
+              if (!this.tileOnScreen(mesh, -180 + tx * span, -90 + ty * span, span)) continue;
               const key = `${LL}/${tx}/${ty}`;
               this.wanted.add(key);
               if (!this.tiles.has(key)) {
@@ -156,12 +163,20 @@ export class MoonHiRes {
             }
         }
         todo.sort((a, b) => a[0] - b[0]);
-        for (const [, key, LL, tx, ty, span] of todo) this.loadTile(mesh, key, LL, tx, ty, span);
+        // on attend que le zoom soit arrivé (et stable) : rien n'est demandé pour les niveaux traversés
+        const app = this.app, settled = Math.abs(Math.log(app.zoom / Math.max(1e-6, app.zoomTarget))) < 0.03;
+        if (this.stableT >= 0.4 && settled) for (const [, key, LL, tx, ty, span] of todo) this.loadTile(mesh, key, LL, tx, ty, span);
       }
-      // mémoire : au plus 80 tuiles
-      if (this.tiles.size > 80) {
+      // téléchargements devenus inutiles (hors de la vue depuis plus de 1,5 s) : annulés
+      for (const [k, t] of this.tiles) {
+        if (t.mesh || !t.ctl) continue;
+        t.away = this.wanted.has(k) ? 0 : (t.away || 0) + 0.3;
+        if (t.away > 1.5) { t.ctl.abort(); this.tiles.delete(k); }
+      }
+      // mémoire : au plus MAX_TILES tuiles
+      if (this.tiles.size > MAX_TILES) {
         const old = [...this.tiles.entries()].filter(([k]) => !this.wanted.has(k)).sort((a, c) => a[1].used - c[1].used);
-        for (const [k, t] of old.slice(0, this.tiles.size - 80)) { if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); } this.tiles.delete(k); }
+        for (const [k, t] of old.slice(0, this.tiles.size - MAX_TILES)) { if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); } this.tiles.delete(k); }
       }
     }
     // avancement du chargement (sablier) : tuiles voulues déjà reçues
@@ -192,19 +207,19 @@ export class MoonHiRes {
   }
 
   loadTile(mesh, key, L, tx, ty, span) {
-    const t = { L, tx, ty, alpha: 0, used: performance.now(), mesh: null };
+    const t = { L, tx, ty, alpha: 0, used: performance.now(), mesh: null, ctl: new AbortController() };
     this.tiles.set(key, t);
     const lon0 = -180 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
     // file d'attente : le serveur NAC est lent (~15 s par tuile), on limite les requêtes simultanées
     const nac = L >= NAC_LEVEL;
     const near = !nac && Math.abs(lon0) <= 85 && Math.abs(lon1) <= 85 && Math.abs(lat0) <= 85 && Math.abs(lat1) <= 85;
-    const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=512&HEIGHT=512`;
+    const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=${TILE}&HEIGHT=${TILE}`;
     this.queue = this.queue || { nac: 0, wac: 0 };
     const kind = nac ? 'nac' : 'wac', maxQ = nac ? 4 : 8;
     if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
     this.queue[kind]++;
     const done = () => { this.queue[kind]--; };
-    loadTex(url, true, nac ? 70000 : 15000).finally(done).then((tex) => {
+    loadTex(url, true, nac ? 70000 : 20000, t.ctl).finally(done).then((tex) => {
       if (!this.tiles.has(key)) { tex.dispose(); return; }
       const ml = tex.userData.meanLin;
       // NAC : même luminosité moyenne que la tuile WAC qui la contient (pas de « patchwork » sombre/clair)
@@ -230,20 +245,46 @@ export class MoonHiRes {
     return Math.abs(wa - wb) / wb > tol || Math.abs((a[0] + a[2]) - (b[0] + b[2])) / 2 > wa * tol || Math.abs((a[1] + a[3]) - (b[1] + b[3])) / 2 > (a[3] - a[1]) * tol;
   }
 
-  // boîte longitude/latitude (degrés) visible autour du centre de la vue
-  visibleBox(mesh, b, fovRad, aspect) {
-    const app = this.app;
+  // boîte longitude/latitude (degrés) réellement visible : on lance des rayons à travers une grille de
+  // points de l'écran et l'on garde ceux qui touchent la Lune
+  visibleBox(mesh) {
+    const cam = this.app.skyCam;
+    cam.updateMatrixWorld();
     const inv = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
-    const o = new THREE.Vector3().setFromMatrixPosition(app.skyCam.matrixWorld).applyMatrix4(inv);
-    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(app.qView).transformDirection(inv);
-    // intersection rayon / sphère unité (repère de la Lune)
-    const bb = o.dot(d), c = o.dot(o) - 1, h = bb * bb - c;
-    if (h < 0) return null;
-    const p = o.clone().addScaledVector(d, -bb - Math.sqrt(h));
-    const lon = Math.atan2(-p.z, p.x) / D2R, lat = Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) / D2R;
-    // demi-largeur visible (degrés sélénographiques), avec une marge
-    const half = Math.min(40, (fovRad / 2) * Math.max(1, aspect) * (b.distKm / MOON_KM) / D2R * 1.35);
-    const hx = Math.min(90, half / Math.max(0.2, Math.cos(lat * D2R)));
-    return [Math.max(-180, lon - hx), Math.max(-90, lat - half), Math.min(180, lon + hx), Math.min(90, lat + half)];
+    const o = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv);
+    const oW = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+    const d = new THREE.Vector3(), p = new THREE.Vector3();
+    let x0 = 999, y0 = 999, x1 = -999, y1 = -999, hits = 0;
+    const N = 6;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      d.set(-1 + (2 * i) / N, -1 + (2 * j) / N, 0.5).unproject(cam).sub(oW).transformDirection(inv);
+      const bb = o.dot(d), c = o.dot(o) - 1, h = bb * bb - c;
+      if (h < 0) continue;
+      p.copy(o).addScaledVector(d, -bb - Math.sqrt(h));
+      const lon = Math.atan2(-p.z, p.x) / D2R, lat = Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) / D2R;
+      x0 = Math.min(x0, lon); x1 = Math.max(x1, lon); y0 = Math.min(y0, lat); y1 = Math.max(y1, lat); hits++;
+    }
+    if (!hits) return null;
+    // petite marge (une fraction de l'étendue visible) pour anticiper les petits mouvements
+    const mx = (x1 - x0) * 0.08 + 1e-4, my = (y1 - y0) * 0.08 + 1e-4;
+    // vue passant par le pôle ou à cheval sur ±180° : toute la bande de longitudes
+    if (x1 - x0 > 180) { x0 = -180; x1 = 180; }
+    return [Math.max(-180, x0 - mx), Math.max(-90, y0 - my), Math.min(180, x1 + mx), Math.min(90, y1 + my)];
+  }
+
+  // la tuile (coin lon0, lat0, côté span en degrés) recouvre-t-elle l'écran ? (projection de 9 points)
+  tileOnScreen(mesh, lon0, lat0, span) {
+    const cam = this.app.skyCam, v = this._tv || (this._tv = new THREE.Vector3());
+    let ax = 9, ay = 9, bx = -9, by = -9, front = 0;
+    for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+      const lon = (lon0 + (span * i) / 2) * D2R, lat = (lat0 + (span * j) / 2) * D2R;
+      v.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)).applyMatrix4(mesh.matrixWorld).project(cam);
+      if (v.z > 1 || v.z < -1) continue;
+      front++;
+      ax = Math.min(ax, v.x); bx = Math.max(bx, v.x); ay = Math.min(ay, v.y); by = Math.max(by, v.y);
+    }
+    if (!front) return false;
+    const m = 0.02;
+    return bx > -1 - m && ax < 1 + m && by > -1 - m && ay < 1 + m;
   }
 }
