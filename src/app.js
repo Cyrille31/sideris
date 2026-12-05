@@ -374,8 +374,20 @@ export class App {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
-    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
+    // casque avec le téléphone resté en portrait (rotation automatique coupée, ou verrouillage refusé) :
+    // on dessine en paysage et on tourne l'image d'un quart de tour, comme si l'écran avait pivoté
+    const rot = !!state.stereo && h > w * 1.05;
+    const cw = rot ? h : w, ch = rot ? w : h;
+    this.renderer.setSize(cw, ch, false);
+    const st = this.canvas.style;
+    st.width = cw + 'px'; st.height = ch + 'px';
+    st.transformOrigin = '0 0';
+    const sg = this.head.landSign || 1;
+    st.transform = !rot ? '' : sg > 0 ? `translateY(${h}px) rotate(-90deg)` : `translateX(${w}px) rotate(90deg)`;
+    this.rotated = rot;
+    this.head.forceOrient = rot ? sg * Math.PI / 2 : null;
+    this.head.onLandSide = () => this.resize();
+    this.head.updateOrient && this.head.updateOrient();
   }
 
   // zoom manuel. En 2D on peut dézoomer en dessous de 100 % (champ plus large) ; en passant 100 %,

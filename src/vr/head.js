@@ -48,7 +48,9 @@ export class HeadTracker {
     this.mouse = { yaw: 0, pitch: 0 };
     this.source = 'souris';
     this.screenOrient = 0;
-    const so = () => { this.screenOrient = THREE.MathUtils.degToRad((screen.orientation && screen.orientation.angle) || window.orientation || 0); };
+    this.forceOrient = null; // image tournée d'un quart de tour (casque avec le téléphone en portrait)
+    const so = () => { this.screenOrient = this.forceOrient ?? THREE.MathUtils.degToRad((screen.orientation && screen.orientation.angle) || window.orientation || 0); };
+    this.updateOrient = so;
     so();
     window.addEventListener('orientationchange', so);
     screen.orientation && screen.orientation.addEventListener && screen.orientation.addEventListener('change', so);
@@ -121,6 +123,16 @@ export class HeadTracker {
   }
 
   startSensors() {
+    // image tournée : de quel côté le téléphone est-il couché dans le casque ? (bord droit vers le haut :
+    // comme le paysage normal, +90° ; bord gauche vers le haut : -90°). Détecté par la gravité.
+    this.landSign = 1;
+    window.addEventListener('devicemotion', (e) => {
+      const g = e.accelerationIncludingGravity; if (!g || g.x === null) return;
+      const sgn = g.x > 7 && Math.abs(g.x) > 1.5 * Math.abs(g.y) ? 1 : g.x < -7 && Math.abs(g.x) > 1.5 * Math.abs(g.y) ? -1 : 0;
+      if (!sgn || sgn === this.landSign) { this.flipT = 0; return; }
+      this.flipT = (this.flipT || 0) + 1;
+      if (this.flipT > 30) { this.flipT = 0; this.landSign = sgn; this.onLandSide && this.onLandSide(sgn); }
+    });
     // 1) API Generic Sensor (Chrome Android) : quaternions à 60 Hz
     let genericRel = false;
     try {
@@ -136,7 +148,8 @@ export class HeadTracker {
         a.start();
       }
     } catch (e) { /* API indisponible */ }
-    this.genericRel = () => genericRel && performance.now() - this.relT < 500;
+    // le capteur « relatif à l'écran » suit l'orientation réelle de l'écran : inutilisable quand l'image est tournée
+    this.genericRel = () => genericRel && this.forceOrient === null && performance.now() - this.relT < 500;
 
     // 2) événements DeviceOrientation (tous navigateurs, iOS compris)
     window.addEventListener('deviceorientation', (e) => {

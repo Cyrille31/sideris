@@ -167,14 +167,16 @@ async function launch() {
     try { app.arTracker = app.arTracker || new ARTracker(app); await app.arTracker.start(); arStarted = true; }
     catch (e) { console.warn(e); toast('Suivi par la caméra indisponible : ' + (e.message || e), 6000); }
   }
+  // plein écran et paysage tout de suite, tant que le toucher sur « Lancer » compte comme geste de l'utilisateur
+  // (pas pour l'application installée, déjà en plein écran : le navigateur afficherait « pour quitter le plein écran… »)
+  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  if (state.stereo) {
+    try { if (!installed && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ }
+    try { await screen.orientation.lock('landscape'); } catch (e) { /* refusé : l'image sera tournée (voir app.resize) */ }
+  }
   keepAwake();
   await HeadTracker.requestPermission();
   if (state.voice) app.voice.start();
-  // plein écran seulement dans le casque (et pas pour l'application installée, déjà en plein écran) :
-  // le navigateur afficherait sinon « pour quitter le plein écran… »
-  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-  if (state.stereo && !installed) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ } }
-  try { if (state.stereo) await screen.orientation.lock('landscape'); } catch (e) { /* non supporté */ }
   // date
   if (state.dateMode === 'custom' && state.customDate) app.simTime = new Date(state.customDate).getTime();
   else app.setNow();
@@ -196,7 +198,10 @@ async function launch() {
 
 let toolbar = null;
 let arSupported = false;
-onState((patch) => { if ('stereo' in patch && toolbar && running) toolbar.show(!state.stereo && $('launcher').classList.contains('hidden')); });
+onState((patch) => {
+  if ('stereo' in patch && toolbar && running) toolbar.show(!state.stereo && $('launcher').classList.contains('hidden'));
+  if ('stereo' in patch && app.renderer) app.resize();
+});
 
 function showLauncher() {
   toolbar && toolbar.show(false);
