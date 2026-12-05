@@ -56,7 +56,10 @@ export class App {
     this.lastT = performance.now();
     this.gamepad = { x: 0, y: 0, pressed: false };
     this.fps = 0;
-    window.addEventListener('resize', () => this.resize());
+    // redimensionnement regroupé : pendant une rotation, le navigateur envoie plusieurs tailles intermédiaires
+    const later = () => { clearTimeout(this._rsT); this._rsT = setTimeout(() => this.resize(), 200); };
+    window.addEventListener('resize', later);
+    screen.orientation && screen.orientation.addEventListener && screen.orientation.addEventListener('change', later);
     // casque : toucher l'écran = cliquer sous le pointeur ; 2D : cliquer à l'endroit touché
     canvas.addEventListener('pointerup', (e) => { if (state.stereo && e.pointerType !== 'mouse') this.tap = true; });
     this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else this.tapAt = { x, y }; };
@@ -376,14 +379,22 @@ export class App {
     const w = window.innerWidth, h = window.innerHeight;
     // casque avec le téléphone resté en portrait (rotation automatique coupée, ou verrouillage refusé) :
     // on dessine en paysage et on tourne l'image d'un quart de tour, comme si l'écran avait pivoté
-    const rot = !!state.stereo && h > w * 1.05;
-    const cw = rot ? h : w, ch = rot ? w : h;
+    // l'orientation est lue sur l'écran physique (pas sur la taille de la page, qui varie pendant la rotation)
+    const ot = screen.orientation && screen.orientation.type;
+    const portrait = ot ? ot.startsWith('portrait') : screen.height > screen.width;
+    const rot = !!state.stereo && portrait;
+    // taille réelle de la fenêtre : grand côté en hauteur quand l'image est tournée
+    const W0 = rot ? Math.min(w, h) : w, H0 = rot ? Math.max(w, h) : h;
+    const cw = rot ? H0 : W0, ch = rot ? W0 : H0;
+    const sg = this.head.landSign || 1;
+    const key = `${rot}${sg}${cw}x${ch}`;
+    if (this.rotKey === key) return; // rien n'a changé
+    this.rotKey = key;
     this.renderer.setSize(cw, ch, false);
     const st = this.canvas.style;
     st.width = cw + 'px'; st.height = ch + 'px';
     st.transformOrigin = '0 0';
-    const sg = this.head.landSign || 1;
-    st.transform = !rot ? '' : sg > 0 ? `translateY(${h}px) rotate(-90deg)` : `translateX(${w}px) rotate(90deg)`;
+    st.transform = !rot ? '' : sg > 0 ? `translateY(${H0}px) rotate(-90deg)` : `translateX(${W0}px) rotate(90deg)`;
     this.rotated = rot;
     this.head.forceOrient = rot ? sg * Math.PI / 2 : null;
     this.head.onLandSide = () => this.resize();

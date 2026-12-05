@@ -1,6 +1,6 @@
 :root { --bg: #050913; --panel: #0d1630; --line: #24345e; --text: #e4ecff; --muted: #8fa3cf; --accent: #ffd166; --blue: #3f8cff; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overscroll-behavior: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #launcher { position: fixed; inset: 0; overflow-y: auto; background: radial-gradient(ellipse at top, #13214a, var(--bg) 70%); z-index: 5; padding: 16px; }
 #launcher.hidden { display: none; }
