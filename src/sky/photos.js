@@ -24,6 +24,9 @@ export class Photos {
       const radius = Math.max(...corners.map((v) => v.angleTo(center)));
       return { ...t, corners, center, radius, mesh: null, state: 'idle', alpha: 0, used: 0 };
     });
+    // mosaïques (plusieurs photos jointives pour un même objet) : bords droits ; sinon bords ronds estompés
+    const count = new Map(); for (const t of this.tiles) count.set(t.n, (count.get(t.n) || 0) + 1);
+    for (const t of this.tiles) t.mosaic = count.get(t.n) > 1;
     this.byKey = new Map();
     for (const t of this.tiles) if (t.k) { if (!this.byKey.has(t.k)) this.byKey.set(t.k, []); this.byKey.get(t.k).push(t); }
     this.loaded = 0;
@@ -53,7 +56,7 @@ export class Photos {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uMaxB: { value: t.mb } },
+      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uMaxB: { value: t.mb }, uRound: { value: t.mosaic ? 0 : 1 } },
       vertexShader: `${SKY_GLSL}
         uniform float uMaxB; varying vec2 vUv; varying float vVis;
         void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz);
@@ -62,11 +65,13 @@ export class Photos {
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; varying vec2 vUv; varying float vVis;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uRound; varying vec2 vUv; varying float vVis;
         void main(){ vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
-          // bords adoucis pour que l'image se fonde dans le ciel
+          // bords adoucis pour que l'image se fonde dans le ciel : en disque estompé (photo isolée)
+          // ou juste sur les bords (mosaïque, pour que les photos voisines se raccordent)
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
+          if (uRound > 0.5) { float r = length(vUv - 0.5) * 2.0; edge = 1.0 - smoothstep(0.55, 1.0, r); edge *= edge; }
           gl_FragColor = vec4(c * uAlpha * vVis * edge, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));

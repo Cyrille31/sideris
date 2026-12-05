@@ -11,7 +11,7 @@ export function buildSkyDome() {
       void main(){
         vec3 d = normalize(vW);
         if (uAtmo < 0.5) { gl_FragColor = vec4(0.0,0.0,0.0,1.0); return; }
-        vec3 dd = vec3(d.x, max(d.y, 0.0), d.z); dd = normalize(dd);
+        vec3 dd = vec3(d.x, uNoGround > 0.5 ? abs(d.y) : max(d.y, 0.0), d.z); dd = normalize(dd);
         float B = skyB(dd);
         float Bp = NAT_B + max(uSkyB - NAT_B, 0.0) * (1.0 + 2.0 * pow(1.0 - max(dd.y, 0.0), 4.0));
         float scatFrac = clamp((B - Bp) / max(B, 1.0), 0.0, 1.0);

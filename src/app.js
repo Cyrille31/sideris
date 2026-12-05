@@ -86,7 +86,7 @@ export class App {
       if (this.manual2d) this.head.zoomAbout(mx, my, this.zoom / z0);
       this.fly = null;
     };
-    this.head.onDragStart = () => { this.fly = null; };
+    this.head.onDragStart = () => { this.fly = null; this.followSky = false; };
   }
 
   get simDate() { return new Date(this.simTime); }
@@ -168,7 +168,8 @@ export class App {
   siderealDrive() {
     const cur = (this._celQ || (this._celQ = new THREE.Quaternion())).setFromRotationMatrix(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix));
     const bodies = this._bodyDirs || (this._bodyDirs = new Map());
-    const on = this.manual2d && !this.fly && !this.track && this.zoom >= 4 && this.prevCelQ;
+    // (à partir du zoom ×4, ou dès qu'un objet recherché est atteint : il reste au centre si l'on zoome ensuite)
+    const on = this.manual2d && !this.fly && !this.track && (this.zoom >= 4 || this.followSky) && this.prevCelQ;
     if (on) {
       const m = this.head.mouse;
       const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ'));
@@ -229,10 +230,11 @@ export class App {
     for (const [i, name, mag] of this.stars.names) {
       if (mag > 5) continue;
       this.starLabelIdx.push([items.length, i]);
+      this.labelOfStar = this.labelOfStar || new Map(); this.labelOfStar.set(name, items.length);
       items.push({ text: name, color: '#dde8ff', cat: 0, mag, pos: this.stars.pos(i), offset: [9, 0] });
     }
     for (const c of this.cons.data) items.push({ text: c.fr, color: '#7fb0ff', cat: 1, pos: c.local.clone().multiplyScalar(SKY_R * 0.97), offset: [-40, 0], size: 1.15 });
-    for (const o of this.dso.list) items.push({ text: o.name ? `${o.id} ${o.name}` : o.id, color: o.kind === 'galaxy' ? '#ffb0e0' : '#a0ffd8', cat: o.kind === 'galaxy' ? 2 : 3, pos: o.local.clone().multiplyScalar(SKY_R * 0.97), offset: [12, -12] });
+    for (const o of this.dso.list) (o.li = items.length), items.push({ text: o.name ? `${o.id} ${o.name}` : o.id, color: o.kind === 'galaxy' ? '#ffb0e0' : '#a0ffd8', cat: o.kind === 'galaxy' ? 2 : 3, pos: o.local.clone().multiplyScalar(SKY_R * 0.97), offset: [12, -12] });
     this.celLabels = new LabelSet(items, { renderOrder: 9 });
     this.celestial.add(this.celLabels.mesh);
     const prevRelief = this.stars.onRelief;
@@ -343,6 +345,8 @@ export class App {
     if (this.stars.relief !== state.relief) this.stars.setRelief(state.relief);
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uAtmo.value = !moon && state.atmosphere ? 1 : 0;
+    // sans le sol, le ciel sous l'horizon est rendu comme au-dessus (pas d'extinction à travers la Terre)
+    skyUniforms.uNoGround.value = !moon && !state.ground ? 1 : 0;
     this.menu && this.menu.build();
   }
 
@@ -355,12 +359,14 @@ export class App {
       obj.visible = f > 0;
       obj.traverse((o) => { if (o.material && o.material.opacity !== undefined) { if (o.userData.op0 === undefined) o.userData.op0 = o.material.opacity; o.material.opacity = o.userData.op0 * f; } });
     };
-    setGroup(this.cons.lines, ease(F.constLines));
-    this.cons.art.visible = F.constArt > 0; this.cons.art.material.uniforms.uOpacity.value = ease(F.constArt) * 1.6;
+    // les tracés et dessins des constellations s'estompent entre les zooms ×20 et ×40
+    const zc = 1 - THREE.MathUtils.smoothstep(this.zoom || 1, 20, 40);
+    setGroup(this.cons.lines, ease(F.constLines) * zc);
+    this.cons.art.visible = F.constArt > 0 && zc > 0; this.cons.art.material.uniforms.uOpacity.value = ease(F.constArt) * 1.6 * zc;
     setGroup(this.gridEq, ease(F.gridEq)); setGroup(this.gridAz, ease(F.gridAz)); setGroup(this.ecl, ease(F.ecliptic));
     this.milky.visible = F.milkyWay > 0; this.milky.material.uniforms.uGain.value = ease(F.milkyWay);
     const lu = this.celLabels.uniforms.uCatOn.value;
-    lu[0] = ease(F.starNames); lu[1] = ease(F.constNames); lu[2] = lu[3] = ease(F.dsoNames);
+    lu[0] = ease(F.starNames); lu[1] = ease(F.constNames) * zc; lu[2] = lu[3] = ease(F.dsoNames);
     const d = ease(F.dso);
     this.dso.uniforms.uKindOn.value = [d, d, d];
     this.dso.mesh.visible = d > 0;
@@ -429,6 +435,7 @@ export class App {
     let best = null, bestD = Infinity;
     for (const o of this.hoverCandidates()) {
       let text, ox, oy, cat;
+      if (o.kind === 'photo') continue;
       if (o.kind === 'dso') { if (!state.dso) continue; text = o.name.replace(' — ', ' '); ox = 12; oy = 12; cat = o.galaxy ? 2 : 3; }
       else { cat = 0; if (o.mag > mm[0]) continue; text = o.name; ox = 9; oy = 0; }
       if (on[cat] < 0.5) continue;
@@ -800,6 +807,7 @@ export class App {
       this.foundT = done ? (this.foundT || 0) + dt : 0;
       if (!this.target.found && this.foundT > (m2d ? 0.3 : 1.0)) {
         this.target.found = true;
+        if (m2d) this.followSky = true;
         this.showToast(`${(this.target.label || this.target.name).replace('\n', ' ')} : trouvé !`, 2500);
         if (!fit || m2d) this.setTarget(null);
         else this.menu && this.menu.build();
@@ -966,6 +974,13 @@ export class App {
       this.dwellZoom(dt);
       const sel = !state.stereo ? (this.track || this.selected) : null;
       const o = sel || (state.hoverId && this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null);
+      // l'étiquette verte / rose de l'objet désigné ferait double emploi avec son repère : on la masque
+      const li = o && o.li !== undefined ? o.li : -1;
+      if (li !== this._hidLbl) {
+        if (this._hidLbl >= 0) this.celLabels.setVisible(this._hidLbl, true);
+        if (li >= 0) this.celLabels.setVisible(li, false);
+        this._hidLbl = li;
+      }
       if (o) {
         const wd = o.dir();
         if (wd) {
@@ -973,7 +988,10 @@ export class App {
           this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.radius() * this.zoom, D);
         } else this.hover.update(this.eye, qHead, null);
       } else this.hover.update(this.eye, qHead, null);
-    } else { this.hover.update(this.eye, qHead, null); this.hoverObj = null; }
+    } else {
+      this.hover.update(this.eye, qHead, null); this.hoverObj = null;
+      if (this._hidLbl >= 0) { this.celLabels.setVisible(this._hidLbl, true); this._hidLbl = -1; }
+    }
   }
 
   // En restant ~2 s sur une galaxie, une nébuleuse, un amas, la Lune ou une planète,
@@ -1026,14 +1044,31 @@ export class App {
     for (const [i, name, mag, bayer] of this.stars.names) {
       const ci = this.stars.ci ? this.stars.ci[i] : 0.6;
       const col = ci < 0 ? 'bleue' : ci < 0.3 ? 'blanc-bleu' : ci < 0.6 ? 'blanche' : ci < 0.9 ? 'jaune' : ci < 1.4 ? 'orangée' : 'rouge';
-      c.push({ kind: 'star', name, mag, local: this.stars.dir(i), radius: () => 0.003,
+      c.push({ kind: 'star', name, mag, li: this.labelOfStar && this.labelOfStar.get(name), local: this.stars.dir(i), radius: () => 0.003,
         details: () => [`Étoile ${col} · magnitude ${fmt(mag)}`, `${ly(this.stars.dist[i])}${bayer ? ' · ' + bayer : ''}`] });
     }
     const TYPES = { s: 'Galaxie spirale', s0: 'Galaxie lenticulaire', sd: 'Galaxie naine', e: 'Galaxie elliptique', i: 'Galaxie irrégulière', g: 'Galaxie', gg: 'Amas de galaxies',
       oc: 'Amas ouvert', gc: 'Amas globulaire', pn: 'Nébuleuse planétaire', snr: 'Rémanent de supernova', rn: 'Nébuleuse par réflexion', sfr: 'Région de formation d\'étoiles', en: 'Nébuleuse en émission', pos: 'Groupe d\'étoiles' };
     for (const o of this.dso.list) {
-      c.push({ kind: 'dso', galaxy: o.kind === 'galaxy', name: o.name ? `${o.id} — ${o.name}` : o.id, mag: o.mag + 1.5, local: o.local, radius: () => o.angSize / 2,
+      c.push({ kind: 'dso', li: o.li, galaxy: o.kind === 'galaxy', name: o.name ? `${o.id} — ${o.name}` : o.id, mag: o.mag + 1.5, local: o.local, radius: () => o.angSize / 2,
         details: () => { const ph = this.photos && (this.photos.byKey.get(o.id) || (o.ngc && this.photos.byKey.get(o.ngc))); return [`${TYPES[o.type] || 'Objet du ciel profond'} · magnitude ${fmt(o.mag)}`, `Taille ${fmt(o.dim[0], 0)}′ × ${fmt(o.dim[1], 0)}′${o.ngc ? ' · ' + o.ngc : ''}`, ...(ph && ph[0].cr ? [`Photo : ${ph[0].cr.slice(0, 60)}`] : [])]; } });
+    }
+    // photos d'objets absents de notre catalogue (IC, Sharpless, Barnard…) : nom affiché quand on les touche
+    if (this.photos) {
+      const known = new Set(); for (const o of this.dso.list) { known.add(o.id); if (o.ngc) known.add(o.ngc); }
+      const groups = new Map();
+      for (const t of this.photos.tiles) {
+        if ((t.k && known.has(t.k)) || !t.n) continue;
+        if (!groups.has(t.n)) groups.set(t.n, []);
+        groups.get(t.n).push(t);
+      }
+      for (const [name, tiles] of groups) {
+        const local = tiles.reduce((a, t) => a.add(t.center), new THREE.Vector3()).normalize();
+        const rad = Math.max(...tiles.map((t) => t.center.angleTo(local) + t.radius * 0.6));
+        c.push({ kind: 'photo', name, mag: 8, local, radius: () => rad,
+          visible: () => tiles.some((t) => t.state === 'ready' && t.alpha > 0.2),
+          details: () => ['Photographie', ...(tiles[0].cr ? [`Photo : ${tiles[0].cr.slice(0, 60)}`] : [])] });
+      }
     }
     this._hoverC = c;
     return c;
@@ -1052,10 +1087,12 @@ export class App {
       let score = Math.max(0, a - radius) / lim + mag * 0.04; // les objets brillants l'emportent
       // pointeur à l'intérieur d'une galaxie ou d'une nébuleuse : elle passe avant les étoiles faibles qu'elle contient
       if (o.kind === 'dso' && a < radius * 0.9) score = Math.min(score, 0.05);
+      if (o.kind === 'photo' && a < radius) score = Math.min(score, 0.3);
       if (score < bestScore) { bestScore = score; best = o; }
     };
     for (const o of this.hoverCandidates()) {
       if (o.kind === 'dso' && !state.dso) continue;
+      if (o.kind === 'photo' && (!state.dso || !o.visible())) continue;
       w.copy(o.local).applyMatrix4(rot);
       consider(o, w, o.mag, o.radius());
     }

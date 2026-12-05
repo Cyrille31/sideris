@@ -12,6 +12,7 @@ export const skyUniforms = {
   uPx: { value: 1 },           // facteur taille de point (pixel ratio)
   uZoom: { value: 1 },
   uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
+  uNoGround: { value: 0 },     // 1 = sol masqué : les astres sous l'horizon restent visibles
 };
 
 const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];
@@ -31,6 +32,8 @@ uniform float uMagGain;
 uniform float uPx;
 uniform float uZoom;
 uniform float uSkyDim;
+uniform float uNoGround;
+float altY(vec3 d) { return uNoGround > 0.5 ? abs(d.y) : d.y; }
 const float NAT_B = 54.0;
 float airmass(float sinAlt) { float s = max(sinAlt, 0.0); return min(1.0 / (s + 0.025 * exp(-11.0 * s)), 40.0); }
 float ksScatter(float rho) {
@@ -40,7 +43,7 @@ float ksScatter(float rho) {
 float skyB(vec3 d) {
   if (uAtmo < 0.5) return 0.0;
   const float k = 0.172;
-  float sAlt = d.y;
+  float sAlt = altY(d);
   float X = airmass(sAlt);
   float scat = 1.0 - pow(10.0, -0.4 * k * X);
   float B = NAT_B + max(uSkyB - NAT_B, 0.0) * (1.0 + 2.0 * pow(1.0 - max(sAlt, 0.0), 4.0));
@@ -73,7 +76,7 @@ float limMag(float B) {
 }
 float extinction(vec3 d) {
   if (uAtmo < 0.5) return 0.0;
-  return 0.2 * (airmass(d.y) - 1.0);
+  return 0.2 * (airmass(altY(d)) - 1.0);
 }
 `;
 

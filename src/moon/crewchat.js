@@ -1,5 +1,5 @@
 // Dialogue avec l'équipage de la base lunaire, animé par Claude (API Anthropic).
-// La clé API est saisie par l'utilisateur (menu Mode / écran de lancement) et reste sur l'appareil :
+// La clé API est saisie par l'utilisateur (menu ☰ / écran de lancement) et reste sur l'appareil :
 // les requêtes partent directement du navigateur vers api.anthropic.com.
 import { state } from '../state.js';
 
@@ -51,7 +51,7 @@ export class CrewChat {
 
   // question au membre d'équipage « name » ; renvoie le texte de la réponse
   async ask(name, text) {
-    if (!this.ready) throw new Error('Ajoutez une clé API Claude (menu ⚙ Mode, ou écran de lancement).');
+    if (!this.ready) throw new Error('Ajoutez une clé API Claude (menu ☰, ou écran de lancement).');
     const p = PERSONAS[name] || PERSONAS.Malik;
     let h = this.hist[name];
     if (!h || h.length > 60) h = this.hist[name] = [];
@@ -77,7 +77,7 @@ export class CrewChat {
       // question non aboutie : on la retire pour garder un historique cohérent
       if (h[h.length - 1] && h[h.length - 1].role === 'system') h.splice(-2, 2);
       const S = this.SDK;
-      if (S && e instanceof S.AuthenticationError) throw new Error('Clé API Claude refusée : vérifiez-la dans le menu ⚙ Mode.');
+      if (S && e instanceof S.AuthenticationError) throw new Error('Clé API Claude refusée : vérifiez-la dans le menu ☰.');
       if (S && e instanceof S.PermissionDeniedError) throw new Error('Cette clé API n\'a pas accès à ce modèle.');
       if (S && e instanceof S.RateLimitError) throw new Error('Trop de questions d\'un coup : réessayez dans un instant.');
       if (S && e instanceof S.APIConnectionError) throw new Error('Pas de connexion avec Claude (Internet ?).');

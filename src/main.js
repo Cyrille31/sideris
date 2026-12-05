@@ -205,7 +205,12 @@ function showLauncher() {
   $('exitBtn').style.display = 'none';
 }
 
-$('exitBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(); };
+// ☰ : en 2D, menu général (mode, voix, clé Claude, accès à l'écran d'accueil) ; en casque, écran d'accueil
+$('exitBtn').onclick = () => {
+  if (toolbar && !state.stereo && !toolbar.root.classList.contains('hidden')) return toolbar.toggleMenu();
+  if (document.fullscreenElement) document.exitFullscreen();
+  showLauncher();
+};
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && running && matchMedia('(pointer: coarse)').matches) showLauncher(); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launcher').classList.contains('hidden')) showLauncher(); });
 
@@ -214,6 +219,7 @@ setupForm();
 app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'; }).then(() => {
   fillSearch();
   toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
+  toolbar.onHome = () => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(); };
   $('go').disabled = false;
   $('go').textContent = 'Lancer';
   $('go').onclick = launch;

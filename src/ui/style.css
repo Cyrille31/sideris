@@ -33,8 +33,8 @@ button.primary:disabled { opacity: 0.6; }
 /* ---- barre d'outils du mode 2D ---- */
 #toolbar { position: fixed; left: 10px; bottom: 10px; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100vw - 20px); }
 #toolbar.hidden { display: none; }
-.tbButtons { display: flex; gap: 6px; flex-wrap: wrap; }
-.tbButtons button { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 6px 8px; border-radius: 12px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.82); color: #e4ecff; font-size: 0.72rem; backdrop-filter: blur(4px); }
+.tbButtons { display: flex; gap: 5px; flex-wrap: wrap; }
+.tbButtons button { display: flex; flex-direction: column; align-items: center; min-width: 54px; padding: 6px 5px; border-radius: 12px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.82); color: #e4ecff; font-size: 0.72rem; backdrop-filter: blur(4px); }
 .tbButtons button b { font-size: 1.25rem; font-weight: 400; line-height: 1.2; }
 .tbButtons button.on { background: #3f8cff; border-color: #3f8cff; }
 #tbClock { font-size: 0.8rem; color: #cfe0ff; background: rgba(8,14,30,0.7); padding: 4px 10px; border-radius: 8px; }
@@ -78,3 +78,15 @@ button.primary:disabled { opacity: 0.6; }
 #tbPanel input[type=password] { flex: 1; min-width: 0; padding: 7px; border-radius: 8px; border: 1px solid #2c3d6b; background: #0a1124; color: #e4ecff; font-size: 0.92rem; }
 .placeRes { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; color: var(--muted); font-size: 0.85rem; }
 .placeRes button { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #13214a; color: var(--text); font-size: 0.9rem; }
+
+/* bouton ☰ actif, panneau Temps compact posé en bas (il recouvre les boutons) */
+#exitBtn.on { background: #3f8cff; border-color: #3f8cff; }
+#tbPanel.atBottom { position: absolute; left: 0; bottom: 0; z-index: 2; background: rgba(8,14,30,0.86); padding: 8px 10px; }
+#tbPanel.atBottom .row { margin: 6px 0; }
+#tbPanel.atBottom .tbClose { top: 6px; right: 6px; }
+.tbDateRow { position: relative; padding-right: 40px; }
+.tbDateRow .big { margin: 2px 0 4px !important; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,0.35); text-underline-offset: 4px; }
+.tbDateInp { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#tbPanel button.tbStep { min-width: 52px; font-size: 1.2rem; padding: 4px 10px; touch-action: none; user-select: none; }
+#tbPanel .tbGo { flex-wrap: nowrap; }
+#tbPanel .tbGo button { flex: 1; padding: 7px 4px; font-size: 0.82rem; white-space: nowrap; }

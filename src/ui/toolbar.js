@@ -1,5 +1,5 @@
-// Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage,
-// Recherche et Mode.
+// Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage et
+// Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
@@ -40,7 +40,7 @@ export class Toolbar {
     this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
     this.clock = h('div', { id: 'tbClock' });
     const bar = h('div', { class: 'tbButtons' });
-    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['mode', '⚙', 'Mode']]) {
+    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher']]) {
       bar.append(h('button', { 'data-p': id, title: label, onclick: () => this.toggle(id) }, h('b', {}, icon), h('span', {}, label)));
       // petit bouton pause / lecture juste à côté du bouton Temps
       if (id === 'time') {
@@ -60,12 +60,15 @@ export class Toolbar {
   }
 
   show(on) { this.root.classList.toggle('hidden', !on); if (!on) this.close(); }
-  close() { this.open = null; this.panel.classList.add('hidden'); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); }
+  close() { this.open = null; this.panel.classList.add('hidden'); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
+  // bouton ☰ : menu général (mode, voix, clé Claude, écran d'accueil)
+  toggleMenu() { this.toggle('mode'); document.getElementById('exitBtn')?.classList.toggle('on', this.open === 'mode'); }
   toggle(id) {
     if (this.open === id) return this.close();
     this.open = id;
     this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
     this.panel.classList.remove('hidden');
+    this.panel.classList.toggle('atBottom', id === 'time');
     this.render();
   }
 
@@ -86,40 +89,55 @@ export class Toolbar {
   }
 
   // ---------------- Temps ----------------
+  // panneau compact posé en bas de l'écran (il recouvre les boutons) : le ciel reste dégagé
+  // pour voir le temps passer
   render_time(p) {
     const app = this.app;
-    p.append(h('h3', {}, 'Temps'), h('div', { id: 'tbTimeNow', class: 'big' }));
-    const shift = (unit, n) => {
-      const d = new Date(app.simTime);
-      if (unit === 'y') d.setFullYear(d.getFullYear() + n);
-      if (unit === 'mo') d.setMonth(d.getMonth() + n);
-      if (unit === 'd') d.setDate(d.getDate() + n);
-      if (unit === 'h') d.setHours(d.getHours() + n);
-      if (unit === 'mi') d.setMinutes(d.getMinutes() + n);
+    const UNITS = [['y', 'Année'], ['mo', 'Mois'], ['w', 'Semaine'], ['d', 'Jour'], ['h', 'Heure'], ['mi', 'Minute'], ['s', 'Seconde']];
+    if (!this.timeUnit) this.timeUnit = 'h';
+    const shift = (n) => {
+      app.timeAnim = null;
+      const d = new Date(app.simTime), u = this.timeUnit;
+      if (u === 'y') d.setFullYear(d.getFullYear() + n);
+      if (u === 'mo') d.setMonth(d.getMonth() + n);
+      if (u === 'w') d.setDate(d.getDate() + 7 * n);
+      if (u === 'd') d.setDate(d.getDate() + n);
+      if (u === 'h') d.setHours(d.getHours() + n);
+      if (u === 'mi') d.setMinutes(d.getMinutes() + n);
+      if (u === 's') d.setSeconds(d.getSeconds() + n);
       app.simTime = d.getTime();
       this.tick();
     };
-    const grid = h('div', { class: 'tbSteps' });
-    for (const [u, label] of [['y', 'Année'], ['mo', 'Mois'], ['d', 'Jour'], ['h', 'Heure'], ['mi', 'Minute']]) {
-      grid.append(h('span', {}, label), h('button', { onclick: () => shift(u, -1) }, '−'), h('button', { onclick: () => shift(u, 1) }, '+'));
-    }
-    p.append(grid);
-    const d = new Date(app.simTime - new Date(app.simTime).getTimezoneOffset() * 60000);
-    const inp = h('input', { type: 'datetime-local', value: d.toISOString().slice(0, 16) });
-    p.append(h('div', { class: 'row' }, inp, h('button', { onclick: () => { const t = new Date(inp.value).getTime(); if (!isNaN(t)) { app.simTime = t; this.tick(); } } }, 'Aller')));
-    p.append(h('div', { class: 'row wrap' },
-      h('button', { onclick: () => this.goTime('now') }, 'Maintenant'),
-      h('button', { onclick: () => this.goTime('night') }, '🌙 Prochaine nuit'),
-      h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher du Soleil'),
-      h('button', { onclick: () => this.goTime('rise') }, '🌅 Lever du Soleil')));
+    // appui long : le pas se répète de plus en plus vite
+    const step = (n, label) => {
+      const b = h('button', { class: 'tbStep' }, label);
+      let timer = 0, k = 0;
+      const stop = () => { clearTimeout(timer); timer = 0; };
+      const rep = () => { shift(n); k++; timer = setTimeout(rep, k < 4 ? 300 : k < 12 ? 120 : 50); };
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); k = 0; stop(); rep(); });
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+      return b;
+    };
+    // date : touchez-la pour la saisir au clavier / calendrier
+    const d0 = new Date(app.simTime - new Date(app.simTime).getTimezoneOffset() * 60000);
+    const inp = h('input', { type: 'datetime-local', class: 'tbDateInp', value: d0.toISOString().slice(0, 16),
+      onchange: () => { const t = new Date(inp.value).getTime(); if (!isNaN(t)) { app.timeAnim = null; app.simTime = t; this.tick(); } } });
+    const now = h('div', { id: 'tbTimeNow', class: 'big', title: 'Choisir une date', onclick: () => { try { inp.showPicker(); } catch (e) { inp.focus(); } } });
+    p.append(h('div', { class: 'tbDateRow' }, now, inp));
+    const unit = h('select', { onchange: (e) => { this.timeUnit = e.target.value; } }, UNITS.map(([v, l]) => h('option', { value: v, selected: v === this.timeUnit }, l)));
+    p.append(h('div', { class: 'row' }, step(-1, '−'), unit, step(1, '+')));
+    p.append(h('div', { class: 'row tbGo' },
+      h('button', { onclick: () => this.goTime('now') }, '⏱ Maintenant'),
+      h('button', { onclick: () => this.goTime('night') }, '🌙 Nuit'),
+      h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher'),
+      h('button', { onclick: () => this.goTime('rise') }, '🌅 Lever')));
     const sel = h('select', { onchange: (e) => setState({ timeSpeed: +e.target.value, paused: false }) },
       SPEEDS.map((v) => h('option', { value: v, selected: Math.abs(v - state.timeSpeed) < 1e-6 }, fmtSpeed(v))));
     if (!SPEEDS.some((v) => Math.abs(v - state.timeSpeed) < 1e-6)) sel.prepend(h('option', { value: state.timeSpeed, selected: true }, fmtSpeed(state.timeSpeed)));
-    p.append(h('label', {}, 'Vitesse du temps'), h('div', { class: 'row' },
-      h('button', { onclick: () => app.menu.shiftSpeed(-1) }, '⏪'),
-      h('button', { onclick: () => setState({ paused: !state.paused }) }, state.paused ? '▶' : '⏸'),
-      h('button', { onclick: () => app.menu.shiftSpeed(1) }, '⏩'), sel));
-    p.append(h('p', { class: 'hint' }, "À partir d'1 jour par seconde, le ciel reste figé sur les étoiles et l'on voit les planètes se déplacer."));
+    p.append(h('div', { class: 'row' },
+      h('button', { title: 'Plus lent / à rebours', onclick: () => app.menu.shiftSpeed(-1) }, '⏪'),
+      h('button', { title: 'Pause / lecture', onclick: () => { app.timeAnim = null; setState({ paused: !state.paused }); } }, state.paused ? '▶' : '⏸'),
+      h('button', { title: 'Plus rapide', onclick: () => app.menu.shiftSpeed(1) }, '⏩'), sel));
     this.tick();
   }
 
@@ -229,7 +247,7 @@ export class Toolbar {
     const app = this.app, chat = app.crewChat;
     p.append(h('h3', { style: 'margin-top:14px' }, '🧑‍🚀 Parler à l\'équipage'));
     if (!chat.ready) {
-      p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : ajoutez votre clé API dans le menu ⚙ Mode.'));
+      p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : ajoutez votre clé API dans le menu ☰.'));
       return;
     }
     const near = app.moon && app.moon.nearestCrew(6);
@@ -302,7 +320,8 @@ export class Toolbar {
   // ---------------- Mode ----------------
   render_mode(p) {
     const app = this.app;
-    p.append(h('h3', {}, 'Mode'));
+    p.append(h('h3', {}, 'Menu'));
+    p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { this.close(); this.onHome && this.onHome(); } }, '🏠 Écran d\'accueil (tous les réglages)')));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));
     p.append(h('div', { class: 'row wrap' },

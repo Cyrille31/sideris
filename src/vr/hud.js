@@ -159,6 +159,8 @@ export class HoverMark {
     const lw = 26 * T(1) * D;
     this.label.scale.set(lw, lw, 1);
     this.label.quaternion.copy(qHead);
-    this.label.position.copy(center).addScaledVector(right, gap + len + lw / 2).addScaledVector(up, -lw * 0.06);
+    // objet grand à l'écran : le nom passe sous le repère au lieu de sortir de l'écran à droite
+    if (gap > T(5) * D) this.label.position.copy(center).addScaledVector(right, lw * 0.15).addScaledVector(up, -(gap + len + lw * 0.12));
+    else this.label.position.copy(center).addScaledVector(right, gap + len + lw / 2).addScaledVector(up, -lw * 0.06);
   }
 }
