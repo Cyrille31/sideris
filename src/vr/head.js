@@ -62,20 +62,27 @@ export class HeadTracker {
     //  - deux doigts : pincer pour zoomer ;
     //  - toucher bref : clic à cet endroit (onTap).
     const ptrs = new Map();
-    let pinch0 = null, mid0 = null, downT = 0, moved = 0;
+    let pinch0 = null, mid0 = null, downT = 0, moved = 0, vel = null, multi = false;
     const two = () => { const [p, q] = [...ptrs.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' && !this.touchLook) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (ptrs.size === 1) { downT = performance.now(); moved = 0; }
-      if (ptrs.size === 2) { const t = two(); pinch0 = t.d; mid0 = t; }
+      this.fling = null; // toucher le ciel arrête l'élan
+      if (ptrs.size === 1) { downT = performance.now(); moved = 0; vel = { x: 0, y: 0, t: downT }; }
+      if (ptrs.size === 2) { const t = two(); pinch0 = t.d; mid0 = t; multi = true; }
     });
     const up = (e) => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.delete(e.pointerId);
       if (ptrs.size < 2) { pinch0 = null; mid0 = null; }
       if (ptrs.size === 0 && moved < 10 && performance.now() - downT < 400) { this.dragged = false; this.onTap && this.onTap(e.clientX, e.clientY, e.pointerType); }
-      else if (ptrs.size === 0) this.dragged = true;
+      else if (ptrs.size === 0) {
+        this.dragged = true;
+        // geste rapide d'un seul doigt : le ciel continue sur son élan en ralentissant
+        const sp = vel ? Math.hypot(vel.x, vel.y) : 0;
+        if (!multi && vel && sp > 200 && performance.now() - vel.t < 100) this.fling = { x: vel.x, y: vel.y };
+      }
+      if (ptrs.size === 0) multi = false;
     };
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
@@ -96,6 +103,9 @@ export class HeadTracker {
       }
       if (ptrs.size !== 1) return;
       this.pan(dx, dy);
+      // vitesse du doigt (pixels/s), lissée sur les derniers mouvements
+      const now = performance.now(), dtm = Math.max(1, now - vel.t) / 1000, a = Math.min(1, dtm / 0.05);
+      vel.x += (dx / dtm - vel.x) * a; vel.y += (dy / dtm - vel.y) * a; vel.t = now;
     });
     this.keys = new Set();
     window.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
@@ -182,6 +192,12 @@ export class HeadTracker {
 
   update(dt) {
     dt = Math.max(dt, 1 / 240);
+    if (this.fling) {
+      this.pan(this.fling.x * dt, this.fling.y * dt);
+      const k = Math.exp(-dt * 2.5); // ralentissement (≈ 1 à 2 s)
+      this.fling.x *= k; this.fling.y *= k;
+      if (Math.hypot(this.fling.x, this.fling.y) < 15) this.fling = null;
+    }
     const now = performance.now();
     let src = this.rel; // orientation « relative » (sans nord absolu)
     if (this.externalQ) { src = this.fuseCamera(dt); this.hasRel = true; this.sensor = true; } else { this.fused = null; this.camBad = false; }

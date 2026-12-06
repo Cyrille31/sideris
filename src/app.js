@@ -161,7 +161,7 @@ export class App {
       this.fly = null;
       // arrivé : zoom automatique (option) sur les objets « grossissables », puis main libre
       const fit = this.target === f.target && f.target.fit && f.target.fit();
-      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((state.fov * D2R * 0.75) / fit, 1, 60000); this.zoomTarget = this.manualZoom; }
+      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((state.fov * D2R * 0.75) / fit, 1, 150000); this.zoomTarget = this.manualZoom; }
     }
   }
 
@@ -394,7 +394,9 @@ export class App {
     const st = this.canvas.style;
     st.width = cw + 'px'; st.height = ch + 'px';
     st.transformOrigin = '0 0';
-    st.transform = !rot ? '' : sg > 0 ? `translateY(${H0}px) rotate(-90deg)` : `translateX(${W0}px) rotate(90deg)`;
+    // téléphone tourné vers la gauche (haut à gauche, comme le paysage habituel) : le haut de l'image va
+    // sur le bord droit du téléphone ; tourné vers la droite : sur le bord gauche
+    st.transform = !rot ? '' : sg > 0 ? `translateX(${W0}px) rotate(90deg)` : `translateY(${H0}px) rotate(-90deg)`;
     this.rotated = rot;
     this.head.forceOrient = rot ? sg * Math.PI / 2 : null;
     this.head.onLandSide = () => this.resize();
@@ -407,7 +409,7 @@ export class App {
     const now = performance.now();
     const minZ = state.stereo ? 1 : 0.35;
     const old = this.target ? this.zoom : this.manualZoom;
-    let z = THREE.MathUtils.clamp(old * f, minZ, 60000);
+    let z = THREE.MathUtils.clamp(old * f, minZ, 150000);
     if (this.detentUntil && now < this.detentUntil) z = 1;
     else if ((old > 1.0001 && z < 1) || (old < 0.9999 && z > 1)) { z = 1; this.detentUntil = now + 600; }
     this.manualZoom = z;
@@ -840,7 +842,7 @@ export class App {
     if (this.locked && this.userZoomed && !state.stereo) {
       this.zoomTarget = this.manualZoom; // cible suivie, zoom choisi à la molette / aux doigts
     } else if (this.locked) {
-      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 60000);
+      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 150000);
     } else {
       if (state.mode === 'moon') this.zoomTarget = this.menuOpen ? 1 : this.manualZoom * (this.crouchZoom || 1);
       else this.zoomTarget = state.stereo && pitch < -0.45 ? 1 : this.manualZoom;

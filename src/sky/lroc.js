@@ -134,7 +134,9 @@ export class MoonHiRes {
     // arrondir au-dessus donnait des tuiles deux fois trop fines, donc quatre fois plus nombreuses)
     let L = Math.round(Math.log2((180 * pxPerDeg) / TILE));
     const active = pxPerDeg > 4096 / 360 && L >= 2;
-    L = Math.min(13, Math.max(2, L));
+    // plafond ≈ 1,3 m par pixel (résolution typique des images NAC) : au-delà, en zoomant, les tuiles
+    // grandissent à l'écran et il en faut de moins en moins (souvent 1 ou 2 au zoom maximal)
+    L = Math.min(12, Math.max(2, L));
     // niveau stable depuis 0,4 s : on ne télécharge pas les niveaux qu'on ne fait que traverser en zoomant
     if (L !== this.lastL) { this.lastL = L; this.stableT = 0; } else this.stableT = (this.stableT || 0) + dt;
     if (this.tileClock > 0.3) {
@@ -144,7 +146,8 @@ export class MoonHiRes {
       if (box) {
         // niveau demandé + (aux forts zooms) le niveau WAC le plus fin, en dessous, comme filet de sécurité
         const levels = L >= NAC_LEVEL ? [NAC_LEVEL - 1, L] : [L];
-        const [x0, y0, x1, y1] = box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        // centre de l'écran sur la Lune (sinon centre de la zone visible)
+        const [x0, y0, x1, y1] = box, cx = this.viewCenter ? this.viewCenter[0] : (x0 + x1) / 2, cy = this.viewCenter ? this.viewCenter[1] : (y0 + y1) / 2;
         const todo = [];
         for (const LL of levels) {
           const span = 180 / 2 ** LL;
@@ -211,11 +214,12 @@ export class MoonHiRes {
     this.tiles.set(key, t);
     const lon0 = -180 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
     // file d'attente : le serveur NAC est lent (~15 s par tuile), on limite les requêtes simultanées
+    // (2 à la fois pour les NAC : la tuile du centre arrive en premier)
     const nac = L >= NAC_LEVEL;
     const near = !nac && Math.abs(lon0) <= 85 && Math.abs(lon1) <= 85 && Math.abs(lat0) <= 85 && Math.abs(lat1) <= 85;
     const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=${TILE}&HEIGHT=${TILE}`;
     this.queue = this.queue || { nac: 0, wac: 0 };
-    const kind = nac ? 'nac' : 'wac', maxQ = nac ? 4 : 8;
+    const kind = nac ? 'nac' : 'wac', maxQ = nac ? 2 : 8;
     if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
     this.queue[kind]++;
     const done = () => { this.queue[kind]--; };
@@ -254,7 +258,7 @@ export class MoonHiRes {
     const o = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv);
     const oW = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
     const d = new THREE.Vector3(), p = new THREE.Vector3();
-    let x0 = 999, y0 = 999, x1 = -999, y1 = -999, hits = 0;
+    let x0 = 999, y0 = 999, x1 = -999, y1 = -999, hits = 0, center = null;
     const N = 6;
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       d.set(-1 + (2 * i) / N, -1 + (2 * j) / N, 0.5).unproject(cam).sub(oW).transformDirection(inv);
@@ -263,7 +267,9 @@ export class MoonHiRes {
       p.copy(o).addScaledVector(d, -bb - Math.sqrt(h));
       const lon = Math.atan2(-p.z, p.x) / D2R, lat = Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) / D2R;
       x0 = Math.min(x0, lon); x1 = Math.max(x1, lon); y0 = Math.min(y0, lat); y1 = Math.max(y1, lat); hits++;
+      if (i === N / 2 && j === N / 2) center = [lon, lat];
     }
+    this.viewCenter = center;
     if (!hits) return null;
     // petite marge (une fraction de l'étendue visible) pour anticiper les petits mouvements
     const mx = (x1 - x0) * 0.08 + 1e-4, my = (y1 - y0) * 0.08 + 1e-4;
