@@ -377,30 +377,8 @@ export class App {
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    // casque avec le téléphone resté en portrait (rotation automatique coupée, ou verrouillage refusé) :
-    // on dessine en paysage et on tourne l'image d'un quart de tour, comme si l'écran avait pivoté
-    // l'orientation est lue sur l'écran physique (pas sur la taille de la page, qui varie pendant la rotation)
-    const ot = screen.orientation && screen.orientation.type;
-    const portrait = ot ? ot.startsWith('portrait') : screen.height > screen.width;
-    const rot = !!state.stereo && portrait;
-    // taille réelle de la fenêtre : grand côté en hauteur quand l'image est tournée
-    const W0 = rot ? Math.min(w, h) : w, H0 = rot ? Math.max(w, h) : h;
-    const cw = rot ? H0 : W0, ch = rot ? W0 : H0;
-    const sg = this.head.landSign || 1;
-    const key = `${rot}${sg}${cw}x${ch}`;
-    if (this.rotKey === key) return; // rien n'a changé
-    this.rotKey = key;
-    this.renderer.setSize(cw, ch, false);
-    const st = this.canvas.style;
-    st.width = cw + 'px'; st.height = ch + 'px';
-    st.transformOrigin = '0 0';
-    // téléphone tourné vers la gauche (haut à gauche, comme le paysage habituel) : le haut de l'image va
-    // sur le bord droit du téléphone ; tourné vers la droite : sur le bord gauche
-    st.transform = !rot ? '' : sg > 0 ? `translateX(${W0}px) rotate(90deg)` : `translateY(${H0}px) rotate(-90deg)`;
-    this.rotated = rot;
-    this.head.forceOrient = rot ? sg * Math.PI / 2 : null;
-    this.head.onLandSide = () => this.resize();
-    this.head.updateOrient && this.head.updateOrient();
+    this.renderer.setSize(w, h, false);
+    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
   }
 
   // zoom manuel. En 2D on peut dézoomer en dessous de 100 % (champ plus large) ; en passant 100 %,
@@ -607,8 +585,19 @@ export class App {
         this.trackBase = base;
       }
     } else { this.trackBase = null; this.trackOff = null; }
+    // casque avec l'écran resté en portrait (rotation automatique coupée, verrouillage refusé, ou session
+    // ARCore démarrée en portrait) : l'image stéréo est dessinée tournée d'un quart de tour, du côté où le
+    // téléphone est couché (détecté par la gravité) ; l'orientation de la tête est calculée en conséquence
+    {
+      const t0 = xr && xr.active ? xr.target : null;
+      const bw = t0 ? t0.width : this.renderer.domElement.width, bh = t0 ? t0.height : this.renderer.domElement.height;
+      this.rotS = state.stereo && bh > bw * 1.05 ? (this.head.landSign || 1) : 0;
+      const fo = this.rotS ? this.rotS * Math.PI / 2 : null;
+      if (fo !== this.head.forceOrient) { this.head.forceOrient = fo; this.head.updateOrient(); }
+    }
+    const rollQ = this.rotS ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.rotS * Math.PI / 2) : null;
     // suivi par la caméra (ARCore) : orientation et position réelles de la tête
-    this.head.externalQ = xr && xr.active ? xr.quat : null;
+    this.head.externalQ = xr && xr.active ? (rollQ ? xr.quat.clone().multiply(rollQ.clone().invert()) : xr.quat) : null;
     this.head.camTracking = !!(xr && xr.active && xr.tracking);
     this.head.useSensors = state.stereo || state.sensors2d;
     this.head.touchLook = !state.stereo;
@@ -625,9 +614,13 @@ export class App {
     const fov = Math.min(150, 2 * Math.atan(Math.tan((fov0 * D2R) / 2) / this.zoom) / D2R);
     const stereo = state.stereo;
     const xrT = xr && xr.active ? xr.target : null;
-    const W = xrT ? xrT.width : this.renderer.domElement.width, H = xrT ? xrT.height : this.renderer.domElement.height;
+    // BW × BH : zone de dessin réelle ; W × H : image en paysage (dimensions échangées si elle est tournée)
+    const BW = xrT ? xrT.width : this.renderer.domElement.width, BH = xrT ? xrT.height : this.renderer.domElement.height;
+    const rotS = this.rotS || 0;
+    const W = rotS ? BH : BW, H = rotS ? BW : BH;
     const vw = stereo ? W / 2 : W, vh = H;
-    if (xrT) skyUniforms.uPx.value = W / Math.max(window.innerWidth, window.innerHeight);
+    const xrScale = Math.max(BW, BH) / Math.max(window.innerWidth, window.innerHeight);
+    if (xrT) skyUniforms.uPx.value = xrScale;
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
@@ -666,13 +659,20 @@ export class App {
 
     // labels : viewport
     for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
-      if (ls) { ls.setViewport(vw, vh); ls.uniforms.uScale.value = xrT ? W / Math.max(window.innerWidth, window.innerHeight) : pr; }
+      if (ls) {
+        if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
+        ls.uniforms.uScale.value = xrT ? xrScale : pr;
+        if (ls.uniforms.uRot) ls.uniforms.uRot.value = rotS;
+      }
     }
 
     // rendu
     const r = this.renderer;
     // zone de dessin : écran normal (pixels CSS) ou couche WebXR (pixels réels)
     const vp = (x, y, w, h) => {
+      // image tournée : rectangle de l'image en paysage -> rectangle réel de la zone de dessin
+      if (rotS > 0) [x, y, w, h] = [y, BH - x - w, h, w];
+      else if (rotS < 0) [x, y, w, h] = [BW - y - h, x, h, w];
       if (xrT) { xrT.viewport.set(x, y, w, h); xrT.scissor.set(x, y, w, h); xrT.scissorTest = true; r.setRenderTarget(xrT); }
       else { r.setViewport(x / pr, y / pr, w / pr, h / pr); r.setScissor(x / pr, y / pr, w / pr, h / pr); }
     };
@@ -685,32 +685,38 @@ export class App {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead);
     // centre optique de chaque œil : à ±(écart des yeux)/2 du milieu de l'écran, en millimètres réels
     const cssPerMm = Math.hypot(screen.width, screen.height) / (state.screenDiag * 25.4);
-    const ipdPx = state.ipd * 1000 * cssPerMm * (xrT ? W / Math.max(window.innerWidth, window.innerHeight) : pr);
+    const ipdPx = state.ipd * 1000 * cssPerMm * (xrT ? xrScale : pr);
     const ipd = state.ipd;
     eyes.forEach((e, k) => {
       const x = stereo ? (k * W) / 2 : 0;
       vp(x, 0, vw, vh);
-      const aspect = vw / vh;
+      // image tournée : caméras roulées d'un quart de tour, champ et décentrage pris sur l'autre axe
+      const aspect = rotS ? vh / vw : vw / vh;
+      const fovFor = (f) => (rotS ? 2 * Math.atan(Math.tan((f * D2R) / 2) * (vw / vh)) / D2R : f);
       const zoomIpd = (ipd / 2) * e / this.zoom;
       // décalage horizontal (NDC) du centre de l'image dans la moitié d'écran
       const centerPx = stereo ? (e < 0 ? W / 2 - ipdPx / 2 : W / 2 + ipdPx / 2) - (x + vw / 2) : 0;
       const shift = (2 * centerPx) / vw;
-      const offAxis = (cam) => { cam.projectionMatrix.elements[8] = -shift; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); };
+      const offAxis = (cam) => {
+        if (rotS) cam.projectionMatrix.elements[9] = rotS * shift; else cam.projectionMatrix.elements[8] = -shift;
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+        if (rollQ) cam.quaternion.multiply(rollQ);
+      };
       // ciel
-      this.skyCam.fov = fov; this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix(); offAxis(this.skyCam);
-      this.skyCam.quaternion.copy(this.qView);
+      this.skyCam.fov = fovFor(fov); this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix();
+      this.skyCam.quaternion.copy(this.qView); offAxis(this.skyCam);
       this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + state.relief * 2));
       r.render(this.skyScene, this.skyCam);
       r.clearDepth();
       // monde
-      this.worldCam.fov = fov; this.worldCam.aspect = aspect; this.worldCam.updateProjectionMatrix(); offAxis(this.worldCam);
-      this.worldCam.quaternion.copy(this.qView);
+      this.worldCam.fov = fovFor(fov); this.worldCam.aspect = aspect; this.worldCam.updateProjectionMatrix();
+      this.worldCam.quaternion.copy(this.qView); offAxis(this.worldCam);
       this.worldCam.position.copy(this.eye).addScaledVector(right, zoomIpd);
       r.render(this.worldScene, this.worldCam);
       r.clearDepth();
       // HUD
-      this.hudCam.fov = fov0; this.hudCam.aspect = aspect; this.hudCam.updateProjectionMatrix(); offAxis(this.hudCam);
-      this.hudCam.quaternion.copy(qHead);
+      this.hudCam.fov = fovFor(fov0); this.hudCam.aspect = aspect; this.hudCam.updateProjectionMatrix();
+      this.hudCam.quaternion.copy(qHead); offAxis(this.hudCam);
       this.hudCam.position.copy(this.eye).addScaledVector(right, (ipd / 2) * e);
       r.render(this.hudScene, this.hudCam);
     });

@@ -132,6 +132,9 @@ export class HeadTracker {
     this.mouse.pitch = THREE.MathUtils.clamp(this.mouse.pitch - (y - window.innerHeight / 2) * k * f, -1.55, 1.55);
   }
 
+  // capteurs « repère écran » : si l'image est tournée (écran resté en portrait), on tourne aussi le repère
+  forced(q) { if (this.forceOrient) q.multiply(q3.setFromAxisAngle(zee, -this.forceOrient)); return q; }
+
   startSensors() {
     // image tournée : de quel côté le téléphone est-il couché dans le casque ? (bord droit vers le haut :
     // comme le paysage normal, +90° ; bord gauche vers le haut : -90°). Détecté par la gravité.
@@ -141,25 +144,25 @@ export class HeadTracker {
       const sgn = g.x > 7 && Math.abs(g.x) > 1.5 * Math.abs(g.y) ? 1 : g.x < -7 && Math.abs(g.x) > 1.5 * Math.abs(g.y) ? -1 : 0;
       if (!sgn || sgn === this.landSign) { this.flipT = 0; return; }
       this.flipT = (this.flipT || 0) + 1;
-      if (this.flipT > 30) { this.flipT = 0; this.landSign = sgn; this.onLandSide && this.onLandSide(sgn); }
+      if (this.flipT > 30) { this.flipT = 0; this.landSign = sgn; }
     });
     // 1) API Generic Sensor (Chrome Android) : quaternions à 60 Hz
     let genericRel = false;
     try {
       if ('RelativeOrientationSensor' in window) {
         const s = new window.RelativeOrientationSensor({ frequency: 60, referenceFrame: 'screen' });
-        s.addEventListener('reading', () => { fromSensor(this.rel, s.quaternion); this.hasRel = true; this.relT = performance.now(); this.sensor = true; this.relFromSensors = true; });
+        s.addEventListener('reading', () => { fromSensor(this.rel, s.quaternion); this.forced(this.rel); this.hasRel = true; this.relT = performance.now(); this.sensor = true; this.relFromSensors = true; });
         s.addEventListener('error', () => { genericRel = false; });
         s.start(); genericRel = true;
       }
       if ('AbsoluteOrientationSensor' in window) {
         const a = new window.AbsoluteOrientationSensor({ frequency: 20, referenceFrame: 'screen' });
-        a.addEventListener('reading', () => { fromSensor(this.abs, a.quaternion); this.hasAbs = true; this.absFromSensor = true; this.absT = performance.now(); });
+        a.addEventListener('reading', () => { fromSensor(this.abs, a.quaternion); this.forced(this.abs); this.hasAbs = true; this.absFromSensor = true; this.absT = performance.now(); });
         a.start();
       }
     } catch (e) { /* API indisponible */ }
     // le capteur « relatif à l'écran » suit l'orientation réelle de l'écran : inutilisable quand l'image est tournée
-    this.genericRel = () => genericRel && this.forceOrient === null && performance.now() - this.relT < 500;
+    this.genericRel = () => genericRel && performance.now() - this.relT < 500;
 
     // 2) événements DeviceOrientation (tous navigateurs, iOS compris)
     window.addEventListener('deviceorientation', (e) => {

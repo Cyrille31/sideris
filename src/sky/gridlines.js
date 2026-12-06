@@ -51,7 +51,7 @@ const FS = /* glsl */`
 class DynLabels {
   constructor(n, color) {
     this.group = new THREE.Group();
-    this.shared = { uViewport: { value: new THREE.Vector2(1000, 1000) }, uScale: { value: 1 }, uOpacity: { value: 1 } };
+    this.shared = { uViewport: { value: new THREE.Vector2(1000, 1000) }, uScale: { value: 1 }, uOpacity: { value: 1 }, uRot: { value: 0 } };
     this.uniforms = this.shared; // compatibilité avec LabelSet (setViewport / uScale)
     this.slots = [];
     const geo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
@@ -62,12 +62,14 @@ class DynLabels {
       const mat = new THREE.ShaderMaterial({
         uniforms: u,
         vertexShader: /* glsl */`
-          uniform vec3 uPos; uniform vec2 uSize, uViewport; uniform float uScale; varying vec2 vUv;
+          uniform vec3 uPos; uniform vec2 uSize, uViewport; uniform float uScale, uRot; varying vec2 vUv;
           void main() {
             vec4 clip = projectionMatrix * modelViewMatrix * vec4(uPos, 1.0);
             if (clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             vec2 px = (position.xy * uSize + vec2(5.0, -9.0)) * uScale;
-            clip.xy += px * 2.0 / uViewport * clip.w;
+            // image tournée d'un quart de tour (casque, écran en portrait) : le texte tourne avec elle
+          if (uRot > 0.5) px = vec2(px.y, -px.x); else if (uRot < -0.5) px = vec2(-px.y, px.x);
+          clip.xy += px * 2.0 / uViewport * clip.w;
             gl_Position = clip; vUv = uv;
           }`,
         fragmentShader: /* glsl */`
