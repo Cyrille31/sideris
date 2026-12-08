@@ -594,6 +594,13 @@ export class App {
       this.rotS = state.stereo && bh > bw * 1.05 ? (this.head.landSign || 1) : 0;
       const fo = this.rotS ? this.rotS * Math.PI / 2 : null;
       if (fo !== this.head.forceOrient) { this.head.forceOrient = fo; this.head.updateOrient(); }
+      // diagnostic affiché dans le casque à chaque changement (version, zone de dessin, orientation, gravité)
+      const diag = state.stereo ? `${this.rotS}|${bw}x${bh}` : '';
+      if (diag && diag !== this.lastDiag) {
+        const g = this.head.grav, ot = screen.orientation ? screen.orientation.type : '?';
+        this.showToast(`Sideris ${__APP_VERSION__} · dessin ${bw}×${bh} (${ot})${g ? ` · gravité x ${g.x.toFixed(0)} y ${g.y.toFixed(0)}` : ''}${t0 ? ' · ARCore' : ''} · images ${this.rotS ? 'tournées d\'un quart de tour' : 'non tournées'}`, 6000);
+      }
+      this.lastDiag = diag;
     }
     const rollQ = this.rotS ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.rotS * Math.PI / 2) : null;
     // suivi par la caméra (ARCore) : orientation et position réelles de la tête

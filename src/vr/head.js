@@ -141,6 +141,7 @@ export class HeadTracker {
     this.landSign = 1;
     window.addEventListener('devicemotion', (e) => {
       const g = e.accelerationIncludingGravity; if (!g || g.x === null) return;
+      this.grav = { x: g.x, y: g.y, z: g.z };
       const sgn = g.x > 7 && Math.abs(g.x) > 1.5 * Math.abs(g.y) ? 1 : g.x < -7 && Math.abs(g.x) > 1.5 * Math.abs(g.y) ? -1 : 0;
       if (!sgn || sgn === this.landSign) { this.flipT = 0; return; }
       this.flipT = (this.flipT || 0) + 1;
