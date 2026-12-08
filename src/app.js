@@ -1,6 +1,6 @@
 // Application : scènes, boucle de rendu stéréo, zoom, recherche.
 import * as THREE from 'three';
-import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES } from './state.js';
+import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, IPD_GAIN } from './state.js';
 import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight, A } from './astro.js';
 import { skyUniforms, bortleToNl } from './sky/common.js';
 import { Stars, SKY_R } from './sky/stars.js';
@@ -594,13 +594,6 @@ export class App {
       this.rotS = state.stereo && bh > bw * 1.05 ? (this.head.landSign || 1) : 0;
       const fo = this.rotS ? this.rotS * Math.PI / 2 : null;
       if (fo !== this.head.forceOrient) { this.head.forceOrient = fo; this.head.updateOrient(); }
-      // diagnostic affiché dans le casque à chaque changement (version, zone de dessin, orientation, gravité)
-      const diag = state.stereo ? `${this.rotS}|${bw}x${bh}` : '';
-      if (diag && diag !== this.lastDiag) {
-        const g = this.head.grav, ot = screen.orientation ? screen.orientation.type : '?';
-        this.showToast(`Sideris ${__APP_VERSION__} · dessin ${bw}×${bh} (${ot})${g ? ` · gravité x ${g.x.toFixed(0)} y ${g.y.toFixed(0)}` : ''}${t0 ? ' · ARCore' : ''} · images ${this.rotS ? 'tournées d\'un quart de tour' : 'non tournées'}`, 6000);
-      }
-      this.lastDiag = diag;
     }
     const rollQ = this.rotS ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.rotS * Math.PI / 2) : null;
     // suivi par la caméra (ARCore) : orientation et position réelles de la tête
@@ -692,8 +685,9 @@ export class App {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(qHead);
     // centre optique de chaque œil : à ±(écart des yeux)/2 du milieu de l'écran, en millimètres réels
     const cssPerMm = Math.hypot(screen.width, screen.height) / (state.screenDiag * 25.4);
-    const ipdPx = state.ipd * 1000 * cssPerMm * (xrT ? xrScale : pr);
-    const ipd = state.ipd;
+    // l'écart réglé est l'écart réel des yeux ; IPD_GAIN corrige l'écart des images mesuré sur S23
+    const ipd = state.ipd * IPD_GAIN;
+    const ipdPx = ipd * 1000 * cssPerMm * (xrT ? xrScale : pr);
     eyes.forEach((e, k) => {
       const x = stereo ? (k * W) / 2 : 0;
       vp(x, 0, vw, vh);

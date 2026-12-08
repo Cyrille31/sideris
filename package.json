@@ -1,6 +1,6 @@
 {
   "name": "sideris",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Planétarium 3D VR (Terre et Lune) pour casque de téléphone",
   "scripts": {
     "dev": "vite",

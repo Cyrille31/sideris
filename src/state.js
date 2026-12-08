@@ -9,6 +9,7 @@ const DEFAULTS = {
   stereo: true,             // false = mode 2D (écran, doigts)
   sensors2d: true,          // mode 2D : suivre aussi l'orientation du téléphone
   ipd: 0.064,
+  ipdCal: true,
   fov: 85,
   screenDiag: 6.5,          // diagonale de l'écran (pouces), pour placer les images sous les lentilles
   // affichage
@@ -54,10 +55,18 @@ const DEFAULTS = {
 const KEY = 'sideris.settings.v1';
 const listeners = new Set();
 
+// étalonnage mesuré sur Samsung S23 dans un casque : il fallait régler 46 mm pour un écart réel d'environ 60 mm
+export const IPD_GAIN = 46 / 60;
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const st = { ...DEFAULTS, ...JSON.parse(raw) };
+      // écart des yeux recalibré (v1.3.3) : une valeur réglée « trop petite » pour compenser devient la vraie
+      if (!st.ipdCal) { if (st.ipd < 0.052) st.ipd = Math.min(0.08, +(st.ipd / IPD_GAIN).toFixed(3)); st.ipdCal = true; }
+      return st;
+    }
   } catch (e) { /* stockage indisponible */ }
   return { ...DEFAULTS };
 }
