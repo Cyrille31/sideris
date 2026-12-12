@@ -107,7 +107,9 @@ export class App {
   animateTimeTo(t, dur = null) {
     const d = Math.abs(t - this.simTime);
     if (d < 1000) return;
-    dur = dur ?? THREE.MathUtils.clamp(1.5 + Math.log10(1 + d / 3600e3) * 2.2, 1.5, 6);
+    // au-delà de 4 heures, le ciel tournerait trop vite : on y va directement, sans animation
+    if (d > 4 * 3600e3) { this.timeAnim = null; this.simTime = t; return; }
+    dur = dur ?? 1 + d / (4 * 3600e3); // 1 à 2 s, rotation douce (≤ 60° par seconde)
     this.timeAnim = { from: this.simTime, to: t, t: 0, dur };
   }
 
@@ -516,18 +518,21 @@ export class App {
   }
 
   // ---------- recherche ----------
-  bodyTarget(name) {
+  // sys : le « système » (planète et ses satellites) ; sinon la planète seule
+  bodyTarget(name, sys = false) {
     return {
-      name: FR_NAMES[name], kind: 'body', key: name,
+      name: sys ? `Système ${FR_NAMES[name]}` : FR_NAMES[name], kind: 'body', key: name, sys,
       dir: () => this.sky.bodies[name] ? this.sky.localToWorldDir(this.sky.bodies[name].local) : null,
       fit: () => {
         const b = this.sky.bodies[name]; if (!b) return null;
         if (name === 'Sun') return null;
-        if (name === 'Jupiter') {
+        if (sys) {
+          // planète et ses satellites : le zoom s'arrête quand ils occupent l'écran
           let m = b.angRadius * 6;
-          for (const j of JOVIAN) { const mb = this.sky.bodies[j]; if (mb) m = Math.max(m, mb.local.angleTo(b.local) * 2.3); }
-          return Math.min(m, b.angRadius * 60);
+          for (const [k, pl] of Object.entries(MOON_OF)) { if (pl !== name || k === 'Iapetus') continue; const mb = this.sky.bodies[k]; if (mb) m = Math.max(m, mb.local.angleTo(b.local) * 2.3); }
+          return Math.min(m, b.angRadius * 80);
         }
+        if (name === 'Jupiter') return b.angRadius * 2 * 1.8;
         if (name === 'Saturn') return b.angRadius * 2 * 2.6;
         if (name === 'Moon' || name === 'Earth') return b.angRadius * 2 * 1.15;
         return b.angRadius * 2 * 1.6;
@@ -542,13 +547,14 @@ export class App {
       const b = (n, label) => Object.assign(this.bodyTarget(n), label ? { label } : {});
       const dso = this.searchList('dso');
       const d = (id, label) => { const t = dso.find((x) => x.name.split(' ')[0] === id); return t && Object.assign({}, t, { label }); };
-      return [b(moon ? 'Earth' : 'Moon'), b('Jupiter', 'Système Jupiter'), b('Saturn', 'Saturne\net ses anneaux'), b('Mars'), b('Venus'),
+      return [b(moon ? 'Earth' : 'Moon'), Object.assign(this.bodyTarget('Jupiter', true), { label: 'Système Jupiter' }), b('Saturn', 'Saturne\net ses anneaux'), b('Mars'), b('Venus'),
         d('M31', "Galaxie\nd'Andromède"), d('M57', 'Anneau\nde la Lyre'), d('M42', "Nébuleuse\nd'Orion"), d('M45', 'Pléiades'), d('M51', 'Galaxie du\nTourbillon'),
         d('M13', "Amas d'Hercule"), d('M1', 'Nébuleuse\ndu Crabe'), d('M27', 'Nébuleuse\nde l\'Haltère'), d('M104', 'Galaxie\ndu Sombrero'), b('Sun')].filter(Boolean);
     }
     if (cat === 'planets') {
       const names = ['Sun', moon ? 'Earth' : 'Moon', ...PLANETS, ...SATS];
-      const l = names.map((n) => (n === 'Jupiter' ? Object.assign(this.bodyTarget(n), { label: 'Système Jupiter' }) : this.bodyTarget(n)));
+      const l = names.map((n) => this.bodyTarget(n));
+      for (const n of ['Jupiter', 'Saturn', 'Mars']) l.push(this.bodyTarget(n, true));
       if (!moon && this.sats.ready) {
         for (const nm of ['ISS', 'Tiangong', 'Hubble']) {
           const s = this.sats.find(nm);
@@ -579,6 +585,32 @@ export class App {
     if (t) this.flyTo(t); else this.fly = null;
     this.menu.build();
   }
+  // ---------- élément bloqué (voix : « bloque l'élément pointé », « zoome sur l'élément bloqué », « dézoome ») ----------
+  // en 2D manuel : il reste à sa place sur l'écran (this.track) ; avec les capteurs : il reste au centre (this.holdObj)
+  pointedObject() { return this.hoverObj || this.selected || this.pickHover(null, 4); }
+  holdObject(o) {
+    if (!o) return false;
+    this.setTarget(null); this.showcase = null;
+    if (this.manual2d) { this.track = o; this.selected = o; this.holdObj = null; } else { this.holdObj = o; this.track = null; }
+    return true;
+  }
+  releaseHold() { const had = !!(this.holdObj || this.track); this.holdObj = null; this.track = null; this.returnBlend = 1.5; return had; }
+  heldObject() { return this.holdObj || this.track || null; }
+  // zoom qui cadre l'objet (étoile : grossissement ×8) ; le zoom d'avant est mémorisé pour « dézoome »
+  zoomOnHeld() {
+    const o = this.heldObject(); if (!o) return false;
+    const ang = o.fit ? o.fit() : o.radius ? o.radius() * 2 * 2 : null;
+    const z = ang && ang > 1e-7 ? (this.baseFov() * D2R * 0.75) / ang : this.manualZoom * 8;
+    (this.zoomStack || (this.zoomStack = [])).push(this.manualZoom);
+    this.manualZoom = this.zoomTarget = THREE.MathUtils.clamp(z, Math.min(1, this.manualZoom), this.maxZoom());
+    return true;
+  }
+  unzoom() {
+    if (!this.zoomStack || !this.zoomStack.length) return false;
+    this.manualZoom = this.zoomTarget = this.zoomStack.pop();
+    return true;
+  }
+
   // changement de lieu (sur Terre)
   setPlace(lat, lon, name) {
     setState({ lat: +(+lat).toFixed(4), lon: +(+lon).toFixed(4), placeName: name, mode: 'earth' });
@@ -912,6 +944,21 @@ export class App {
   updateZoomAndView(dt, qHead) {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
     let tdir = this.target ? this.target.dir() : null;
+    // capteurs : élément bloqué à la voix -> reste au centre, au zoom choisi
+    if (this.holdObj && (this.manual2d || this.target)) this.holdObj = null;
+    if (this.holdObj) {
+      const hd = this.holdObj.dir && this.holdObj.dir();
+      if (hd) {
+        this.locked = true;
+        this.zoomTarget = this.manualZoom;
+        const k = 1 - Math.exp(-dt * 1.6);
+        this.zoom = Math.exp(Math.log(this.zoom) + (Math.log(this.zoomTarget) - Math.log(this.zoom)) * k);
+        const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), hd, new THREE.Vector3(0, 1, 0)));
+        this.qView.slerp(q, 1 - Math.exp(-dt * 6));
+        return;
+      }
+      this.holdObj = null;
+    }
     const fit = this.targetFit();
     const pitch = headPitch(qHead);
     const m2d = this.manual2d;
@@ -1078,7 +1125,8 @@ export class App {
       if (r) { progress = r.progress ?? progress; active = r.active || active; }
     }
     this.cursor.place(this.eye, qHead, cdist, progress, active);
-    this.cursor.mesh.visible = !this.manual2d;
+    // pointeur central : en casque, ou avec de vrais capteurs (pas sur un PC sans gyroscope)
+    this.cursor.mesh.visible = state.stereo || (!this.manual2d && this.head.sensor);
     this.toast.visible = performance.now() < this.toastUntil;
     // 2D : textes du HUD à taille à peu près constante en pixels (≈ celle d'un téléphone)
     // (≈ 425 pixels CSS par unité de tangente, comme un téléphone en portrait avec un champ de 85°, quel que soit

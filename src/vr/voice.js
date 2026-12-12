@@ -322,6 +322,26 @@ export class Voice {
     const n = norm(String(raw).replace(/%/g, ' pourcent ')).replace(/\bpour cent\b/g, 'pourcent').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
     const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
+    // élément pointé / bloqué
+    const objW = /\b(element|objet|astre|etoile|planete|galaxie|nebuleuse|truc|ca|cela|ceci|cet|cette)\b/;
+    if (/\b(debloque|deverrouille|libere|lache|relache)\b/.test(n)) {
+      this.say(app.releaseHold() ? 'Élément débloqué.' : "Aucun élément n'est bloqué."); return true;
+    }
+    if (/\b(zoom|zoome|zoomer|grossis|agrandis)\b/.test(n) && /\b(bloque|verrouille)\b/.test(n)) {
+      if (!app.heldObject()) { this.say("Aucun élément n'est bloqué : dites « bloque l'élément pointé »."); return true; }
+      app.zoomOnHeld(); this.say(`Zoom sur ${app.heldObject().name}.`); return true;
+    }
+    if (/\b(zoom|zoome|zoomer|grossis|agrandis)\b/.test(n) && /\b(pointe|vise|regarde|au centre|devant)\b/.test(n) && objW.test(n)) {
+      const o = app.pointedObject();
+      if (!o) { this.say('Je ne vois aucun objet connu sous le pointeur.'); return true; }
+      app.holdObject(o); app.zoomOnHeld(); this.say(`${o.name} bloqué, zoom.`); return true;
+    }
+    if (/\b(bloque|bloquer|verrouille|verrouiller|fixe|accroche|garde)\b/.test(n) && (objW.test(n) || /\b(pointe|vise)\b/.test(n))) {
+      const o = app.pointedObject();
+      if (!o) { this.say('Je ne vois aucun objet connu sous le pointeur.'); return true; }
+      app.holdObject(o); this.say(`${o.name} bloqué.`); return true;
+    }
+    if (/^(dezoome|dezoom|dezoomer|zoom arriere|zoom precedent|reviens au zoom precedent|zoom d avant)$/.test(n) && app.unzoom()) { this.say('Retour au zoom précédent.'); return true; }
     // zoom en pourcentage (100 % = taille réelle) ou « zoom fois 10 »
     if (/\b(zoom|zoome|zoomer|grossissement|grossis)\b/.test(n) && !/\b(sur|de)\b/.test(n.replace(/\b(zoom|zoome|zoomer) (de|a)\b/, '')) && num(n) !== null) {
       const v = num(n), one = app.zoomUnit();

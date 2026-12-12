@@ -43,7 +43,15 @@ export class Toolbar {
     this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
     this.clock = h('div', { id: 'tbClock' });
     const bar = h('div', { class: 'tbButtons' });
-    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['cursors', '🎚', 'Curseurs']]) {
+    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['sens', '✋', 'Manuel'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['cursors', '🎚', 'Curseurs']]) {
+      if (id === 'sens') {
+        // bascule manuel (doigts / souris) ⇄ capteurs (la vue suit les mouvements du téléphone)
+        const b = h('button', { 'data-p': id, title: 'Manuel ou capteurs', onclick: () => setState({ sensors2d: !state.sensors2d }) }, h('b', {}, icon), h('span', {}, label));
+        const upd = () => { b.firstChild.textContent = state.sensors2d ? '📱' : '✋'; b.lastChild.textContent = state.sensors2d ? 'Capteurs' : 'Manuel'; };
+        upd(); onState(upd);
+        bar.append(b);
+        continue;
+      }
       bar.append(h('button', { 'data-p': id, title: label, onclick: () => this.toggle(id) }, h('b', {}, icon), h('span', {}, label)));
       // petit bouton pause / lecture juste à côté du bouton Temps
       if (id === 'time') {
@@ -269,7 +277,7 @@ export class Toolbar {
     const app = this.app, chat = app.crewChat;
     p.append(h('h3', { style: 'margin-top:14px' }, '🧑‍🚀 Parler à l\'équipage'));
     if (!chat.ready) {
-      p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : ajoutez votre clé API dans le menu ☰.'));
+      p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : cochez « Réponses de l’équipage » dans le menu ☰ et ajoutez votre clé API.'));
       return;
     }
     const near = app.moon && app.moon.nearestCrew(6);
@@ -366,7 +374,8 @@ export class Toolbar {
   render_mode(p) {
     const app = this.app;
     p.append(h('h3', {}, 'Menu'));
-    p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { this.close(); this.onHome && this.onHome(); } }, '🏠 Écran d\'accueil (tous les réglages)')));
+    p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { this.close(); this.onHome && this.onHome(); } }, '🏠 Écran d\'accueil (tous les réglages)'),
+      h('button', { onclick: () => this.toggle('moon') }, '🌙 Lune (sites, station, jeep)')));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));
     p.append(h('div', { class: 'row wrap' },
@@ -385,6 +394,6 @@ export class Toolbar {
     for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées'], ['crewVoice', '🧑‍🚀 Réponses de l\'équipage lues à voix haute']]) {
       p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], disabled: k === 'voice' && !app.voice.supported, onchange: (e) => { setState({ [k]: e.target.checked }); if (k === 'voice') e.target.checked ? app.voice.start() : app.voice.stop(); } }), ' ' + label));
     }
-    p.append(claudeKeyField(h, (m) => this.toast(m)));
+    if (state.crewVoice) p.append(claudeKeyField(h, (m) => this.toast(m)));
   }
 }
