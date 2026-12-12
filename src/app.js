@@ -574,9 +574,15 @@ export class App {
   }
 
   setTarget(t) {
+    if (t) this.showcase = null;
     this.target = t; this.locked = false; this.userZoomed = false; this.foundT = 0;
     if (t) this.flyTo(t); else this.fly = null;
     this.menu.build();
+  }
+  // changement de lieu (sur Terre)
+  setPlace(lat, lon, name) {
+    setState({ lat: +(+lat).toFixed(4), lon: +(+lon).toFixed(4), placeName: name, mode: 'earth' });
+    if (this.sky.mode === 'moon') this.enterMode('earth');
   }
   // le zoom automatique sur un objet recherché est une option (ou demandé explicitement : « zoom sur… »)
   targetFit() { return this.target && (state.autoZoom || this.target.forceZoom || this.target.auto) ? this.target.fit() : null; }
@@ -913,7 +919,8 @@ export class App {
     if (tdir && fit && !m2d) {
       const off = fwd.angleTo(tdir) / D2R;
       if (!this.locked && off < 3) this.locked = true;
-      if (this.locked && (off > 9 || (state.stereo && pitch < -0.45))) this.locked = false;
+      // (pendant la présentation de l'objet trouvé, il reste verrouillé au centre malgré les capteurs)
+      if (this.locked && !this.showcase && (off > 9 || (state.stereo && pitch < -0.45))) this.locked = false;
     } else this.locked = false;
     // recherche terminée : objet centré (et zoom atteint) pendant un moment -> la recherche se désactive
     if (this.target && !this.target.auto && tdir) {
@@ -926,9 +933,18 @@ export class App {
         if (m2d) this.followSky = true;
         this.showToast(`${(this.target.label || this.target.name).replace('\n', ' ')} : trouvé !`, 2500);
         if (!fit || m2d) this.setTarget(null);
-        else this.menu && this.menu.build();
+        else { this.showcase = { t: 0 }; this.menu && this.menu.build(); }
       } else if (this.target && this.target.found && fit && !this.locked) { this.setTarget(null); }
     } else this.foundT = 0;
+    // capteurs : l'objet trouvé reste verrouillé au centre, zoomé, pendant SHOW secondes ; puis on dézoome
+    // (retour au zoom d'avant) et la vue suit de nouveau les capteurs, en douceur
+    if (this.showcase) {
+      this.showcase.t += dt;
+      if (!this.target || this.showcase.t > 8) {
+        this.showcase = null; this.returnBlend = 1.5;
+        if (this.target) { this.showToast('Retour à la vue des capteurs', 1500); this.setTarget(null); }
+      }
+    }
     const fov0 = this.baseFov() * D2R;
     if (this.locked && this.userZoomed && !state.stereo) {
       this.zoomTarget = this.manualZoom; // cible suivie, zoom choisi à la molette / aux doigts
@@ -948,6 +964,9 @@ export class App {
       const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), tdir, new THREE.Vector3(0, 1, 0));
       const q = new THREE.Quaternion().setFromRotationMatrix(m);
       this.qView.slerp(q, 1 - Math.exp(-dt * 6));
+    } else if (this.returnBlend > 0 && !this.manual2d) {
+      this.returnBlend -= dt;
+      this.qView.slerp(qHead, 1 - Math.exp(-dt * 3));
     } else if (this.zoom > 1.05 && !this.manual2d) {
       const tau = 0.04 * Math.sqrt(this.zoom);
       this.qView.slerp(qHead, 1 - Math.exp(-dt / tau));

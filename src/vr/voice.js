@@ -12,12 +12,14 @@
 import { state, setState } from '../state.js';
 import { MOON_OF } from '../sky/bodies.js';
 import { CREW_NAMES } from '../moon/crewchat.js';
+import { CITIES } from '../ui/lists.js';
 
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
   .replace(/\bmessier\s*(\d+)/g, 'm$1').replace(/\bm\s+(\d+)\b/g, 'm$1')
   .replace(/\s+/g, ' ').trim();
 
+const THREE_clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const NUMW = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, quinze: 15, vingt: 20, trente: 30, cent: 100, mille: 1000 };
 const UNITS = { minute: 60e3, minutes: 60e3, heure: 3600e3, heures: 3600e3, jour: 86400e3, jours: 86400e3, semaine: 7 * 86400e3, semaines: 7 * 86400e3,
   mois: 30.44 * 86400e3, an: 365.25 * 86400e3, ans: 365.25 * 86400e3, annee: 365.25 * 86400e3, annees: 365.25 * 86400e3, siecle: 36525 * 86400e3, siecles: 36525 * 86400e3 };
@@ -303,7 +305,77 @@ export class Voice {
     return slots;
   }
 
+  // ---------- ordres « directs » (lieu, heure précise, transparence, zoom en %) : reconnus par motifs ----------
+  direct(raw) {
+    const app = this.app;
+    const n = norm(String(raw).replace(/%/g, ' pourcent ')).replace(/\bpour cent\b/g, 'pourcent').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
+    const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
+      for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
+    // zoom en pourcentage (100 % = taille réelle) ou « zoom fois 10 »
+    if (/\b(zoom|zoome|zoomer|grossissement|grossis)\b/.test(n) && !/\b(sur|de)\b/.test(n.replace(/\b(zoom|zoome|zoomer) (de|a)\b/, '')) && num(n) !== null) {
+      const v = num(n), one = app.zoomUnit();
+      const pct = /\bpourcent/.test(n) || !/\b(fois|x)\b/.test(n);
+      const z = THREE_clamp(pct ? (v / 100) * one : v * one, 0.35, app.maxZoom());
+      app.setTarget(null); app.manualZoom = app.zoomTarget = z;
+      this.say(`Zoom ${Math.round((z / one) * 100).toLocaleString('fr-FR')} %.`); return true;
+    }
+    // transparence / opacité du sol (et du relief)
+    let m = n.match(/\b(transparence|opacite)\b/);
+    if (m && /\b(sol|relief|terre|horizon|paysage)\b/.test(n) && num(n) !== null) {
+      const v = Math.min(100, Math.max(0, num(n))) / 100;
+      setState({ groundAlpha: Math.round((m[1] === 'opacite' ? v : 1 - v) * 100) / 100, ...(state.ground || state.hills !== false ? {} : { ground: true }) });
+      app.applyLive && app.applyLive();
+      this.say(`Sol transparent à ${Math.round((1 - state.groundAlpha) * 100)} %.`); return true;
+    }
+    // heure précise : « va à 2 heures du matin », « mets 22 h 30 », « à minuit »
+    const notRel = !/\b(dans|plus tard|plus tot|avance|recule|il y a|par seconde|pendant|de plus|de moins)\b/.test(n);
+    m = n.match(/\b(\d{1,2}|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze) (?:h|heures?)(?: (\d{1,2}))?\b/);
+    const special = n.match(/\b(minuit|midi)\b/);
+    if (notRel && (m || special) && /\b(va|vas|aller|mets|passe|regle|reglez|montre|a|vers|heure)\b/.test(n)) {
+      let h = special ? (special[1] === 'midi' ? 12 : 0) : (/^\d/.test(m[1]) ? +m[1] : NUMW[m[1]]), mi = m && m[2] ? +m[2] : 0;
+      if (/\bet demie\b/.test(n)) mi = 30; else if (/\bet quart\b/.test(n)) mi = 15; else if (/\bmoins le quart\b/.test(n)) { h -= 1; mi = 45; }
+      if (/\b(du soir|de l apres midi|apres midi)\b/.test(n) && h < 12) h += 12;
+      if (h <= 24 && mi < 60) {
+        const d = new Date(app.simTime), cur = d.getHours();
+        d.setHours(h % 24, mi, 0, 0);
+        // heure de la nuit à venir (« 2 heures du matin » le soir = le lendemain)
+        if ((h < 12 && cur >= 12 && (/\bmatin\b/.test(n) || h < 7 || special)) && !/\bhier\b/.test(n)) d.setDate(d.getDate() + 1);
+        if (/\bdemain\b/.test(n)) d.setDate(d.getDate() + 1); else if (/\bhier\b/.test(n)) d.setDate(d.getDate() - 1);
+        app.timeAnim = null; app.simTime = d.getTime(); app.closeMenu && app.closeMenu();
+        this.say(`Il est ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}, le ${d.toLocaleDateString('fr-FR')}.`); return true;
+      }
+    }
+    // lieu : « place-toi où je suis », « va à Toulouse », « change de lieu pour Lyon »
+    if (/\b(ou je suis|ma position|position actuelle|ou je me trouve|ma localisation)\b/.test(n) && !/\b(lune|planete|etoile)\b/.test(n)) {
+      if (!navigator.geolocation) { this.say('Géolocalisation indisponible.'); return true; }
+      this.say('Je cherche votre position…');
+      navigator.geolocation.getCurrentPosition((pos) => { app.setPlace(pos.coords.latitude, pos.coords.longitude, 'Ma position'); this.say('Vous êtes à votre position actuelle.'); },
+        () => this.say('Position refusée ou indisponible.'), { enableHighAccuracy: false, timeout: 15000 });
+      return true;
+    }
+    const pm = n.match(/\b(?:change(?:r|z)? de lieu (?:pour|a|en)|change(?:r|z)? de ville (?:pour|a)|lieu|ville|deplace (?:toi |vous |moi |nous )?(?:a|en|vers)|place (?:toi|vous|moi) (?:a|en)|transporte (?:moi |nous )?(?:a|en)|teleporte (?:moi |nous )?(?:a|en)|emmene (?:moi |nous )?(?:a|en)|va a|vas a|aller a|allons a|on va a|observe depuis)\s+(.+)$/);
+    if (pm) {
+      const explicit = /\b(lieu|ville|deplace|place|transporte|teleporte|observe depuis)\b/.test(n);
+      const name = pm[1].replace(/^(la ville de|la ville d|la commune de|le village de|l |la |le )/, '').trim();
+      const bad = /\b(lune|terre|station|base|jeep|rover|nuit|soir|matin|coucher|lever|aube|maintenant|heures?|minuit|midi|jour|demain|hier|interieur|cuisine|laboratoire|direction)\b|\d/.test(name);
+      const city = CITIES.find(([c]) => norm(c) === name);
+      if (city) { app.setPlace(city[1], city[2], city[0]); this.say(`Lieu : ${city[0]}.`); return true; }
+      if (name && !bad && (explicit || !this.findTarget(name)) && (explicit || /[A-ZÀ-Ý]/.test(String(raw).replace(/^\s*\S/, '')))) {
+        this.say(`Je cherche ${name}…`);
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=fr&q=${encodeURIComponent(name)}`)
+          .then((r) => r.json()).then((j) => {
+            if (!j || !j[0]) return this.say(`Je n'ai pas trouvé le lieu « ${name} ».`);
+            const nm = j[0].display_name.split(',')[0];
+            app.setPlace(+j[0].lat, +j[0].lon, nm); this.say(`Lieu : ${nm}.`);
+          }).catch(() => this.say('Recherche du lieu impossible (réseau).'));
+        return true;
+      }
+    }
+    return false;
+  }
+
   handle(alts) {
+    if (state.mode !== 'moon' || !/\b(dis|demande|he|eh|hey|bonjour|salut)\b/.test(norm(alts[0] || ''))) for (const a of alts.slice(0, 1)) if (this.direct(a)) return;
     let best = null;
     for (const a of alts) {
       const sl = this.parse(a);
