@@ -89,6 +89,14 @@ export class App {
       if (this.manual2d) this.head.zoomAbout(mx, my, this.zoom / z0);
       this.fly = null;
     };
+    // objet verrouillé : glisser le doigt déplace l'objet sur l'écran (au lieu de tourner la vue librement)
+    this.head.panHook = (dx, dy) => {
+      const n = this.track && !state.stereo && this.trackNdc;
+      if (!n) return false;
+      n.x = THREE.MathUtils.clamp(n.x + (2 * dx) / window.innerWidth, -0.95, 0.95);
+      n.y = THREE.MathUtils.clamp(n.y - (2 * dy) / window.innerHeight, -0.95, 0.95);
+      return true;
+    };
     this.head.onDragStart = () => { this.fly = null; this.followSky = false; };
   }
 
@@ -641,13 +649,14 @@ export class App {
           const c = d.clone().applyQuaternion(q);
           return c.z < -1e-6 ? [c.x / -c.z / (tanV * asp), c.y / -c.z / tanV] : null;
         };
-        const moving = this.head.touching || this.head.fling;
-        if (!this.trackNdc || this.trackNdc.obj !== this.track || moving) {
-          // position actuelle de l'objet à l'écran (au moment du verrouillage, ou déplacé avec le doigt)
+        // (le doigt déplace l'objet sur l'écran via head.panHook : la vue continue de le suivre pendant
+        // le geste, même quand le temps passe vite)
+        if (!this.trackNdc || this.trackNdc.obj !== this.track) {
+          // position actuelle de l'objet à l'écran, au moment du verrouillage
           const n = ndc(m.yaw, m.pitch);
           this.trackNdc = { obj: this.track, x: n ? THREE.MathUtils.clamp(n[0], -0.95, 0.95) : 0, y: n ? THREE.MathUtils.clamp(n[1], -0.95, 0.95) : 0 };
         }
-        if (!moving) {
+        {
           // on oriente la vue pour que l'objet tombe à cette position (quelques itérations de Newton)
           for (let k = 0; k < 5; k++) {
             const n = ndc(m.yaw, m.pitch);

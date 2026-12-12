@@ -116,6 +116,7 @@ export class HeadTracker {
 
   // on « attrape » le ciel : il suit le doigt
   pan(dx, dy) {
+    if (this.panHook && this.panHook(dx, dy)) return;
     const k = (this.fovRad || 1.4) / (window.innerHeight || 800);
     if (this.sensor && this.hasRel && this.useSensors) this.yawOffset += dx * k;
     else {
