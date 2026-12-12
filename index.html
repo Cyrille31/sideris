@@ -73,13 +73,13 @@
         <h2>Rechercher un objet</h2>
         <input id="search" list="searchList" placeholder="Jupiter, Véga, M31, Orion…" autocomplete="off" />
         <datalist id="searchList"></datalist>
-        <label class="chk"><input type="checkbox" id="autoZoom" /> Zoom automatique sur l'objet trouvé (Lune, planètes, galaxies…)</label>
         <p class="hint">Une flèche vous guidera (en 2D, la vue tourne toute seule jusqu'à l'objet).</p>
       </section>
       <section>
         <h2>Voix</h2>
         <label class="chk"><input type="checkbox" id="voice" /> Commandes vocales</label>
         <label class="chk"><input type="checkbox" id="voiceReply" /> Réponses parlées</label>
+        <label class="chk"><input type="checkbox" id="crewChatOn" /> Dialogue avec l'équipage lunaire (Claude, clé API)</label>
         <div id="claudeKeyBox"></div>
         <p class="hint">Exemples : « indique-moi la direction de Jupiter », « zoom sur Jupiter et ses lunes », « montre-moi la galaxie du Tourbillon », « affiche les constellations », « cache la grille », « accélère le temps », « pause », « avance d'une heure », « va sur la Lune », « monte dans la jeep », « aide ». Nécessite Chrome (Android) ou Safari (iOS) et une connexion Internet.</p>
       </section>

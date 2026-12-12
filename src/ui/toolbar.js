@@ -277,7 +277,7 @@ export class Toolbar {
     const app = this.app, chat = app.crewChat;
     p.append(h('h3', { style: 'margin-top:14px' }, '🧑‍🚀 Parler à l\'équipage'));
     if (!chat.ready) {
-      p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : cochez « Réponses de l’équipage » dans le menu ☰ et ajoutez votre clé API.'));
+      if (state.crewChatOn) p.append(h('p', { class: 'hint' }, 'Malik (ingénieur) et Léa (géologue) peuvent vous répondre grâce à Claude : ajoutez votre clé API dans le menu ☰.'));
       return;
     }
     const near = app.moon && app.moon.nearestCrew(6);
@@ -341,7 +341,7 @@ export class Toolbar {
       const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';
       const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      const list = n ? all.filter((t) => norm(t.name).includes(n) || (t.label && norm(t.label).includes(n))) : app.searchList('best');
+      const list = n ? all.filter((t) => norm(t.name).includes(n) || (t.label && norm(t.label).includes(n)) || (t.alias && norm(t.alias).includes(n))) : app.searchList('best');
       list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
     };
     q.addEventListener('input', filter);
@@ -390,11 +390,10 @@ export class Toolbar {
       setState({ fullscreen2d: e.target.checked });
       try { if (e.target.checked) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (document.fullscreenElement) await document.exitFullscreen(); } catch (err) { this.toast('Plein écran refusé par le navigateur'); }
     } }), ' ⛶ Plein écran (sans la barre du navigateur)'));
-    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.autoZoom, onchange: (e) => setState({ autoZoom: e.target.checked }) }),
-      ' 🔍 Zoom automatique sur l\'objet recherché (Lune, planètes, galaxies…)'));
-    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées'], ['crewVoice', '🧑‍🚀 Réponses de l\'équipage lues à voix haute']]) {
+    const crew = state.crewChatOn ? [['crewVoice', '🔈 Réponses de l\'équipage lues à voix haute']] : [];
+    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées'], ['crewChatOn', '🧑‍🚀 Dialogue avec l\'équipage lunaire (Claude)'], ...crew]) {
       p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], disabled: k === 'voice' && !app.voice.supported, onchange: (e) => { setState({ [k]: e.target.checked }); if (k === 'voice') e.target.checked ? app.voice.start() : app.voice.stop(); } }), ' ' + label));
     }
-    if (state.crewVoice) p.append(claudeKeyField(h, (m) => this.toast(m)));
+    if (state.crewChatOn) p.append(claudeKeyField(h, (m) => this.toast(m)));
   }
 }

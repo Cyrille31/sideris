@@ -106,7 +106,7 @@ function setupForm() {
   range('dwell', 'dwell', (v) => v.toFixed(1));
   $('cursorDist').value = String(state.cursorDist);
   $('cursorDist').onchange = () => setState({ cursorDist: +$('cursorDist').value });
-  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn', 'autoZoom']) { $(k).checked = state[k]; $(k).onchange = () => setState({ [k]: $(k).checked }); }
+  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn', 'crewChatOn']) { $(k).checked = !!state[k]; $(k).onchange = () => { setState({ [k]: $(k).checked }); $('claudeKeyBox').style.display = state.crewChatOn ? '' : 'none'; }; }
   const dbtn = [...$('displaySeg').querySelectorAll('button')];
   const drefresh = () => { dbtn.forEach((b) => b.classList.toggle('on', (b.dataset.v === 'vr') === state.stereo)); $('sensors2dRow').style.display = state.stereo ? 'none' : ''; };
   dbtn.forEach((b) => { b.onclick = () => { setState({ stereo: b.dataset.v === 'vr' }); drefresh(); }; });
@@ -124,6 +124,7 @@ function setupForm() {
     if (tag === 'button') e.type = 'button';
     return e;
   }, (m) => toast(m)));
+  $('claudeKeyBox').style.display = state.crewChatOn ? '' : 'none';
   $('sensors2d').checked = state.sensors2d;
   $('sensors2d').onchange = () => setState({ sensors2d: $('sensors2d').checked });
 }

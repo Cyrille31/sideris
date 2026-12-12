@@ -233,7 +233,8 @@ export class Voice {
 
   // ---------- index des objets ----------
   index() {
-    if (this._index) return this._index;
+    if (this._index && this._indexFull) return this._index;
+    this._indexFull = !!(this.app.photos && this.app.photos.tiles);
     const app = this.app, out = [];
     const add = (t, keys, pr = 1) => { for (const k of keys) { const n = norm(k); if (n.length >= 2) out.push({ t, k: n, pr }); } };
     for (const t of app.searchList('planets')) {
@@ -246,11 +247,20 @@ export class Voice {
     if (venus) add(venus, ['etoile du berger']);
     for (const t of app.searchList('dso')) {
       const [id, ...rest] = t.name.split(' ');
-      const nm = rest.join(' ');
+      let nm = rest.join(' ');
+      if (t.alias) { add(t, [t.alias]); }
+      if (/^\d/.test(nm)) nm = nm.replace(/^\d+\s*/, ''); // « IC 434 … » : le numéro fait partie de l'identifiant
+      if (/^\d/.test(rest[0] || '')) add(t, [`${id} ${rest[0]}`]);
       add(t, [t.name, id, nm].filter(Boolean));
       // forme courte (« Tourbillon », « Orion »…) : priorité plus faible que les constellations/étoiles
       const short = nm.replace(/^(galaxie|nebuleuse|nébuleuse|amas|nuage stellaire) (du |de la |de l'|des |d'|de )?/i, '');
-      if (short && short !== nm) add(t, [short], 0);
+      if (short && short !== nm) {
+        add(t, [short], 0);
+        // « nébuleuse tête de cheval » (sans l'article) et formes sans articles
+        const kind = nm.split(' ')[0];
+        const noArt = (x) => x.replace(/\b(du|de la|de l'|des|d'|de|la|le|les|l')\s*/gi, '').replace(/\s+/g, ' ').trim();
+        add(t, [`${kind} ${short}`, noArt(nm), noArt(short)], 0);
+      }
     }
     const cons = app.cons.data;
     for (const t of app.searchList('const')) {
@@ -324,7 +334,13 @@ export class Voice {
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
     // élément pointé / bloqué
     const objW = /\b(element|objet|astre|etoile|planete|galaxie|nebuleuse|truc|ca|cela|ceci|cet|cette)\b/;
-    if (/\b(debloque|deverrouille|libere|lache|relache)\b/.test(n)) {
+    // fin de recherche
+    if (/\b(arret\w*|stop\w*|fin|finis|termine\w*|annule\w*|abandonne\w*)\b.*\b(recherche\w*|cherch\w*)\b/.test(n) || /\b(plus|pas) (de recherche|chercher)\b/.test(n)) {
+      const had = !!app.target; app.setTarget(null); app.showcase = null;
+      this.say(had ? 'Recherche arrêtée.' : "Aucune recherche en cours."); return true;
+    }
+    // déblocage (« débloque », « déverrouille », « libère »… et ce que la reconnaissance en fait parfois)
+    if (/\b(debloqu\w*|deverrouill\w*|des? (bloqu|verrouill)\w*|liber\w*|lache\w*|relache\w*|unlock)\b/.test(n) || /\b(arret\w*|stop|fin|annule\w*)\b.*\b(blocage|verrouillage)\b/.test(n)) {
       this.say(app.releaseHold() ? 'Élément débloqué.' : "Aucun élément n'est bloqué."); return true;
     }
     if (/\b(zoom|zoome|zoomer|grossis|agrandis)\b/.test(n) && /\b(bloque|verrouille)\b/.test(n)) {
@@ -335,6 +351,12 @@ export class Voice {
       const o = app.pointedObject();
       if (!o) { this.say('Je ne vois aucun objet connu sous le pointeur.'); return true; }
       app.holdObject(o); app.zoomOnHeld(); this.say(`${o.name} bloqué, zoom.`); return true;
+    }
+    // « bloque Vénus » : on va sur l'objet et on le bloque au centre (mode manuel)
+    if (/\b(bloqu\w*|verrouill\w*)\b/.test(n) && !/\b(pointe|vise)\b/.test(n)) {
+      const rest = n.replace(/\b(bloqu\w*|verrouill\w*|sur|le|la|les|l|element|objet|astre|ca|cela|ceci|cet|cette|ce|truc|moi|vue)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const f = rest ? this.findTarget(rest) : null;
+      if (f) { app.holdObject(f.t, true); this.say(`${(f.t.label || f.t.name).replace('\n', ' ')} : je m'y rends et je le bloque.`); return true; }
     }
     if (/\b(bloque|bloquer|verrouille|verrouiller|fixe|accroche|garde)\b/.test(n) && (objW.test(n) || /\b(pointe|vise)\b/.test(n))) {
       const o = app.pointedObject();
@@ -432,7 +454,7 @@ export class Voice {
 
   crewTarget(raw, best) {
     const app = this.app;
-    if (state.mode !== 'moon' || !app.moon || !app.crewChat) return null;
+    if (state.mode !== 'moon' || !app.moon || !app.crewChat || !state.crewChatOn) return null;
     const n = norm(raw);
     const named = CREW_NAMES.find((c) => new RegExp(`^((dis|demande|explique|raconte) (a|moi) |(he|eh|hey|bonjour|salut|coucou|bonsoir|dis) )?${norm(c)}\\b`).test(n));
     if (named) return named;

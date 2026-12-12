@@ -181,9 +181,11 @@ export class App {
     m.pitch = f.from.pitch + (pitch - f.from.pitch) * e;
     if (k >= 1) {
       this.fly = null;
+      // « bloque Vénus » : arrivé, l'objet reste au centre de l'écran
+      if (f.lockAfter) { this.track = f.target; this.trackNdc = { obj: f.target, x: 0, y: 0 }; return; }
       // arrivé : zoom automatique (option) sur les objets « grossissables », puis main libre
       const fit = this.target === f.target && f.target.fit && f.target.fit();
-      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / fit, 1, this.maxZoom()); this.zoomTarget = this.manualZoom; }
+      if (fit && f.target.forceZoom) { this.manualZoom = THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / fit, 1, this.maxZoom()); this.zoomTarget = this.manualZoom; }
     }
   }
 
@@ -488,14 +490,13 @@ export class App {
       onHeld = v.z < 1 && Math.hypot((v.x + 1) / 2 * window.innerWidth - x, (1 - v.y) / 2 * window.innerHeight - y) < 45;
     }
     if (held && !onHeld) {
-      this.track = null; this.holdObj = null; this.returnBlend = 1.5;
+      this.releaseHold(true);
       if (!dbl) this.showToast(`${held.name} déverrouillé`, 1500);
     }
     if (!o) { this.selected = null; return; }
     this.selected = o;
     if (dbl) {
-      this.track = o;
-      this.target = null; this.locked = false;
+      this.holdObject(o);
       this.showToast(`${o.name} verrouillé : il reste à sa place sur l'écran quand on zoome et quand le temps passe — glisser pour le déplacer, toucher le ciel à côté pour le libérer`, 4000);
     }
   }
@@ -583,10 +584,33 @@ export class App {
       }));
     }
     if (cat === 'dso') {
-      return this.dso.list.map((o) => ({
+      const l = this.dso.list.map((o) => ({
         name: o.name ? `${o.id} ${o.name}` : o.id, label: o.name ? `${o.id}\n${o.name}` : o.id, kind: 'dso',
         dir: () => this.sky.localToWorldDir(o.local), fit: () => Math.max(o.angSize * 1.3, 0.004), size: () => o.angSize / 2,
       }));
+      // noms usuels absents du catalogue
+      const EXTRA = { 'NGC 2244': 'Nébuleuse de la Rosette', 'IC 1805': 'Nébuleuse du Cœur', 'IC 1848': "Nébuleuse de l'Âme", 'NGC 7000': "Nébuleuse de l'Amérique du Nord", 'IC 5070': 'Nébuleuse du Pélican' };
+      // objets connus seulement par leurs photos (IC 434 Tête de Cheval, Sharpless, Barnard…)
+      if (this.photos && this.photos.tiles) {
+        const byId = new Map(); this.dso.list.forEach((x, i) => { byId.set(x.id.toLowerCase(), l[i]); if (x.ngc) byId.set(x.ngc.toLowerCase(), l[i]); });
+        const groups = new Map();
+        for (const t of this.photos.tiles) { if (!t.n) continue; if (!groups.has(t.n)) groups.set(t.n, []); groups.get(t.n).push(t); }
+        for (const [n, ts] of groups) {
+          const [id, nm] = n.split(' — ');
+          const ex = byId.get(id.toLowerCase());
+          if (ex) {
+            // déjà au catalogue : on lui donne le nom usuel de la photo s'il n'en a pas
+            if (nm && !ex.name.toLowerCase().includes(nm.toLowerCase())) { if (ex.name === id) { ex.name = `${id} ${nm}`; ex.label = `${id}\n${nm}`; } else ex.alias = nm; }
+            continue;
+          }
+          const c = ts.reduce((a, t) => a.add(t.center), new THREE.Vector3()).normalize();
+          const r = Math.max(...ts.map((t) => t.center.angleTo(c) + t.radius));
+          l.push({ name: nm ? `${id} ${nm}` : id, label: nm ? `${id}\n${nm}` : id, kind: 'dso', photo: true,
+            dir: () => this.sky.localToWorldDir(c), fit: () => Math.max(r * 2 * 1.1, 0.004), size: () => r });
+        }
+      }
+      for (const x of l) { const id = x.name.split(' ').slice(0, 2).join(' '); const al = EXTRA[id]; if (al && !x.name.includes(al)) x.alias = al; }
+      return l;
     }
     return [...this.cons.data].sort((a, b) => a.fr.localeCompare(b.fr, 'fr')).map((c) => ({
       name: c.fr, kind: 'const', dir: () => this.sky.localToWorldDir(c.local), fit: () => null, size: () => 0.15,
@@ -602,13 +626,42 @@ export class App {
   // ---------- élément bloqué (voix : « bloque l'élément pointé », « zoome sur l'élément bloqué », « dézoome ») ----------
   // en 2D manuel : il reste à sa place sur l'écran (this.track) ; avec les capteurs : il reste au centre (this.holdObj)
   pointedObject() { return this.hoverObj || this.selected || this.pickHover(null, 4); }
-  holdObject(o) {
+  // un objet de recherche (bodyTarget…) n'a pas toujours ce qu'il faut pour l'étiquette : on complète
+  asHover(t) {
+    if (t.details && t.radius) return t;
+    return { ...t, details: () => [], radius: () => (t.size ? t.size() : 0) };
+  }
+  // Bloquer un objet : passe en mode manuel (retour au mode précédent au déblocage). En casque, l'objet reste au centre.
+  // fly : la vue va d'abord jusqu'à l'objet (« bloque Vénus »), puis il reste au centre de l'écran
+  holdObject(o, fly = false) {
     if (!o) return false;
+    o = this.asHover(o);
     this.setTarget(null); this.showcase = null;
-    if (this.manual2d) { this.track = o; this.selected = o; this.holdObj = null; } else { this.holdObj = o; this.track = null; }
+    if (state.stereo) { this.holdObj = o; this.track = null; return true; }
+    if (state.sensors2d) {
+      if (this.prevSensors === undefined) this.prevSensors = true;
+      // la vue manuelle part de l'orientation actuelle (pas de saut)
+      const e = new THREE.Euler().setFromQuaternion(this.qView, 'YXZ');
+      this.head.mouse.yaw = e.y; this.head.mouse.pitch = e.x;
+      setState({ sensors2d: false });
+    }
+    this.holdObj = null; this.selected = o;
+    if (fly && o.dir && o.dir()) {
+      this.track = null;
+      const m = this.head.mouse, d = o.dir();
+      const ang = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView).angleTo(d);
+      this.fly = { t: 0, dur: THREE.MathUtils.clamp(0.7 + ang * 0.9, 0.8, 3), from: { yaw: m.yaw, pitch: m.pitch }, target: o, lockAfter: true, z0: this.manualZoom };
+    } else this.track = o;
     return true;
   }
-  releaseHold() { const had = !!(this.holdObj || this.track); this.holdObj = null; this.track = null; this.returnBlend = 1.5; return had; }
+  releaseHold(quiet = false) {
+    const had = !!(this.holdObj || this.track || (this.fly && this.fly.lockAfter));
+    this.holdObj = null; this.track = null; this.trackNdc = null; this.returnBlend = 1.5;
+    if (this.fly && this.fly.lockAfter) this.fly = null;
+    if (this.prevSensors !== undefined) { const p = this.prevSensors; this.prevSensors = undefined; if (p !== state.sensors2d) setState({ sensors2d: p }); }
+    if (had && !quiet) this.menu && this.menu.build();
+    return had;
+  }
   heldObject() { return this.holdObj || this.track || null; }
   // zoom qui cadre l'objet (étoile : grossissement ×8) ; le zoom d'avant est mémorisé pour « dézoome »
   zoomOnHeld() {
@@ -631,7 +684,7 @@ export class App {
     if (this.sky.mode === 'moon') this.enterMode('earth');
   }
   // le zoom automatique sur un objet recherché est une option (ou demandé explicitement : « zoom sur… »)
-  targetFit() { return this.target && (state.autoZoom || this.target.forceZoom || this.target.auto) ? this.target.fit() : null; }
+  targetFit() { return this.target && (this.target.forceZoom || this.target.auto) ? this.target.fit() : null; }
 
   // ---------- boucle ----------
   start() {

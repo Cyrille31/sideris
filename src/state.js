@@ -56,7 +56,8 @@ const DEFAULTS = {
   dwell: 1.4,               // secondes de fixation pour « cliquer »
   sunUpOnMoon: true,
   moonTimeSpeed: 3600,      // vitesse du temps à l'arrivée sur la Lune (1 h par seconde)
-  autoZoom: false,          // zoom automatique sur l'objet recherché ou fixé
+  autoZoom: false,          // (option retirée : seul « zoom sur… » zoome automatiquement)
+  crewChatOn: false,        // dialogue avec l'équipage lunaire (Claude, clé API)
   claudeKey: '',            // clé API Claude (dialogue avec l'équipage), stockée sur l'appareil
   crewVoice: true,          // réponses de l'équipage lues à voix haute
 };
@@ -84,6 +85,8 @@ export const state = load();
 if (!state.v2) { state.voiceReply = false; state.v2 = true; }
 if (state.relief > 0 && state.relief < 1) state.relief = 1;
 // nouvelle valeur par défaut : 200 étoiles au plus à l'écran
+if (state.crewChatOn === false && state.claudeKey) state.crewChatOn = true; // ancienne installation avec une clé
+state.autoZoom = false;
 if (!(state.maxStarsV >= 2)) { state.maxStars = 200; state.maxStarsV = 2; }
 if (!state.v3) { if (state.galaxies !== undefined) state.dsoNames = !!state.galaxies; state.dso = true; delete state.galaxies; delete state.nebulae; state.v3 = true; }
 // valeurs non persistées

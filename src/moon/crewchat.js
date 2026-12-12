@@ -23,7 +23,7 @@ export class CrewChat {
     this.busy = false;
   }
 
-  get ready() { return !!(state.claudeKey && state.claudeKey.trim()); }
+  get ready() { return !!(state.crewChatOn && state.claudeKey && state.claudeKey.trim()); }
 
   async client() {
     const key = state.claudeKey.trim();
