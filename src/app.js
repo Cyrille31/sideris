@@ -173,7 +173,7 @@ export class App {
       this.fly = null;
       // arrivé : zoom automatique (option) sur les objets « grossissables », puis main libre
       const fit = this.target === f.target && f.target.fit && f.target.fit();
-      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((state.fov * D2R * 0.75) / fit, 1, 150000); this.zoomTarget = this.manualZoom; }
+      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((state.fov * D2R * 0.75) / fit, 1, this.maxZoom()); this.zoomTarget = this.manualZoom; }
     }
   }
 
@@ -184,7 +184,8 @@ export class App {
     const cur = (this._celQ || (this._celQ = new THREE.Quaternion())).setFromRotationMatrix(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix));
     const bodies = this._bodyDirs || (this._bodyDirs = new Map());
     // (à partir du zoom ×4, ou dès qu'un objet recherché est atteint : il reste au centre si l'on zoome ensuite)
-    const on = this.manual2d && !this.fly && !this.track && (this.zoom >= 4 || this.followSky) && this.prevCelQ;
+    // curseur de temps : le sol reste immobile (le ciel tourne autour des pôles), sauf si un objet est verrouillé
+    const on = this.manual2d && !this.fly && !this.track && (this.cursorTime ? this.followSky : (this.zoom >= 4 || this.followSky)) && this.prevCelQ;
     if (on) {
       const m = this.head.mouse;
       const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ'));
@@ -341,13 +342,16 @@ export class App {
 
   applyState() {
     const moon = state.mode === 'moon';
-    this.earthGround.group.visible = !moon && state.ground;
+    // sol et relief s'affichent indépendamment (même transparence pour les deux)
+    this.earthGround.group.visible = !moon && (state.ground || state.hills !== false);
+    this.earthGround.disk.visible = !!state.ground;
+    const hills = state.hills !== false;
     // horizon réel (relief + bâtiments) et hauteur des yeux
     const eye = Math.max(0, state.eyeHeight ?? 1.7);
     this.earthGround.disk.position.y = -eye;
-    this.earthGround.hills.visible = !state.realHorizon;
-    this.realHorizon.group.visible = !!state.realHorizon;
-    if (state.realHorizon && !moon && this.toastCanvas) this.realHorizon.load(state.lat, state.lon, eye);
+    this.earthGround.hills.visible = hills && !state.realHorizon;
+    this.realHorizon.group.visible = hills && !!state.realHorizon;
+    if (hills && state.realHorizon && !moon && this.toastCanvas) this.realHorizon.load(state.lat, state.lon, eye);
     this.applyLive();
     const lu = this.celLabels.uniforms;
     lu.uCatMag.value[2] = lu.uCatMag.value[3] = 7.6;
@@ -406,15 +410,30 @@ export class App {
     this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
   }
 
+  // Zoom 100 % en 2D = taille réelle : l'écart angulaire entre les étoiles est celui du vrai ciel, pour un
+  // téléphone tenu à ~30 cm de l'œil et un écran de PC ou de tablette Windows à ~50 cm.
+  // Renvoie le zoom interne (relatif au champ state.fov) qui correspond à 100 %.
+  zoomUnit() {
+    if (state.stereo) return 1;
+    const ua = navigator.userAgent || '', coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    const small = Math.min(screen.width || 9999, screen.height || 9999) < 600;
+    // taille physique d'un pixel CSS (mm) et distance de l'œil (mm)
+    const [mm, dist] = /Windows/.test(ua) ? [0.265, 500] : coarse && small ? [0.159, 300] : coarse ? [0.18, 400] : [0.265, 500];
+    const halfH = (window.innerHeight * mm) / 2;
+    return Math.max(0.5, Math.tan((state.fov * D2R) / 2) / (halfH / dist));
+  }
+  maxZoom() { return 150000 * Math.max(1, this.zoomUnit()); }
+
   // zoom manuel. En 2D on peut dézoomer en dessous de 100 % (champ plus large) ; en passant 100 %,
   // le zoom marque un petit arrêt (cran) pour qu'on puisse s'y arrêter facilement.
   zoomBy(f) {
     const now = performance.now();
     const minZ = state.stereo ? 1 : 0.35;
     const old = this.target ? this.zoom : this.manualZoom;
-    let z = THREE.MathUtils.clamp(old * f, minZ, 150000);
-    if (this.detentUntil && now < this.detentUntil) z = 1;
-    else if ((old > 1.0001 && z < 1) || (old < 0.9999 && z > 1)) { z = 1; this.detentUntil = now + 600; }
+    let z = THREE.MathUtils.clamp(old * f, minZ, this.maxZoom());
+    const one = this.zoomUnit(); // 100 % (taille réelle)
+    if (this.detentUntil && now < this.detentUntil) z = one;
+    else if ((old > one * 1.0001 && z < one) || (old < one * 0.9999 && z > one)) { z = one; this.detentUntil = now + 600; }
     this.manualZoom = z;
     if (this.target) this.userZoomed = true; // la cible reste suivie, mais c'est l'utilisateur qui règle le zoom
     this.zoomTarget = z;
@@ -761,7 +780,7 @@ export class App {
     if (!el.box) return;
     const pr = this.lroc && this.lroc.progress;
     const loading = !!(pr && pr.total > 0 && pr.done < pr.total);
-    const pctTxt = `${Math.round(this.zoom * 100).toLocaleString('fr-FR')} %`;
+    const pctTxt = `${Math.round((this.zoom / this.zoomUnit()) * 100).toLocaleString('fr-FR')} %`;
     if (state.stereo) {
       el.box.style.display = 'none';
       if (loading && this.zoom > 3 && now - (this.ziToastT || 0) > 1000) { this.ziToastT = now; this.showToast(`⏳ Images de la Lune : ${Math.round(100 * pr.done / pr.total)} % — zoom ${pctTxt}`, 1300); }
@@ -874,7 +893,7 @@ export class App {
     if (this.locked && this.userZoomed && !state.stereo) {
       this.zoomTarget = this.manualZoom; // cible suivie, zoom choisi à la molette / aux doigts
     } else if (this.locked) {
-      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, 150000);
+      this.zoomTarget = THREE.MathUtils.clamp((fov0 * 0.75) / fit, 1, this.maxZoom());
     } else {
       if (state.mode === 'moon') this.zoomTarget = this.menuOpen ? 1 : this.manualZoom * (this.crouchZoom || 1);
       else this.zoomTarget = state.stereo && pitch < -0.45 ? 1 : this.manualZoom;

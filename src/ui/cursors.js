@@ -7,6 +7,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const num = (x, d = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d });
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, f) => a + (b - a) * f;
+const STAR_ALL = 26000; // ≈ nombre d'étoiles du catalogue
 const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
 
 // chaque réglage : get() -> position 0..1 ; set(f) ; text() -> valeur affichée
@@ -17,10 +18,10 @@ export function cursorParams(app) {
   const live = (patch) => { Object.assign(state, patch); app.applyLive(); };
   return {
     stars: { label: 'Nombre d\'étoiles à l\'écran',
-      // de gauche (peu) à droite (toutes) : 50, 100… 5000, toutes
-      get: () => { const n = MAX_STARS_STEPS.length - 1, i = MAX_STARS_STEPS.indexOf(state.maxStars || 0); return i <= 0 ? 1 : (i - 1) / n; },
-      set: (f) => { const n = MAX_STARS_STEPS.length - 1, i = Math.round(f * n); live({ maxStars: i >= n ? 0 : MAX_STARS_STEPS[i + 1] }); },
-      text: () => (state.maxStars ? `${state.maxStars} étoiles au plus` : 'toutes les étoiles') },
+      // de gauche (1 étoile) à droite (toutes), en continu (échelle logarithmique)
+      get: () => (state.maxStars ? clamp01(Math.log(state.maxStars) / Math.log(STAR_ALL)) : 1),
+      set: (f) => { const n = Math.max(1, Math.round(Math.exp(f * Math.log(STAR_ALL)))); live({ maxStars: f >= 0.995 ? 0 : n }); },
+      text: () => (state.maxStars ? `${state.maxStars.toLocaleString('fr-FR')} étoile${state.maxStars > 1 ? 's' : ''} au plus` : 'toutes les étoiles') },
     nightHour: { label: 'Heure dans la nuit', time: true,
       begin: () => { app.curRange = app.nightRange(app.simTime); },
       get: () => { const [a, b] = app.curRange || app.nightRange(app.simTime); return clamp01((app.simTime - a) / (b - a)); },
@@ -38,9 +39,9 @@ export function cursorParams(app) {
       get: () => clamp01((new Date(app.simTime).getFullYear() - state.yearMin) / Math.max(1, state.yearMax - state.yearMin)),
       set: (f) => { const d = new Date(app.simTime), day = d.getDate(), m = d.getMonth(); d.setDate(1); d.setFullYear(Math.round(lerp(state.yearMin, state.yearMax, f))); d.setDate(Math.min(day, daysIn(d.getFullYear(), m))); time(d.getTime()); },
       text: () => `${new Date(app.simTime).getFullYear()}` },
-    ground: { label: 'Transparence du sol',
+    ground: { label: 'Transparence du sol et du relief',
       get: () => 1 - (state.groundAlpha ?? 1),
-      set: (f) => live({ groundAlpha: Math.round((1 - f) * 100) / 100, ground: true }),
+      set: (f) => live({ groundAlpha: Math.round((1 - f) * 100) / 100, ...(state.ground || state.hills !== false ? {} : { ground: true }) }),
       text: () => `${Math.round((1 - (state.groundAlpha ?? 1)) * 100)} %` },
     bortle: { label: 'Pollution lumineuse (Bortle)',
       get: () => (state.bortle - 1) / 8,
@@ -59,9 +60,9 @@ export function cursorParams(app) {
       set: (f) => live({ starNameMag: Math.round(lerp(-1, 5, f) * 10) / 10, starNames: true }),
       text: () => num(state.starNameMag ?? 2.5) },
     zoom: { label: 'Zoom',
-      get: () => clamp01(Math.log(app.zoom / 0.35) / Math.log(150000 / 0.35)),
-      set: (f) => { const z = 0.35 * Math.pow(150000 / 0.35, f); app.manualZoom = app.zoomTarget = app.zoom = z; },
-      text: () => `${Math.round(app.zoom * 100).toLocaleString('fr-FR')} %` },
+      get: () => clamp01(Math.log(app.zoom / 0.35) / Math.log(app.maxZoom() / 0.35)),
+      set: (f) => { const z = 0.35 * Math.pow(app.maxZoom() / 0.35, f); app.manualZoom = app.zoomTarget = app.zoom = z; },
+      text: () => `${Math.round((app.zoom / app.zoomUnit()) * 100).toLocaleString('fr-FR')} %` },
   };
 }
 
@@ -130,6 +131,7 @@ export class Cursors {
       this.drag = side;
       this.app.head.fling = null;
       p.begin && p.begin();
+      this.app.cursorTime = !!p.time; // temps : le sol reste immobile, le ciel tourne
       document.body.classList.add('curDragging');
       track.classList.add('active');
       this.toolbar.close();
@@ -147,6 +149,7 @@ export class Cursors {
     const end = (e) => {
       if (this.drag !== side) return;
       this.drag = null;
+      this.app.cursorTime = false;
       document.body.classList.remove('curDragging');
       track.classList.remove('active');
       // enregistrement des réglages modifiés (menus, stockage)

@@ -96,10 +96,10 @@ export class Stars {
   // magnitude de la N-ième étoile la plus brillante dans le champ de la caméra (au-dessus de l'horizon si sol)
   // M : matrice (rotation) repère local des étoiles -> repère caméra ; tx, ty : demi-ouvertures (tangentes)
   capFor(N, M, tx, ty, Mw, ground) {
-    const e = M.elements, w = Mw.elements, BIN = 0.05, MIN = -2, NB = 360;
-    const hist = this._hist || (this._hist = new Uint32Array(NB));
-    hist.fill(0);
+    const e = M.elements, w = Mw.elements;
+    const buf = this._capBuf || (this._capBuf = new Float32Array(this.count));
     const d = this.dirs, m = this.mags;
+    let n = 0;
     for (let i = 0; i < this.count; i++) {
       const x = d[i * 3], y = d[i * 3 + 1], z = d[i * 3 + 2];
       const cz = -(e[2] * x + e[6] * y + e[10] * z);
@@ -107,11 +107,12 @@ export class Stars {
       const cx = e[0] * x + e[4] * y + e[8] * z, cy = e[1] * x + e[5] * y + e[9] * z;
       if (Math.abs(cx) > tx * cz || Math.abs(cy) > ty * cz) continue;
       if (ground && w[1] * x + w[5] * y + w[9] * z < -0.01) continue;
-      hist[Math.max(0, Math.min(NB - 1, Math.floor((m[i] - MIN) / BIN)))]++;
+      buf[n++] = m[i];
     }
-    let acc = 0;
-    for (let b = 0; b < NB; b++) { acc += hist[b]; if (acc >= N) return MIN + b * BIN; }
-    return 99;
+    if (N >= n) return 99;
+    // magnitude exacte de la N-ième étoile la plus brillante du champ (de 1 étoile à toutes, en continu)
+    const v = buf.subarray(0, n).sort();
+    return (v[N - 1] + v[N]) / 2; // à mi-chemin entre la N-ième et la suivante
   }
 
   dir(i, out = new THREE.Vector3()) { return out.fromArray(this.dirs, i * 3); }

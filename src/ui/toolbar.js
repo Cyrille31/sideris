@@ -289,13 +289,13 @@ export class Toolbar {
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
-    range('Opacité du sol (0 % : transparent)', 'groundAlpha', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
+    range('Opacité du sol et du relief (0 % : transparent)', 'groundAlpha', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.relief > 0, onchange: (e) => setState({ relief: e.target.checked ? 1 : 0 }) }), ' Relief : les étoiles proches se détachent du fond (stéréo)'));
     range('Champ de vision', 'fov', 40, 110, 1, (v) => `${v}°`);
     {
       const fmt = (n) => (n > 0 ? `${n} au plus` : 'toutes');
       const out = h('b', {}, fmt(state.maxStars || 0));
-      const i0 = Math.max(0, MAX_STARS_STEPS.indexOf(state.maxStars || 0));
+      const ms = state.maxStars || 0, i0 = ms ? MAX_STARS_STEPS.reduce((bi, v, i) => (i && Math.abs(Math.log(v / ms)) < Math.abs(Math.log((MAX_STARS_STEPS[bi] || 1e9) / ms)) ? i : bi), 1) : 0;
       p.append(h('label', {}, "Étoiles à l'écran : ", out, h('input', { type: 'range', min: 0, max: MAX_STARS_STEPS.length - 1, step: 1, value: i0,
         oninput: (e) => { const n = MAX_STARS_STEPS[+e.target.value]; out.textContent = fmt(n); setState({ maxStars: n }); } })));
     }

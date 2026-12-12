@@ -24,6 +24,7 @@ const DEFAULTS = {
   milkyWay: true,
   planets: true,
   ground: true,
+  hills: true,              // relief à l'horizon (collines, ou vrai relief), indépendant du sol
   bortle: 3,                // 1..9 pollution lumineuse
   starSize: 0.7,            // diamètre apparent des étoiles et planètes (facteur)
   labelSize: 1,             // taille des noms des astres (facteur)

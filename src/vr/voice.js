@@ -410,7 +410,7 @@ export class Voice {
       case 'cancel': app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Cible annulée.');
       case 'zoomOut': app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Zoom normal.');
       case 'zoomIn': {
-        if (sl.num && sl.num > 1) app.manualZoom = Math.min(150000, sl.num); else app.zoomBy(2);
+        if (sl.num && sl.num > 1) app.manualZoom = Math.min(app.maxZoom(), sl.num); else app.zoomBy(2);
         app.zoomTarget = app.manualZoom;
         return ok(`Zoom fois ${Math.round(app.manualZoom * 10) / 10}.`);
       }
