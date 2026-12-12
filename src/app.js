@@ -748,7 +748,8 @@ export class App {
       const d = this.track.dir && this.track.dir();
       if (d) {
         const m = this.head.mouse;
-        const tanV = Math.tan((this.baseFov() * D2R) / 2) / this.zoom, asp = window.innerWidth / Math.max(1, window.innerHeight);
+        // même champ que le rendu (plafonné à 150°)
+        const tanV = Math.min(Math.tan((75 * D2R)), Math.tan((this.baseFov() * D2R) / 2) / this.zoom), asp = window.innerWidth / Math.max(1, window.innerHeight);
         const ndc = (yaw, pitch) => {
           const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')).invert();
           const c = d.clone().applyQuaternion(q);
@@ -761,16 +762,23 @@ export class App {
           const n = ndc(m.yaw, m.pitch);
           this.trackNdc = { obj: this.track, x: n ? THREE.MathUtils.clamp(n[0], -0.95, 0.95) : 0, y: n ? THREE.MathUtils.clamp(n[1], -0.95, 0.95) : 0 };
         }
-        {
-          // on oriente la vue pour que l'objet tombe à cette position (quelques itérations de Newton)
-          for (let k = 0; k < 5; k++) {
-            const n = ndc(m.yaw, m.pitch);
-            if (!n) { m.yaw = Math.atan2(-d.x, -d.z); m.pitch = THREE.MathUtils.clamp(Math.asin(d.y), -1.55, 1.55); continue; }
-            const ex = n[0] - this.trackNdc.x, ey = n[1] - this.trackNdc.y;
-            if (Math.abs(ex) + Math.abs(ey) < 1e-7) break;
-            m.yaw -= (ex * tanV * asp) / Math.max(0.15, Math.cos(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1))));
-            m.pitch = THREE.MathUtils.clamp(m.pitch + ey * tanV, -1.55, 1.55);
-          }
+        // Orientation calculée exactement (pas d'itérations, donc pas d'emballement aux grands champs) :
+        // direction voulue dans le repère caméra a = (x·tanV·asp, y·tanV, −1) ; vue = Ry(yaw)·Rx(pitch)
+        const a = new THREE.Vector3(this.trackNdc.x * tanV * asp, this.trackNdc.y * tanV, -1).normalize();
+        // Rx(p) : y' = a.y cos p + (−a.z)·(−sin p)… on résout y' = d.y : a.y cos p − a.z sin p = d.y
+        const R = Math.hypot(a.y, a.z), phi = Math.atan2(-a.z, a.y);
+        const cosv = THREE.MathUtils.clamp(d.y / Math.max(1e-9, R), -1, 1), ac = Math.acos(cosv);
+        let best = null;
+        for (const p0 of [phi + ac, phi - ac]) {
+          const p = Math.atan2(Math.sin(p0), Math.cos(p0));
+          if (Math.abs(p) > 1.55) continue;
+          if (best === null || Math.abs(p - m.pitch) < Math.abs(best - m.pitch)) best = p;
+        }
+        if (best !== null) {
+          const cp = Math.cos(best), sp = Math.sin(best);
+          const x1 = a.x, z1 = a.y * sp + a.z * cp; // composantes horizontales après Rx
+          m.pitch = best;
+          m.yaw = Math.atan2(d.x, d.z) - Math.atan2(x1, z1);
         }
       }
     } else this.trackNdc = null;
