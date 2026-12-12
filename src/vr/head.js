@@ -67,6 +67,7 @@ export class HeadTracker {
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' && !this.touchLook) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.touching = true;
       this.fling = null; // toucher le ciel arrête l'élan
       if (ptrs.size === 1) { downT = performance.now(); moved = 0; vel = { x: 0, y: 0, t: downT }; }
       if (ptrs.size === 2) { const t = two(); pinch0 = t.d; mid0 = t; multi = true; }
@@ -74,6 +75,7 @@ export class HeadTracker {
     const up = (e) => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.delete(e.pointerId);
+      this.touching = ptrs.size > 0;
       if (ptrs.size < 2) { pinch0 = null; mid0 = null; }
       if (ptrs.size === 0 && moved < 10 && performance.now() - downT < 400) { this.dragged = false; this.onTap && this.onTap(e.clientX, e.clientY, e.pointerType); }
       else if (ptrs.size === 0) {

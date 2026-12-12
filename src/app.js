@@ -173,7 +173,7 @@ export class App {
       this.fly = null;
       // arrivé : zoom automatique (option) sur les objets « grossissables », puis main libre
       const fit = this.target === f.target && f.target.fit && f.target.fit();
-      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((state.fov * D2R * 0.75) / fit, 1, this.maxZoom()); this.zoomTarget = this.manualZoom; }
+      if (fit && (state.autoZoom || f.target.forceZoom)) { this.manualZoom = THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / fit, 1, this.maxZoom()); this.zoomTarget = this.manualZoom; }
     }
   }
 
@@ -413,6 +413,13 @@ export class App {
   // Zoom 100 % en 2D = taille réelle : l'écart angulaire entre les étoiles est celui du vrai ciel, pour un
   // téléphone tenu à ~30 cm de l'œil et un écran de PC ou de tablette Windows à ~50 cm.
   // Renvoie le zoom interne (relatif au champ state.fov) qui correspond à 100 %.
+  // Champ vertical (degrés) au zoom interne 1. En 2D il est proportionnel à la hauteur de l'écran
+  // (rapportée à son grand côté) : l'échelle (degrés par pixel) est la même en portrait et en paysage.
+  baseFov() {
+    if (state.stereo) return state.fov;
+    const W = window.innerWidth || 1, H = window.innerHeight || 1;
+    return 2 * Math.atan(Math.tan((state.fov * D2R) / 2) * (H / Math.max(W, H))) / D2R;
+  }
   zoomUnit() {
     if (state.stereo) return 1;
     const ua = navigator.userAgent || '', coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -420,7 +427,7 @@ export class App {
     // taille physique d'un pixel CSS (mm) et distance de l'œil (mm)
     const [mm, dist] = /Windows/.test(ua) ? [0.265, 500] : coarse && small ? [0.159, 300] : coarse ? [0.18, 400] : [0.265, 500];
     const halfH = (window.innerHeight * mm) / 2;
-    return Math.max(0.5, Math.tan((state.fov * D2R) / 2) / (halfH / dist));
+    return Math.max(0.5, Math.tan((this.baseFov() * D2R) / 2) / (halfH / dist));
   }
   maxZoom() { return 150000 * Math.max(1, this.zoomUnit()); }
 
@@ -465,7 +472,7 @@ export class App {
     if (dbl) {
       this.track = o;
       this.target = null; this.locked = false;
-      this.showToast(`${o.name} verrouillé : la vue le suit — molette/pincement pour zoomer, glisser pour explorer autour`, 4000);
+      this.showToast(`${o.name} verrouillé : il reste à sa place sur l'écran quand on zoome et quand le temps passe — glisser pour le déplacer, toucher le ciel à côté pour le libérer`, 4000);
     }
   }
 
@@ -600,6 +607,16 @@ export class App {
     else this.sky.update(date, state.mode, site, this.frameLock);
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     this.celestial.matrix.copy(this.sky.celestialMatrix);
+    // grille équatoriale de la date : précession (et nutation) depuis J2000 — le pôle céleste se déplace
+    // (Véga vers l'an 14 000), il n'est pas toujours près de la Polaire
+    if (!(Math.abs(this.simTime - (this.precT ?? -1e18)) < 864e5)) {
+      this.precT = this.simTime;
+      const t = A.MakeTime(new Date(this.simTime)), R = A.Rotation_EQD_EQJ(t);
+      const f = (x, y, z) => { const r = A.RotateVector(R, new A.Vector(x, y, z, t)); return new THREE.Vector3(r.x, r.z, -r.y); };
+      this.gridEq.matrixAutoUpdate = false;
+      this.gridEq.matrix.makeBasis(f(1, 0, 0), f(0, 0, 1), f(0, -1, 0));
+      this.gridEq.matrixWorldNeedsUpdate = true;
+    }
     this.celestial.matrixWorldNeedsUpdate = true;
     this.siderealDrive();
     this.skyScene.updateMatrixWorld();
@@ -612,23 +629,37 @@ export class App {
     skyUniforms.uPx.value = pr;
 
     // tête et regard
-    // objet verrouillé (2D) : la vue le suit ; faire glisser déplace la vue AUTOUR de lui
-    // (décalage conservé), ce qui permet d'explorer la Lune à très fort zoom sans qu'elle s'échappe
+    // objet verrouillé (double-clic, 2D) : il reste à sa position sur l'écran (pas forcément au centre)
+    // quand on zoome et quand le temps passe ; faire glisser le déplace sur l'écran.
     if (this.track && !state.stereo) {
       const d = this.track.dir && this.track.dir();
       if (d) {
-        const base = { yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)) };
         const m = this.head.mouse;
-        if (this.trackBase && this.trackOff) {
-          this.trackOff.yaw = Math.atan2(Math.sin(m.yaw - this.trackBase.yaw), Math.cos(m.yaw - this.trackBase.yaw));
-          this.trackOff.pitch = m.pitch - this.trackBase.pitch;
+        const tanV = Math.tan((this.baseFov() * D2R) / 2) / this.zoom, asp = window.innerWidth / Math.max(1, window.innerHeight);
+        const ndc = (yaw, pitch) => {
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')).invert();
+          const c = d.clone().applyQuaternion(q);
+          return c.z < -1e-6 ? [c.x / -c.z / (tanV * asp), c.y / -c.z / tanV] : null;
+        };
+        const moving = this.head.touching || this.head.fling;
+        if (!this.trackNdc || this.trackNdc.obj !== this.track || moving) {
+          // position actuelle de l'objet à l'écran (au moment du verrouillage, ou déplacé avec le doigt)
+          const n = ndc(m.yaw, m.pitch);
+          this.trackNdc = { obj: this.track, x: n ? THREE.MathUtils.clamp(n[0], -0.95, 0.95) : 0, y: n ? THREE.MathUtils.clamp(n[1], -0.95, 0.95) : 0 };
         }
-        if (!this.trackOff || this.trackOff.obj !== this.track) this.trackOff = { obj: this.track, yaw: 0, pitch: 0 };
-        m.yaw = base.yaw + this.trackOff.yaw;
-        m.pitch = THREE.MathUtils.clamp(base.pitch + this.trackOff.pitch, -1.55, 1.55);
-        this.trackBase = base;
+        if (!moving) {
+          // on oriente la vue pour que l'objet tombe à cette position (quelques itérations de Newton)
+          for (let k = 0; k < 5; k++) {
+            const n = ndc(m.yaw, m.pitch);
+            if (!n) { m.yaw = Math.atan2(-d.x, -d.z); m.pitch = THREE.MathUtils.clamp(Math.asin(d.y), -1.55, 1.55); continue; }
+            const ex = n[0] - this.trackNdc.x, ey = n[1] - this.trackNdc.y;
+            if (Math.abs(ex) + Math.abs(ey) < 1e-7) break;
+            m.yaw -= (ex * tanV * asp) / Math.max(0.15, Math.cos(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1))));
+            m.pitch = THREE.MathUtils.clamp(m.pitch + ey * tanV, -1.55, 1.55);
+          }
+        }
       }
-    } else { this.trackBase = null; this.trackOff = null; }
+    } else this.trackNdc = null;
     // casque avec l'écran resté en portrait (rotation automatique coupée, verrouillage refusé, ou session
     // ARCore démarrée en portrait) : l'image stéréo est dessinée tournée d'un quart de tour, du côté où le
     // téléphone est couché (détecté par la gravité) ; l'orientation de la tête est calculée en conséquence
@@ -645,7 +676,7 @@ export class App {
     this.head.camTracking = !!(xr && xr.active && xr.tracking);
     this.head.useSensors = state.stereo || state.sensors2d;
     this.head.touchLook = !state.stereo;
-    this.head.fovRad = (state.fov * D2R) / this.zoom;
+    this.head.fovRad = (this.baseFov() * D2R) / this.zoom;
     const qHead = this.head.update(dt).clone();
     this.updateZoomAndView(dt, qHead);
     skyUniforms.uZoom.value = this.zoom;
@@ -654,7 +685,7 @@ export class App {
     skyUniforms.uSkyDim.value = Math.pow(Math.max(1, this.zoom), -1.4);
     this.head.zoomScale = 1 / this.zoom;
 
-    const fov0 = state.fov;
+    const fov0 = this.baseFov();
     const fov = Math.min(150, 2 * Math.atan(Math.tan((fov0 * D2R) / 2) / this.zoom) / D2R);
     const stereo = state.stereo;
     const xrT = xr && xr.active ? xr.target : null;
@@ -889,7 +920,7 @@ export class App {
         else this.menu && this.menu.build();
       } else if (this.target && this.target.found && fit && !this.locked) { this.setTarget(null); }
     } else this.foundT = 0;
-    const fov0 = state.fov * D2R;
+    const fov0 = this.baseFov() * D2R;
     if (this.locked && this.userZoomed && !state.stereo) {
       this.zoomTarget = this.manualZoom; // cible suivie, zoom choisi à la molette / aux doigts
     } else if (this.locked) {

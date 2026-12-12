@@ -8,7 +8,11 @@ const num = (x, d = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: d, 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const lerp = (a, b, f) => a + (b - a) * f;
 const STAR_ALL = 26000; // ≈ nombre d'étoiles du catalogue
-const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+// jour de l'année (0 = 1er janvier), à heure locale constante (setFullYear : années négatives possibles)
+const yearDays = (y) => { const d = new Date(0); d.setFullYear(y, 1, 29); return d.getMonth() === 1 ? 366 : 365; };
+const dayIndex = (d) => { const j = new Date(d.getTime()); j.setFullYear(d.getFullYear(), 0, 1); return Math.round((d - j) / 864e5); };
+const setDayIndex = (d, y, i) => { d.setFullYear(y, 0, 1 + i); };
+const daysIn = (y, m) => { const d = new Date(0); d.setFullYear(y, m + 1, 0); return d.getDate(); };
 
 // chaque réglage : get() -> position 0..1 ; set(f) ; text() -> valeur affichée
 export function cursorParams(app) {
@@ -31,13 +35,17 @@ export function cursorParams(app) {
       get: () => { const d = new Date(app.simTime); return (d.getDate() - 1) / (daysIn(d.getFullYear(), d.getMonth()) - 1); },
       set: (f) => { const d = new Date(app.simTime); d.setDate(1 + Math.round(f * (daysIn(d.getFullYear(), d.getMonth()) - 1))); time(d.getTime()); },
       text: () => `le ${new Date(app.simTime).getDate()}` },
-    month: { label: 'Mois (même jour, même heure)', time: true,
-      get: () => new Date(app.simTime).getMonth() / 11,
-      set: (f) => { const d = new Date(app.simTime), day = d.getDate(), m = Math.round(f * 11); d.setDate(1); d.setMonth(m); d.setDate(Math.min(day, daysIn(d.getFullYear(), m))); time(d.getTime()); },
-      text: () => new Date(app.simTime).toLocaleDateString('fr-FR', { month: 'long' }) },
-    year: { label: 'Année (même mois, même jour)', time: true,
-      get: () => clamp01((new Date(app.simTime).getFullYear() - state.yearMin) / Math.max(1, state.yearMax - state.yearMin)),
-      set: (f) => { const d = new Date(app.simTime), day = d.getDate(), m = d.getMonth(); d.setDate(1); d.setFullYear(Math.round(lerp(state.yearMin, state.yearMax, f))); d.setDate(Math.min(day, daysIn(d.getFullYear(), m))); time(d.getTime()); },
+    // mois : parcourt l'année jour par jour, à la même heure
+    month: { label: 'Mois (même heure)', time: true,
+      get: () => { const d = new Date(app.simTime), y = d.getFullYear(); return clamp01(dayIndex(d) / (yearDays(y) - 1)); },
+      set: (f) => { const d = new Date(app.simTime), y = d.getFullYear(); setDayIndex(d, y, Math.round(f * (yearDays(y) - 1))); time(d.getTime()); },
+      text: () => new Date(app.simTime).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) },
+    // année : de l'année mini à l'année maxi, jour par jour, à la même heure
+    year: { label: 'Année (même heure)', time: true,
+      begin: () => { app.curYears = [state.yearMin, Math.max(state.yearMin + 1, state.yearMax)]; },
+      get: () => { const [a, b] = app.curYears || [state.yearMin, state.yearMax], d = new Date(app.simTime), y = d.getFullYear(); return clamp01((y - a + dayIndex(d) / yearDays(y)) / (b + 1 - a)); },
+      set: (f) => { const [a, b] = app.curYears, x = a + f * (b + 1 - a - 1e-9), y = Math.floor(x), d = new Date(app.simTime);
+        setDayIndex(d, y, Math.floor((x - y) * yearDays(y))); time(d.getTime()); },
       text: () => `${new Date(app.simTime).getFullYear()}` },
     ground: { label: 'Transparence du sol et du relief',
       get: () => 1 - (state.groundAlpha ?? 1),

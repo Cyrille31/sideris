@@ -123,11 +123,29 @@ export class Toolbar {
       return b;
     };
     // date : touchez-la pour la saisir au clavier / calendrier
-    const d0 = new Date(app.simTime - new Date(app.simTime).getTimezoneOffset() * 60000);
-    const inp = h('input', { type: 'datetime-local', class: 'tbDateInp', value: d0.toISOString().slice(0, 16),
-      onchange: () => { const t = new Date(inp.value).getTime(); if (!isNaN(t)) { app.timeAnim = null; app.simTime = t; this.tick(); } } });
-    const now = h('div', { id: 'tbTimeNow', class: 'big', title: 'Choisir une date', onclick: () => { try { inp.showPicker(); } catch (e) { inp.focus(); } } });
-    p.append(h('div', { class: 'tbDateRow' }, now, inp));
+    // (champs jour / mois / année / heure : les années peuvent être négatives, bouton ±)
+    const d0 = new Date(app.simTime);
+    const fld = (v, w, min, max) => h('input', { type: 'number', value: v, min, max, step: 1, style: `width:${w}` });
+    const fd = fld(d0.getDate(), '2.7em', 1, 31), fm = fld(d0.getMonth() + 1, '2.7em', 1, 12), fy = fld(d0.getFullYear(), '4.6em', -99999, 99999);
+    const fh = fld(d0.getHours(), '2.7em', 0, 23), fmin = fld(d0.getMinutes(), '2.7em', 0, 59);
+    const apply = () => {
+      const y = Math.round(+fy.value), m = Math.round(+fm.value), da = Math.round(+fd.value);
+      if (![y, m, da].every(Number.isFinite)) return;
+      const d = new Date(0);
+      d.setFullYear(y, m - 1, da); // setFullYear : les années 0 à 99 et négatives sont prises telles quelles
+      d.setHours(Math.round(+fh.value) || 0, Math.round(+fmin.value) || 0, 0, 0);
+      if (!isNaN(d.getTime())) { app.timeAnim = null; app.simTime = d.getTime(); this.tick(); }
+    };
+    for (const f of [fd, fm, fy, fh, fmin]) f.addEventListener('change', apply);
+    const ed = h('div', { class: 'row tbDateEd hidden' }, fd, h('span', {}, '/'), fm, h('span', {}, '/'), fy,
+      h('button', { title: 'Changer le signe de l\'année (années négatives : avant notre ère, l\'an 0 = 1 av. J.-C.)', onclick: () => { fy.value = -(+fy.value || 0); apply(); } }, '±'),
+      fh, h('span', {}, ':'), fmin);
+    const now = h('div', { id: 'tbTimeNow', class: 'big', title: 'Choisir une date', onclick: () => {
+      const d = new Date(app.simTime);
+      fd.value = d.getDate(); fm.value = d.getMonth() + 1; fy.value = d.getFullYear(); fh.value = d.getHours(); fmin.value = d.getMinutes();
+      ed.classList.toggle('hidden');
+    } });
+    p.append(h('div', { class: 'tbDateRow' }, now), ed);
     const unit = h('select', { onchange: (e) => { this.timeUnit = e.target.value; } }, UNITS.map(([v, l]) => h('option', { value: v, selected: v === this.timeUnit }, l)));
     p.append(h('div', { class: 'row' }, step(-1, '−'), unit, step(1, '+')));
     p.append(h('div', { class: 'row tbGo' },
@@ -338,7 +356,7 @@ export class Toolbar {
       g.append(h('span', {}, label), sel);
     }
     p.append(g);
-    const yr = (key) => h('input', { type: 'number', value: state[key], min: -3000, max: 3000, step: 1, style: 'width:6em',
+    const yr = (key) => h('input', { type: 'number', value: state[key], min: -99999, max: 99999, step: 1, style: 'width:6em',
       onchange: (e) => { const v = Math.round(+e.target.value); if (Number.isFinite(v)) setState({ [key]: v }); } });
     p.append(h('div', { class: 'row' }, h('span', {}, 'Curseur « Année » : de'), yr('yearMin'), h('span', {}, 'à'), yr('yearMax')));
     p.append(h('p', { class: 'hint' }, 'Faites glisser la petite poignée le long du bord : pendant le geste, seuls le ciel, la date et la valeur réglée restent affichés.'));

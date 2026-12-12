@@ -87,6 +87,10 @@ button.primary:disabled { opacity: 0.6; }
 #tbPanel.atBottom .tbClose { top: 6px; right: 6px; }
 .tbDateRow { position: relative; padding-right: 40px; }
 .tbDateRow .big { margin: 2px 0 4px !important; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,0.35); text-underline-offset: 4px; }
+.tbDateEd.hidden { display: none; }
+#tbPanel .tbDateEd { gap: 3px; }
+#tbPanel .tbDateEd button { padding: 6px 7px; }
+#tbPanel .tbDateEd input { flex: 0 0 auto; padding: 6px 3px; -moz-appearance: textfield; border-radius: 8px; border: 1px solid #2c3d6b; background: #0a1124; color: #e4ecff; font-size: 0.95rem; }
 .tbDateInp { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 #tbPanel button.tbStep { min-width: 52px; font-size: 1.2rem; padding: 4px 10px; touch-action: none; user-select: none; }
 #tbPanel .tbGo { flex-wrap: nowrap; }
@@ -113,3 +117,4 @@ button.primary:disabled { opacity: 0.6; }
 body.curDragging #curOverlay { display: block; }
 body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo, body.curDragging #toast, body.curDragging .curTrack:not(.active) { visibility: hidden; }
 .tbSteps2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin: 8px 0; }
+#tbPanel .tbDateEd input::-webkit-inner-spin-button, #tbPanel .tbDateEd input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
