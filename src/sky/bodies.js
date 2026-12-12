@@ -18,7 +18,7 @@ export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...SATS];
 
 const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
   void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vLoc = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w; }`;
+  gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`;
 const planetFS = `
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
@@ -120,7 +120,7 @@ export class Bodies {
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
         void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vRel = mat3(modelMatrix) * position;
           vec4 w = modelMatrix * vec4(position, 1.0); vToCam = cameraPosition - w.xyz;
-          gl_Position = projectionMatrix * viewMatrix * w; }`,
+          gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
       fragmentShader: `uniform vec3 uLight; uniform float uR; varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
         // la demi-droite partant de P dans la direction d touche-t-elle la sphère de rayon R (centre 0) ?
         bool hits(vec3 P, vec3 d, float R) { float b = dot(P, d); float c = dot(P, P) - R * R; float h = b * b - c; return h > 0.0 && (-b + sqrt(h)) > 0.0 && (b < 0.0 || c < 0.0); }

@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
 import { CITIES, TOGGLES } from './lists.js';
 import { SPEEDS, fmtSpeed } from '../vr/menu.js';
+import { Cursors, cursorParams, SIDES } from './cursors.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (tag, attrs = {}, ...kids) => {
@@ -18,6 +19,8 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 const pad = (n) => String(n).padStart(2, '0');
+// date au format 25/12/2026
+export const fmtDate = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
 // champ de la clé API Claude (dialogue avec l'équipage lunaire) ; la clé reste sur cet appareil
 export function claudeKeyField(h, toast) {
@@ -40,7 +43,7 @@ export class Toolbar {
     this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
     this.clock = h('div', { id: 'tbClock' });
     const bar = h('div', { class: 'tbButtons' });
-    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher']]) {
+    for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['moon', '🌙', 'Lune'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['cursors', '🎚', 'Curseurs']]) {
       bar.append(h('button', { 'data-p': id, title: label, onclick: () => this.toggle(id) }, h('b', {}, icon), h('span', {}, label)));
       // petit bouton pause / lecture juste à côté du bouton Temps
       if (id === 'time') {
@@ -50,6 +53,7 @@ export class Toolbar {
     }
     this.root.append(this.panel, bar, this.clock);
     document.body.append(this.root);
+    this.cursors = new Cursors(app, this);
     // les clics dans la barre ne doivent pas faire tourner le ciel
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
     // toucher le ciel à côté du menu le ferme
@@ -75,7 +79,7 @@ export class Toolbar {
   tick() {
     const d = this.app.simDate;
     const moon = state.mode === 'moon';
-    this.clock.textContent = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+    this.clock.textContent = `${fmtDate(d)} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
       + ` · ${state.paused ? '⏸' : fmtSpeed(state.timeSpeed)} · ${moon ? this.app.siteName() : state.placeName || 'Lieu'}`;
     const t = $('#tbTimeNow', this.panel);
     if (t) t.textContent = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
@@ -276,13 +280,16 @@ export class Toolbar {
     }
     p.append(g);
     p.append(h('label', {}, "Noms d'étoiles jusqu'à la magnitude ",
-      h('select', { onchange: (e) => setState({ starNameLevel: +e.target.value, starNames: true }) },
+      h('select', { onchange: (e) => setState({ starNameLevel: +e.target.value, starNames: true, starNameMag: null }) },
         STAR_NAME_MAGS.map((m, i) => h('option', { value: i, selected: i === state.starNameLevel }, String(m).replace('.', ','))))));
     const range = (label, key, min, max, step, fmt) => {
       const out = h('b', {}, fmt(state[key]));
       p.append(h('label', {}, label, ' ', out, h('input', { type: 'range', min, max, step, value: state[key], oninput: (e) => { out.textContent = fmt(+e.target.value); setState({ [key]: +e.target.value }); } })));
     };
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
+    range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
+    range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
+    range('Opacité du sol (0 % : transparent)', 'groundAlpha', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.relief > 0, onchange: (e) => setState({ relief: e.target.checked ? 1 : 0 }) }), ' Relief : les étoiles proches se détachent du fond (stéréo)'));
     range('Champ de vision', 'fov', 40, 110, 1, (v) => `${v}°`);
     {
@@ -317,6 +324,26 @@ export class Toolbar {
     filter();
     setTimeout(() => q.focus(), 50);
   }
+  // ---------------- Curseurs ----------------
+  render_cursors(p) {
+    const params = cursorParams(this.app);
+    p.append(h('h3', {}, 'Curseurs'));
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.cursorsOn, onchange: (e) => setState({ cursorsOn: e.target.checked }) }),
+      ' Afficher les curseurs sur les bords de l\'écran'));
+    const g = h('div', { class: 'tbSteps2' });
+    for (const [side, label] of SIDES) {
+      const sel = h('select', { onchange: (e) => setState({ cursors: { ...state.cursors, [side]: e.target.value }, cursorsOn: true }) },
+        h('option', { value: '' }, '— aucun —'),
+        Object.entries(params).map(([k, q]) => h('option', { value: k, selected: state.cursors && state.cursors[side] === k }, q.label)));
+      g.append(h('span', {}, label), sel);
+    }
+    p.append(g);
+    const yr = (key) => h('input', { type: 'number', value: state[key], min: -3000, max: 3000, step: 1, style: 'width:6em',
+      onchange: (e) => { const v = Math.round(+e.target.value); if (Number.isFinite(v)) setState({ [key]: v }); } });
+    p.append(h('div', { class: 'row' }, h('span', {}, 'Curseur « Année » : de'), yr('yearMin'), h('span', {}, 'à'), yr('yearMax')));
+    p.append(h('p', { class: 'hint' }, 'Faites glisser la petite poignée le long du bord : pendant le geste, seuls le ciel, la date et la valeur réglée restent affichés.'));
+  }
+
   // ---------------- Mode ----------------
   render_mode(p) {
     const app = this.app;

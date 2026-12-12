@@ -2,15 +2,18 @@
 import * as THREE from 'three';
 import { LabelSet } from './labels.js';
 
+// opacité du sol, partagée (sol, collines, relief réel) : 1 = opaque, 0 = transparent
+export const uGroundA = { value: 1 };
+
 export class EarthGround {
   constructor() {
     this.group = new THREE.Group();
     this.uLight = { value: 0.02 };
     this.uSkyCol = { value: new THREE.Color(0.02, 0.03, 0.05) };
     const disk = new THREE.Mesh(new THREE.CircleGeometry(3000, 96), new THREE.ShaderMaterial({
-      uniforms: { uLight: this.uLight, uSkyCol: this.uSkyCol },
+      uniforms: { uLight: this.uLight, uSkyCol: this.uSkyCol, uA: uGroundA }, transparent: true,
       vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `uniform float uLight; uniform vec3 uSkyCol; varying vec3 vW;
+      fragmentShader: `uniform float uLight; uniform vec3 uSkyCol; uniform float uA; varying vec3 vW;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
         float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
         void main(){ vec2 p = vW.xz; float d = length(p);
@@ -18,7 +21,7 @@ export class EarthGround {
           vec3 g = mix(vec3(0.13,0.2,0.07), vec3(0.24,0.28,0.12), t);
           vec3 col = g * uLight;
           col = mix(col, uSkyCol * 0.5, smoothstep(50.0, 2500.0, d));
-          gl_FragColor = vec4(col, 1.0); }`,
+          gl_FragColor = vec4(col, uA); }`,
     }));
     disk.rotation.x = -Math.PI / 2;
     disk.position.y = -1.65;
@@ -47,9 +50,9 @@ export class EarthGround {
     hg.setIndex(idx);
     this.uHill = { value: new THREE.Color(0.01, 0.012, 0.01) };
     const hills = new THREE.Mesh(hg, new THREE.ShaderMaterial({
-      uniforms: { uCol: this.uHill },
+      uniforms: { uCol: this.uHill, uA: uGroundA }, transparent: true,
       vertexShader: `void main(){ gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-      fragmentShader: `uniform vec3 uCol; void main(){ gl_FragColor = vec4(uCol,1.0);} `,
+      fragmentShader: `uniform vec3 uCol; uniform float uA; void main(){ gl_FragColor = vec4(uCol,uA);} `,
       side: THREE.DoubleSide,
     }));
     this.group.add(hills);

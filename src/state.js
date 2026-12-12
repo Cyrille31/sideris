@@ -25,6 +25,13 @@ const DEFAULTS = {
   planets: true,
   ground: true,
   bortle: 3,                // 1..9 pollution lumineuse
+  starSize: 0.7,            // diamètre apparent des étoiles et planètes (facteur)
+  labelSize: 1,             // taille des noms des astres (facteur)
+  starNameMag: null,        // magnitude limite des étoiles nommées (réglée au curseur ; sinon starNameLevel)
+  groundAlpha: 1,           // opacité du sol (0 = transparent)
+  cursors: { left: '', right: 'nightHour', top: '', bottom: '' }, // curseurs sur les bords de l'écran (2D)
+  cursorsOn: false,
+  yearMin: 1900, yearMax: 2100, // plage du curseur « Année »
   atmosphere: true,
   iss: true,
   satellites: false,

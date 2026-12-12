@@ -12,7 +12,8 @@ export const skyUniforms = {
   uPx: { value: 1 },           // facteur taille de point (pixel ratio)
   uZoom: { value: 1 },
   uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
-  uNoGround: { value: 0 },     // 1 = sol masqué : les astres sous l'horizon restent visibles
+  uNoGround: { value: 0 },
+  uStarSize: { value: 0.7 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
 };
 
 const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];
@@ -33,6 +34,7 @@ uniform float uPx;
 uniform float uZoom;
 uniform float uSkyDim;
 uniform float uNoGround;
+uniform float uStarSize;
 float altY(vec3 d) { return uNoGround > 0.5 ? abs(d.y) : d.y; }
 const float NAT_B = 54.0;
 float airmass(float sinAlt) { float s = max(sinAlt, 0.0); return min(1.0 / (s + 0.025 * exp(-11.0 * s)), 40.0); }
@@ -118,7 +120,7 @@ export function makeStarMaterial() {
         vColor = aColor;
         if (delta <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
         float size = 2.4 + 0.9 * delta + 0.16 * delta * delta;
-        size = min(size, 30.0);
+        size = min(size, 30.0) * uStarSize;
         vAlpha = clamp(delta / 1.2, 0.0, 1.0) * clamp((uMagCap - aMag) / 0.3 + 0.5, 0.0, 1.0);
         if (vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
         gl_PointSize = size * uPx;

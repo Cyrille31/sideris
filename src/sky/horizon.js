@@ -2,6 +2,7 @@
 // d'Open-Meteo) et bâtiments proches (OpenStreetMap, via Overpass), pour voir si une montagne ou
 // une maison bouche une partie du ciel. La hauteur des yeux au-dessus du sol est réglable.
 import * as THREE from 'three';
+import { uGroundA } from './ground.js';
 
 const R_EARTH = 6371000, K_REFR = 0.13;
 const N_AZ = 90;                                                      // tous les 4°
@@ -23,12 +24,12 @@ export class RealHorizon {
     this.elev = null;   // altitudes [az][dist] + altitude au point d'observation
     this.buildings = [];
     this.silMat = new THREE.ShaderMaterial({
-      uniforms: { uLight: this.uLight },
+      uniforms: { uLight: this.uLight, uA: uGroundA }, transparent: true,
       vertexShader: 'varying float vH; void main(){ vH = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform float uLight; varying float vH; void main(){ vec3 c = vec3(0.10, 0.12, 0.09) * (0.25 + uLight); gl_FragColor = vec4(c, 1.0); }',
+      fragmentShader: 'uniform float uLight; uniform float uA; varying float vH; void main(){ vec3 c = vec3(0.10, 0.12, 0.09) * (0.25 + uLight); gl_FragColor = vec4(c, uA); }',
       side: THREE.DoubleSide,
     });
-    this.bMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1c });
+    this.bMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1c, transparent: true });
   }
 
   async load(lat, lon, eye) {

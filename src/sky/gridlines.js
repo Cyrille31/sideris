@@ -188,7 +188,7 @@ export class AdaptiveGrid {
     this.lastFov = fovRad;
     const lab = this.labels;
     const toV = (lon, lat, out) => out.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)).multiplyScalar(R);
-    const hideGround = state.mode === 'moon' || state.ground;
+    const hideGround = state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6);
     const wm = this.group.matrixWorld;
     const below = (p) => hideGround && this._w.copy(p).applyMatrix4(wm).y < -0.5;
     let n = 0;

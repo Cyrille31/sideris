@@ -33,8 +33,9 @@ button.primary:disabled { opacity: 0.6; }
 /* ---- barre d'outils du mode 2D ---- */
 #toolbar { position: fixed; left: 10px; bottom: 10px; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100vw - 20px); }
 #toolbar.hidden { display: none; }
-.tbButtons { display: flex; gap: 5px; flex-wrap: wrap; }
-.tbButtons button { display: flex; flex-direction: column; align-items: center; min-width: 54px; padding: 6px 5px; border-radius: 12px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.82); color: #e4ecff; font-size: 0.72rem; backdrop-filter: blur(4px); }
+.tbButtons { display: flex; gap: 4px; flex-wrap: nowrap; width: min(520px, calc(100vw - 20px)); }
+.tbButtons button { display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-width: 0; padding: 6px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 12px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.82); color: #e4ecff; font-size: 0.72rem; backdrop-filter: blur(4px); }
+.tbButtons button.tbPause { flex: 0 0 34px; justify-content: center; }
 .tbButtons button b { font-size: 1.25rem; font-weight: 400; line-height: 1.2; }
 .tbButtons button.on { background: #3f8cff; border-color: #3f8cff; }
 #tbClock { font-size: 0.8rem; color: #cfe0ff; background: rgba(8,14,30,0.7); padding: 4px 10px; border-radius: 8px; }
@@ -90,3 +91,25 @@ button.primary:disabled { opacity: 0.6; }
 #tbPanel button.tbStep { min-width: 52px; font-size: 1.2rem; padding: 4px 10px; touch-action: none; user-select: none; }
 #tbPanel .tbGo { flex-wrap: nowrap; }
 #tbPanel .tbGo button { flex: 1; padding: 7px 4px; font-size: 0.82rem; white-space: nowrap; }
+
+/* curseurs (mode 2D) : poignées fines sur les bords de l'écran */
+.curTrack { position: fixed; z-index: 4; display: none; touch-action: none; }
+.curTrack::before { content: ''; position: absolute; background: rgba(255,255,255,0.12); border-radius: 2px; }
+.cur-left, .cur-right { top: 70px; width: 34px; }
+.cur-left { left: calc(2px + env(safe-area-inset-left)); } .cur-right { right: calc(2px + env(safe-area-inset-right)); }
+.cur-left::before, .cur-right::before { top: 0; bottom: 0; left: 15px; width: 3px; }
+.cur-top, .cur-bottom { left: 22%; right: 22%; height: 34px; }
+.cur-top { top: calc(4px + env(safe-area-inset-top)); }
+.cur-top::before, .cur-bottom::before { left: 0; right: 0; top: 15px; height: 3px; }
+.curKnob { position: absolute; background: rgba(255,209,102,0.85); border: 1px solid rgba(0,0,0,0.6); border-radius: 5px; box-shadow: 0 0 6px rgba(0,0,0,0.6); }
+.curKnob::after { content: ''; position: absolute; inset: -14px; } /* zone de prise plus large que la poignée */
+.cur-left .curKnob, .cur-right .curKnob { left: 11px; width: 11px; height: 46px; transform: translateY(-50%); }
+.cur-top .curKnob, .cur-bottom .curKnob { top: 11px; height: 11px; width: 46px; transform: translateX(-50%); }
+.curTrack.active .curKnob { background: #ffd166; }
+#curOverlay { display: none; position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none;
+  background: rgba(8,14,30,0.72); border-radius: 12px; padding: 8px 16px; color: #fff; text-shadow: 0 1px 3px #000; }
+#curOverlay .curDate { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#curOverlay .curVal { font-size: 0.95rem; color: #ffd166; margin-top: 2px; }
+body.curDragging #curOverlay { display: block; }
+body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo, body.curDragging #toast, body.curDragging .curTrack:not(.active) { visibility: hidden; }
+.tbSteps2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin: 8px 0; }

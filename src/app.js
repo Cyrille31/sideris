@@ -16,7 +16,7 @@ import { RealHorizon } from './sky/horizon.js';
 import { Bodies, JOVIAN, SATS, MOON_OF } from './sky/bodies.js';
 import { Satellites } from './sky/satellites.js';
 import { buildSkyDome } from './sky/atmosphere.js';
-import { EarthGround } from './sky/ground.js';
+import { EarthGround, uGroundA } from './sky/ground.js';
 import { HeadTracker, headPitch, headYaw } from './vr/head.js';
 import { VRMenu } from './vr/menu.js';
 import { Cursor, Arrow, HoverMark } from './vr/hud.js';
@@ -101,6 +101,18 @@ export class App {
     if (d < 1000) return;
     dur = dur ?? THREE.MathUtils.clamp(1.5 + Math.log10(1 + d / 3600e3) * 2.2, 1.5, 6);
     this.timeAnim = { from: this.simTime, to: t, t: 0, dur };
+  }
+
+  // nuit contenant (ou suivant) l'instant t : du coucher du Soleil − 30 min au lever + 30 min (curseur « Heure dans la nuit »)
+  nightRange(t) {
+    if (state.mode === 'moon') return [t - 14.8 * 86400e3, t + 14.8 * 86400e3]; // un jour lunaire
+    const obs = new A.Observer(state.lat, state.lon, 0);
+    const d = new Date(t); const noon = new Date(d); noon.setHours(12, 0, 0, 0);
+    if (d < noon) noon.setDate(noon.getDate() - 1);
+    const set = A.SearchRiseSet(A.Body.Sun, obs, -1, noon, 1.2);
+    const rise = set && A.SearchRiseSet(A.Body.Sun, obs, 1, set.date, 1.2);
+    if (!set || !rise) return [noon.getTime(), noon.getTime() + 86400e3]; // jour ou nuit polaire
+    return [set.date.getTime() - 30 * 60e3, rise.date.getTime() + 30 * 60e3];
   }
 
   // « ce soir », « la nuit », lever / coucher du Soleil : calcule la date visée et y va progressivement
@@ -336,8 +348,8 @@ export class App {
     this.earthGround.hills.visible = !state.realHorizon;
     this.realHorizon.group.visible = !!state.realHorizon;
     if (state.realHorizon && !moon && this.toastCanvas) this.realHorizon.load(state.lat, state.lon, eye);
+    this.applyLive();
     const lu = this.celLabels.uniforms;
-    lu.uCatMag.value[0] = STAR_NAME_MAGS[state.starNameLevel] ?? 2.5;
     lu.uCatMag.value[2] = lu.uCatMag.value[3] = 7.6;
     // les éléments apparaissent / disparaissent en fondu (voir updateFades)
     this.fadeTarget = {
@@ -348,10 +360,23 @@ export class App {
     if (this.stars.relief !== state.relief) this.stars.setRelief(state.relief);
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uAtmo.value = !moon && state.atmosphere ? 1 : 0;
-    // sans le sol, le ciel sous l'horizon est rendu comme au-dessus (pas d'extinction à travers la Terre)
-    skyUniforms.uNoGround.value = !moon && !state.ground ? 1 : 0;
     this.menu && this.menu.build();
   }
+
+  // réglages rapides (aussi appelés pendant qu'on fait glisser un curseur, sans reconstruire les menus)
+  applyLive() {
+    const moon = state.mode === 'moon';
+    skyUniforms.uSkyB.value = bortleToNl(state.bortle);
+    skyUniforms.uStarSize.value = state.starSize ?? 0.7;
+    uGroundA.value = state.groundAlpha ?? 1;
+    if (this.realHorizon && this.realHorizon.bMat) this.realHorizon.bMat.opacity = uGroundA.value;
+    // sans le sol (ou sol transparent), le ciel sous l'horizon est rendu comme au-dessus
+    skyUniforms.uNoGround.value = !moon && !this.groundHides() ? 1 : 0;
+    this.celLabels.uniforms.uCatMag.value[0] = state.starNameMag ?? STAR_NAME_MAGS[state.starNameLevel] ?? 2.5;
+  }
+
+  // le sol cache-t-il ce qui est sous l'horizon ?
+  groundHides() { return state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6); }
 
   // fondu de 2 secondes pour les éléments qu'on affiche ou masque
   updateFades(dt) {
@@ -434,7 +459,7 @@ export class App {
     const width = (t) => { let w = this._lblW.get(t); if (w === undefined) { w = (Math.ceil(this._lblCtx.measureText(t).width) + 8) * 0.62; this._lblW.set(t, w); } return w; };
     const rot = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld);
     const v = new THREE.Vector3(), W = window.innerWidth, H = window.innerHeight;
-    const hidden = (d) => ((state.mode === 'earth' && state.ground) || state.mode === 'moon') && d.y < -0.01;
+    const hidden = (d) => this.groundHides() && d.y < -0.01;
     let best = null, bestD = Infinity;
     for (const o of this.hoverCandidates()) {
       let text, ox, oy, cat;
@@ -661,7 +686,7 @@ export class App {
     for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
       if (ls) {
         if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
-        ls.uniforms.uScale.value = xrT ? xrScale : pr;
+        ls.uniforms.uScale.value = (xrT ? xrScale : pr) * (state.labelSize ?? 1);
         if (ls.uniforms.uRot) ls.uniforms.uRot.value = rotS;
       }
     }
@@ -766,7 +791,7 @@ export class App {
     const Mw = new THREE.Matrix4().extractRotation(this.stars.points.matrixWorld);
     const M = new THREE.Matrix4().extractRotation(cam.matrixWorldInverse).multiply(Mw);
     const P = cam.projectionMatrix.elements;
-    const ground = (state.mode === 'earth' && state.ground) || state.mode === 'moon';
+    const ground = this.groundHides();
     u.value = this.stars.capFor(N, M, 1 / P[0], 1 / P[5], Mw, ground);
   }
 
@@ -990,7 +1015,7 @@ export class App {
       const ring = this.target.size() * this.zoom;
       this.arrow.update(this.eye, qHead, ad, this.target.name, this.locked && this.zoom > 3 ? 1 : ring, D);
       // indique si la cible est sous l'horizon
-      if (state.mode === 'earth' && state.ground && tdir.y < 0) this.arrow.setText(`${this.target.name} (sous l'horizon)`);
+      if (state.mode === 'earth' && this.groundHides() && tdir.y < 0) this.arrow.setText(`${this.target.name} (sous l'horizon)`);
     } else this.arrow.update(this.eye, qHead, null);
 
     // identification de l'objet sous le pointeur
@@ -1115,7 +1140,7 @@ export class App {
     const consider = (o, dir, mag, radius) => {
       const a = dir.angleTo(fwd);
       if (a > lim + radius) return;
-      if (((state.mode === 'earth' && state.ground) || state.mode === 'moon') && dir.y < -0.01) return; // caché par le sol
+      if (this.groundHides() && dir.y < -0.01) return; // caché par le sol
       let score = Math.max(0, a - radius) / lim + mag * 0.04; // les objets brillants l'emportent
       // pointeur à l'intérieur d'une galaxie ou d'une nébuleuse : elle passe avant les étoiles faibles qu'elle contient
       if (o.kind === 'dso' && a < radius * 0.9) score = Math.min(score, 0.05);

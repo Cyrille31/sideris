@@ -90,7 +90,7 @@ export class MoonHiRes {
     return new THREE.ShaderMaterial({
       uniforms: { map: { value: tex }, uLight, uFull: this.uFull, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 } },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
-        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
       fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; uniform float uFull; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){
           vec3 h = texture2D(map, vUv).rgb;
