@@ -16,8 +16,10 @@ const NAC_LEVEL = 7; // tuiles de moins de 1,4° (1024 px) : images NAC
 const D2R = Math.PI / 180;
 export const WAC_GAIN = 7.5;
 const MOON_KM = 1737.4;
-const TILE = 1024;    // côté des tuiles (pixels) : grandes tuiles = beaucoup moins de requêtes
-const MAX_TILES = 40; // tuiles gardées en mémoire
+const TILE = 1024;    // côté des tuiles WAC (pixels) : grandes tuiles = beaucoup moins de requêtes
+const TILE_NAC = 2048; // côté des tuiles NAC (forts zooms) : souvent 1 ou 2 tuiles à l'écran
+const tileSize = (L) => (L >= NAC_LEVEL ? TILE_NAC : TILE);
+const MAX_TILES = 40; // mémoire : au plus l'équivalent de 40 tuiles de 1024 px (une tuile 2048 compte pour 4)
 
 // Les images WAC sont des réflectances brutes, très sombres (moyenne ~35/255) : on les étire pour retrouver
 // la luminosité de la Lune vue à l'œil. Les images NAC, d'exposition variable, sont normalisées une à une.
@@ -134,9 +136,12 @@ export class MoonHiRes {
     // arrondir au-dessus donnait des tuiles deux fois trop fines, donc quatre fois plus nombreuses)
     let L = Math.round(Math.log2((180 * pxPerDeg) / TILE));
     const active = pxPerDeg > 4096 / 360 && L >= 2;
+    // aux forts zooms (NAC), tuiles de 2048 px : un niveau de moins pour la même finesse, 4 fois moins de tuiles
+    const L2 = Math.round(Math.log2((180 * pxPerDeg) / TILE_NAC));
+    if (L2 >= NAC_LEVEL) L = L2;
     // plafond ≈ 1,3 m par pixel (résolution typique des images NAC) : au-delà, en zoomant, les tuiles
     // grandissent à l'écran et il en faut de moins en moins (souvent 1 ou 2 au zoom maximal)
-    L = Math.min(12, Math.max(2, L));
+    L = Math.min(11, Math.max(2, L)); // 2^11 × 2048 px = même finesse que 2^12 × 1024
     // niveau stable depuis 0,4 s : on ne télécharge pas les niveaux qu'on ne fait que traverser en zoomant
     if (L !== this.lastL) { this.lastL = L; this.stableT = 0; } else this.stableT = (this.stableT || 0) + dt;
     if (this.tileClock > 0.3) {
@@ -177,9 +182,17 @@ export class MoonHiRes {
         if (t.away > 1.5) { t.ctl.abort(); this.tiles.delete(k); }
       }
       // mémoire : au plus MAX_TILES tuiles
-      if (this.tiles.size > MAX_TILES) {
+      const units = (t) => (tileSize(t.L) / TILE) ** 2;
+      let used = 0;
+      for (const t of this.tiles.values()) used += units(t);
+      if (used > MAX_TILES) {
         const old = [...this.tiles.entries()].filter(([k]) => !this.wanted.has(k)).sort((a, c) => a[1].used - c[1].used);
-        for (const [k, t] of old.slice(0, this.tiles.size - MAX_TILES)) { if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); } this.tiles.delete(k); }
+        for (const [k, t] of old) {
+          if (used <= MAX_TILES) break;
+          if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); }
+          else if (t.ctl) t.ctl.abort();
+          used -= units(t); this.tiles.delete(k);
+        }
       }
     }
     // avancement du chargement (sablier) : tuiles voulues déjà reçues
@@ -217,13 +230,13 @@ export class MoonHiRes {
     // (2 à la fois pour les NAC : la tuile du centre arrive en premier)
     const nac = L >= NAC_LEVEL;
     const near = !nac && Math.abs(lon0) <= 85 && Math.abs(lon1) <= 85 && Math.abs(lat0) <= 85 && Math.abs(lat1) <= 85;
-    const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=${TILE}&HEIGHT=${TILE}`;
+    const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=${tileSize(L)}&HEIGHT=${tileSize(L)}`;
     this.queue = this.queue || { nac: 0, wac: 0 };
     const kind = nac ? 'nac' : 'wac', maxQ = nac ? 2 : 8;
     if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
     this.queue[kind]++;
     const done = () => { this.queue[kind]--; };
-    loadTex(url, true, nac ? 70000 : 20000, t.ctl).finally(done).then((tex) => {
+    loadTex(url, true, nac ? 120000 : 20000, t.ctl).finally(done).then((tex) => {
       if (!this.tiles.has(key)) { tex.dispose(); return; }
       const ml = tex.userData.meanLin;
       // NAC : même luminosité moyenne que la tuile WAC qui la contient (pas de « patchwork » sombre/clair)
