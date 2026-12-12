@@ -40,12 +40,11 @@ export function cursorParams(app) {
       get: () => { const d = new Date(app.simTime), y = d.getFullYear(); return clamp01(dayIndex(d) / (yearDays(y) - 1)); },
       set: (f) => { const d = new Date(app.simTime), y = d.getFullYear(); setDayIndex(d, y, Math.round(f * (yearDays(y) - 1))); time(d.getTime()); },
       text: () => new Date(app.simTime).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) },
-    // année : de l'année mini à l'année maxi, jour par jour, à la même heure
-    year: { label: 'Année (même heure)', time: true,
-      begin: () => { app.curYears = [state.yearMin, Math.max(state.yearMin + 1, state.yearMax)]; },
-      get: () => { const [a, b] = app.curYears || [state.yearMin, state.yearMax], d = new Date(app.simTime), y = d.getFullYear(); return clamp01((y - a + dayIndex(d) / yearDays(y)) / (b + 1 - a)); },
-      set: (f) => { const [a, b] = app.curYears, x = a + f * (b + 1 - a - 1e-9), y = Math.floor(x), d = new Date(app.simTime);
-        setDayIndex(d, y, Math.floor((x - y) * yearDays(y))); time(d.getTime()); },
+    // année : de l'année mini à l'année maxi, même jour, même mois, même heure
+    year: { label: 'Année (même jour, même mois, même heure)', time: true,
+      get: () => clamp01((new Date(app.simTime).getFullYear() - state.yearMin) / Math.max(1, state.yearMax - state.yearMin)),
+      set: (f) => { const d = new Date(app.simTime), day = d.getDate(), m = d.getMonth(), y = Math.round(lerp(state.yearMin, state.yearMax, f));
+        d.setFullYear(y, m, Math.min(day, daysIn(y, m))); time(d.getTime()); },
       text: () => `${new Date(app.simTime).getFullYear()}` },
     ground: { label: 'Transparence du sol et du relief',
       get: () => 1 - (state.groundAlpha ?? 1),

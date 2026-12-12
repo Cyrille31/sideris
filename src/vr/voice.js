@@ -193,9 +193,20 @@ export class Voice {
       setTimeout(() => this.restart(), this.fast > 3 ? 4000 : 250);
     };
     r.onerror = (e) => {
+      // écran éteint / page cachée : le navigateur coupe le micro, on relancera au retour (pas une vraie interdiction)
+      if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && (document.hidden || performance.now() - (this.shownT || 0) < 3000)) return;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { this.enabled = false; this.onText('🎤 Micro refusé : commandes vocales désactivées', 4000); }
     };
     this.rec = r;
+    // retour sur la page (écran rallumé, onglet revenu) : on relance l'écoute si la case est cochée
+    const back = () => {
+      if (document.hidden) return;
+      this.shownT = performance.now();
+      if (state.voice && this.supported) { this.enabled = true; this.listening = false; setTimeout(() => this.restart(), 400); }
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', back);
+    window.addEventListener('focus', back);
   }
 
   restart() {

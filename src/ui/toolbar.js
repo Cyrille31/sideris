@@ -376,6 +376,10 @@ export class Toolbar {
         try { await screen.orientation.lock('landscape'); } catch (e) { /* ignore */ }
       } }, '👓 Passer en mode casque VR'),
       h('button', { onclick: () => app.head.alignYawTo(0) }, 'Caler le nord devant moi')));
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.fullscreen2d || !!document.fullscreenElement, onchange: async (e) => {
+      setState({ fullscreen2d: e.target.checked });
+      try { if (e.target.checked) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (document.fullscreenElement) await document.exitFullscreen(); } catch (err) { this.toast('Plein écran refusé par le navigateur'); }
+    } }), ' ⛶ Plein écran (sans la barre du navigateur)'));
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.autoZoom, onchange: (e) => setState({ autoZoom: e.target.checked }) }),
       ' 🔍 Zoom automatique sur l\'objet recherché (Lune, planètes, galaxies…)'));
     for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['voiceReply', '🔊 Réponses parlées'], ['crewVoice', '🧑‍🚀 Réponses de l\'équipage lues à voix haute']]) {

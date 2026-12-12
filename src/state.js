@@ -41,6 +41,7 @@ const DEFAULTS = {
   relief: 0,                // 0..1
   timeSpeed: 1,
   paused: false,
+  fullscreen2d: false,      // plein écran en 2D (sans la barre du navigateur)
   voice: true,              // commandes vocales
   voiceReply: false,        // réponses parlées
   maxStars: 200,            // nombre maximum d'étoiles à l'écran, 0 = pas de limite

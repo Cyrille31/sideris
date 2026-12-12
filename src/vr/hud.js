@@ -40,7 +40,10 @@ function labelCanvas(w, h) {
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
   return { canvas, tex };
 }
-const T = (deg) => Math.tan(THREE.MathUtils.degToRad(deg));
+// taille des éléments du HUD : 1 sur téléphone et en casque ; plus petite sur un grand écran (PC), où le HUD
+// (dessiné à l'échelle de la fenêtre) donnerait des textes énormes
+export const hudK = { v: 1 };
+const T = (deg) => Math.tan(THREE.MathUtils.degToRad(deg)) * hudK.v;
 
 export class Arrow {
   constructor() {
@@ -82,7 +85,7 @@ export class Arrow {
     const t = targetDir.clone().applyQuaternion(qHead.clone().invert()); // repère tête : -z devant
     const deg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(-t.z, -1, 1)));
     const at = (x, y) => new THREE.Vector3(x * D, y * D, -D).applyQuaternion(qHead).add(eye);
-    const lw = 15 * T(1) * D; // largeur de l'étiquette ≈ 15°
+    const lw = 24 * T(1) * D; // largeur de l'étiquette ≈ 24°
     this.label.scale.set(lw, lw, 1);
     this.label.quaternion.copy(qHead);
     if (deg < 4) {

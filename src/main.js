@@ -170,6 +170,13 @@ async function launch() {
   // plein écran et paysage tout de suite, tant que le toucher sur « Lancer » compte comme geste de l'utilisateur
   // (pas pour l'application installée, déjà en plein écran : le navigateur afficherait « pour quitter le plein écran… »)
   const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  if (!state.stereo && state.fullscreen2d && !installed && !document.fullscreenElement) {
+    try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* ignore */ }
+  }
+  // plein écran perdu (écran éteint, touche Échap…) : redemandé au prochain toucher
+  window.addEventListener('pointerup', () => {
+    if (state.fullscreen2d && !state.stereo && !installed && !document.fullscreenElement && document.fullscreenEnabled) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  });
   if (state.stereo) {
     try { if (!installed && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ }
     try { await screen.orientation.lock('landscape'); } catch (e) { /* refusé : l'image sera tournée (voir app.resize) */ }

@@ -87,7 +87,7 @@ button.primary:disabled { opacity: 0.6; }
 #tbPanel.atBottom .tbClose { top: 6px; right: 6px; }
 .tbDateRow { position: relative; padding-right: 40px; }
 .tbDateRow .big { margin: 2px 0 4px !important; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,0.35); text-underline-offset: 4px; }
-.tbDateEd.hidden { display: none; }
+#tbPanel .tbDateEd.hidden { display: none; }
 #tbPanel .tbDateEd { gap: 3px; }
 #tbPanel .tbDateEd button { padding: 6px 7px; }
 #tbPanel .tbDateEd input { flex: 0 0 auto; padding: 6px 3px; -moz-appearance: textfield; border-radius: 8px; border: 1px solid #2c3d6b; background: #0a1124; color: #e4ecff; font-size: 0.95rem; }
@@ -118,3 +118,24 @@ body.curDragging #curOverlay { display: block; }
 body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo, body.curDragging #toast, body.curDragging .curTrack:not(.active) { visibility: hidden; }
 .tbSteps2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin: 8px 0; }
 #tbPanel .tbDateEd input::-webkit-inner-spin-button, #tbPanel .tbDateEd input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* paysage : boutons, date, heure et lieu sur une seule ligne, boutons plus bas (icône à côté du texte) */
+@media (orientation: landscape) {
+  #toolbar { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  #tbPanel { flex-basis: 100%; }
+  #tbClock { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #toolbar { bottom: 6px; gap: 6px; }
+  .tbButtons button { flex-direction: row; justify-content: center; gap: 4px; padding: 4px 4px; }
+  .tbButtons button b { font-size: 1rem; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .tbButtons { width: auto; }
+  .tbButtons button { flex: 0 0 auto; padding: 4px 7px; }
+  #tbClock { font-size: 0.72rem; padding: 3px 8px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .tbButtons { gap: 3px; }
+  .tbButtons button { padding: 4px 5px; font-size: 0.68rem; gap: 3px; }
+  .tbButtons button b { font-size: 0.9rem; }
+}

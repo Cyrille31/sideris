@@ -19,7 +19,7 @@ import { buildSkyDome } from './sky/atmosphere.js';
 import { EarthGround, uGroundA } from './sky/ground.js';
 import { HeadTracker, headPitch, headYaw } from './vr/head.js';
 import { VRMenu } from './vr/menu.js';
-import { Cursor, Arrow, HoverMark } from './vr/hud.js';
+import { Cursor, Arrow, HoverMark, hudK } from './vr/hud.js';
 import { Panel } from './vr/panel.js';
 import { Voice } from './vr/voice.js';
 import { CrewChat } from './moon/crewchat.js';
@@ -1080,8 +1080,15 @@ export class App {
     this.cursor.place(this.eye, qHead, cdist, progress, active);
     this.cursor.mesh.visible = !this.manual2d;
     this.toast.visible = performance.now() < this.toastUntil;
+    // 2D : textes du HUD à taille à peu près constante en pixels (≈ celle d'un téléphone)
+    // (≈ 425 pixels CSS par unité de tangente, comme un téléphone en portrait avec un champ de 85°, quel que soit
+    // l'écran ou le réglage « Champ de vision »)
+    hudK.v = state.stereo ? 1 : THREE.MathUtils.clamp((425 * Math.tan((this.baseFov() * D2R) / 2)) / Math.max(1, window.innerHeight / 2), 0.15, 1.5);
     if (this.toast.visible) {
-      this.toast.position.copy(this.eye).add(new THREE.Vector3(0, -0.24, -1.1).applyQuaternion(qHead));
+      // (en 2D : au tiers de la demi-hauteur sous le centre, au-dessus de la barre de boutons même en paysage)
+      const ty = state.stereo ? -0.24 : -0.3 * Math.tan((this.baseFov() * D2R) / 2) * 1.1;
+      this.toast.scale.setScalar(hudK.v);
+      this.toast.position.copy(this.eye).add(new THREE.Vector3(0, ty, -1.1).applyQuaternion(qHead));
       this.toast.quaternion.copy(qHead);
     }
 
