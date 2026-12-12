@@ -54,6 +54,11 @@ export function cursorParams(app) {
       get: () => (state.bortle - 1) / 8,
       set: (f) => live({ bortle: Math.round(lerp(1, 9, f) * 10) / 10 }),
       text: () => num(state.bortle) },
+    photoBright: { label: 'Luminosité des photos',
+      // échelle logarithmique : ×0,2 … ×4
+      get: () => clamp01(Math.log((state.photoBright ?? 1) / 0.2) / Math.log(20)),
+      set: (f) => live({ photoBright: Math.round(0.2 * Math.pow(20, f) * 100) / 100 }),
+      text: () => `×${num(state.photoBright ?? 1, 2)}` },
     starSize: { label: 'Diamètre des étoiles et planètes',
       get: () => (state.starSize - 0.3) / 1.7,
       set: (f) => live({ starSize: Math.round(lerp(0.3, 2, f) * 100) / 100 }),
@@ -160,7 +165,7 @@ export class Cursors {
       document.body.classList.remove('curDragging');
       track.classList.remove('active');
       // enregistrement des réglages modifiés (menus, stockage)
-      setState({ groundAlpha: state.groundAlpha, bortle: state.bortle, starSize: state.starSize, labelSize: state.labelSize,
+      setState({ groundAlpha: state.groundAlpha, bortle: state.bortle, starSize: state.starSize, photoBright: state.photoBright, labelSize: state.labelSize,
         starNameMag: state.starNameMag, starNames: state.starNames, maxStars: state.maxStars, ground: state.ground });
       e && e.stopPropagation && e.stopPropagation();
     };

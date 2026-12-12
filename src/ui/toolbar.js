@@ -313,6 +313,7 @@ export class Toolbar {
       p.append(h('label', {}, label, ' ', out, h('input', { type: 'range', min, max, step, value: state[key], oninput: (e) => { out.textContent = fmt(+e.target.value); setState({ [key]: +e.target.value }); } })));
     };
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
+    range('Luminosité des photos (nébuleuses, amas, galaxies)', 'photoBright', 0.2, 4, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Opacité du sol et du relief (0 % : transparent)', 'groundAlpha', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);

@@ -13,7 +13,7 @@ export const skyUniforms = {
   uZoom: { value: 1 },
   uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
   uNoGround: { value: 0 },
-  uStarSize: { value: 0.7 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
+  uStarSize: { value: 0.7 }, uPhotoB: { value: 1 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
 };
 
 const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];

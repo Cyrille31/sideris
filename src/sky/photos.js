@@ -65,14 +65,14 @@ export class Photos {
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uRound; varying vec2 vUv; varying float vVis;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uPhotoB; uniform float uRound; varying vec2 vUv; varying float vVis;
         void main(){ vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
           // bords adoucis pour que l'image se fonde dans le ciel : en disque estompé (photo isolée)
           // ou juste sur les bords (mosaïque, pour que les photos voisines se raccordent)
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
           if (uRound > 0.5) { float r = length(vUv - 0.5) * 2.0; edge = 1.0 - smoothstep(0.55, 1.0, r); edge *= edge; }
-          gl_FragColor = vec4(c * uAlpha * vVis * edge, 1.0); }`,
+          gl_FragColor = vec4(c * uPhotoB * uAlpha * vVis * edge, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     m.frustumCulled = false;

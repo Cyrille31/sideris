@@ -382,6 +382,7 @@ export class App {
     const moon = state.mode === 'moon';
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uStarSize.value = state.starSize ?? 0.7;
+    skyUniforms.uPhotoB.value = state.photoBright ?? 1;
     uGroundA.value = state.groundAlpha ?? 1;
     if (this.realHorizon && this.realHorizon.bMat) this.realHorizon.bMat.opacity = uGroundA.value;
     // sans le sol (ou sol transparent), le ciel sous l'horizon est rendu comme au-dessus
@@ -477,7 +478,20 @@ export class App {
     const now = performance.now();
     const dbl = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 30;
     this.lastTap = { t: now, x, y };
-    if (!o) { this.selected = null; if (!dbl) this.track = null; return; }
+    // toucher ailleurs que sur l'objet verrouillé le déverrouille
+    const held = this.track || this.holdObj;
+    // (« sur l'objet » = à moins de 45 px de son centre à l'écran, même s'il est très grand)
+    let onHeld = false;
+    if (held && held.dir && held.dir()) {
+      this.skyCam.updateMatrixWorld();
+      const v = held.dir().clone().multiplyScalar(100).project(this.skyCam);
+      onHeld = v.z < 1 && Math.hypot((v.x + 1) / 2 * window.innerWidth - x, (1 - v.y) / 2 * window.innerHeight - y) < 45;
+    }
+    if (held && !onHeld) {
+      this.track = null; this.holdObj = null; this.returnBlend = 1.5;
+      if (!dbl) this.showToast(`${held.name} déverrouillé`, 1500);
+    }
+    if (!o) { this.selected = null; return; }
     this.selected = o;
     if (dbl) {
       this.track = o;
