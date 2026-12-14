@@ -4,6 +4,8 @@ import { heightAt, TerrainPatch, FLAT } from './terrain.js';
 import { regolithMaterial, footprintMaterial, trackMaterial, lunarUniforms } from './materials.js';
 import { Rocks } from './rocks.js';
 import { buildStation } from './station.js';
+import { buildMyRoom } from './myroom.js';
+import { loadRoom, yawOfQuat } from '../vr/roomscan.js';
 import { Rover } from './rover.js';
 import { Pedometer, STRIDE } from './walker.js';
 import { Panel } from '../vr/panel.js';
@@ -44,6 +46,7 @@ export class MoonWorld {
     const st = buildStation();
     this.station = st;
     this.group.add(st.group);
+    this.loadMyRoom();
     // le cosmonaute : invisible pour la caméra, mais il projette son ombre
     this.astro = buildAstronautShadow();
     this.group.add(this.astro.group);
@@ -123,11 +126,13 @@ export class MoonWorld {
 
   collide(x, z, rad) {
     if (Math.abs(x - 1) < 26 && Math.abs(z) < 14 && this.station.collide(x, z, rad)) return true;
+    if (this.myRoom && this.myRoom.collide(x, z, rad)) return true;
     for (const c of this.rocks.colliders) if (c.s > 0.45 && Math.hypot(x - c.x, z - c.z) < c.r + rad * 0.6) return true;
     return false;
   }
 
   respawn() {
+    this.roomMode = false;
     if (this.inRover) this.exitRover(true);
     this.player.set(this.station.spawn.x, 0, this.station.spawn.z);
     this.player.y = this.groundY(this.player.x, this.player.z);
@@ -136,6 +141,7 @@ export class MoonWorld {
 
   // entrer directement dans la station (pièce de vie)
   enterStation() {
+    this.roomMode = false;
     if (this.inRover) this.exitRover(true);
     this.player.set(this.station.inside.x, 0, this.station.inside.z);
     this.player.y = this.groundY(this.player.x, this.player.z);
@@ -150,7 +156,49 @@ export class MoonWorld {
   }
 
   // hauteur du sol sous les pieds : plancher de la station ou terrain
-  groundY(x, z) { const f = this.station.floorAt(x, z); return f !== null ? f : heightAt(x, z); }
+  groundY(x, z) {
+    const f = this.station.floorAt(x, z); if (f !== null) return f;
+    const g = this.myRoom && this.myRoom.floorAt(x, z); return g != null ? g : heightAt(x, z);
+  }
+
+  // ---------- « ma pièce » : module construit aux dimensions de la pièce réelle ----------
+  loadMyRoom() {
+    if (this.myRoom) { this.group.remove(this.myRoom.group); this.myRoom.dispose(); this.myRoom = null; }
+    this.roomMode = false;
+    this.roomData = loadRoom();
+    if (!this.roomData) return false;
+    // accolé à la façade nord du bâtiment principal (mur à z = −4, épaisseur 0,2 m)
+    this.myRoom = buildMyRoom(this.roomData, this.station.floorAt(0, 0), 1, -4.3);
+    this.group.add(this.myRoom.group);
+    this.shadowDirty = true;
+    return true;
+  }
+  // point (a, b) de la pièce relevée correspondant à un point du repère « point de départ »
+  roomLocal(qx, qz) {
+    const R = this.roomData, c = Math.cos(R.phi), s = Math.sin(R.phi);
+    return [(qx - R.cx) * c - (qz - R.cz) * s, (qx - R.cx) * s + (qz - R.cz) * c];
+  }
+  // entrer dans ma pièce : on doit se tenir au point de départ du relevé, dans la même direction
+  // (avec le suivi par la caméra, c'est ce qui cale la pièce virtuelle sur la pièce réelle)
+  enterMyRoom() {
+    if (!this.myRoom) return 'none';
+    if (this.inRover) this.exitRover(true);
+    const xr = this.app.xr && this.app.xr.active && this.app.xr.tracking ? this.app.xr : null;
+    if (xr) { this.roomAnchor = { x: xr.pos.x, z: xr.pos.z, yaw: yawOfQuat(xr.quat) }; this.roomMode = true; } else this.roomMode = false;
+    let [a, b] = this.roomLocal(0, 0);
+    let p = this.myRoom.toWorld(a, b);
+    // sans le suivi par la caméra, on évite d'apparaître coincé contre un meuble
+    if (!xr && this.collide(p.x, p.z, 0.35)) {
+      search: for (let r = 0.1; r < 3; r += 0.1) for (let k = 0; k < 16; k++) {
+        const x = p.x + r * Math.cos(k * Math.PI / 8), z = p.z + r * Math.sin(k * Math.PI / 8);
+        if (this.myRoom.isInside(x, z) && !this.collide(x, z, 0.35)) { p = { x, z }; break search; }
+      }
+    }
+    this.player.set(p.x, 0, p.z); this.player.y = this.groundY(p.x, p.z);
+    this.refreshGround(true);
+    return xr ? 'ar' : 'free';
+  }
+  exitMyRoom() { this.roomMode = false; this.enterStation(); }
 
   walkToRover() {
     const f = this.rover.forward();
@@ -160,7 +208,7 @@ export class MoonWorld {
     this.refreshGround(true);
   }
 
-  enterRover() { this.inRover = true; this.rover.speed = 0; this.app.menu && this.app.menu.build(); }
+  enterRover() { this.roomMode = false; this.inRover = true; this.rover.speed = 0; this.app.menu && this.app.menu.build(); }
   exitRover(silent) {
     this.inRover = false;
     const f = this.rover.forward();
@@ -196,7 +244,7 @@ export class MoonWorld {
   }
 
   addPrint(pos, yaw, side) {
-    if (this.station.floorAt(pos.x, pos.z) !== null) return; // pas d'empreintes dans la station
+    if (this.station.floorAt(pos.x, pos.z) !== null || (this.myRoom && this.myRoom.floorAt(pos.x, pos.z) !== null)) return; // pas d'empreintes dans la station
     const r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const x = pos.x + r.x * side * 0.12, z = pos.z + r.z * side * 0.12;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + 0.012, z),
@@ -319,6 +367,28 @@ export class MoonWorld {
       }
       let d = this.pedometer.advance(dt);
       if (xr && xr.speed > 0.15) d = 0; // on marche réellement : pas de double comptage avec les pas sur place
+      // ma pièce, avec le suivi par la caméra : la position réelle dans la pièce donne directement la
+      // position dans le module (pas de collisions : ce sont les vrais murs et les vrais meubles)
+      if (this.roomMode && this.myRoom) {
+        d = 0; move.set(0, 0, 0);
+        if (xr) {
+          const an = this.roomAnchor, R = this.roomData;
+          const dx = xr.pos.x - an.x, dz = xr.pos.z - an.z, ay = -an.yaw;
+          const qx = dx * Math.cos(ay) + dz * Math.sin(ay), qz = -dx * Math.sin(ay) + dz * Math.cos(ay);
+          const [a, b] = this.roomLocal(qx, qz);
+          const p = this.myRoom.toWorld(a, b);
+          if (Math.hypot(p.x - this.player.x, p.z - this.player.z) > 0.004) this.bob += (Math.hypot(p.x - this.player.x, p.z - this.player.z) / STRIDE) * Math.PI;
+          this.player.x = p.x; this.player.z = p.z;
+          // repère de la caméra tourné pour que les murs réels tombent sur les murs du module
+          const hd = this.app.head;
+          const cur = hd.camYaw ?? ((hd.yawOffset || 0) - (hd.northOffset || 0));
+          if (Number.isFinite(cur)) {
+            const err = Math.atan2(Math.sin(-(R.phi + an.yaw) - cur), Math.cos(-(R.phi + an.yaw) - cur));
+            hd.yawOffset = (hd.yawOffset || 0) + err;
+            if (hd.camYaw != null) hd.camYaw += err;
+          }
+        }
+      }
       if (d > 0) {
         // direction lissée (les petits mouvements de tête ne font pas zigzaguer)
         // au départ d'une marche, on part droit devant (et non dans la direction de la marche précédente)

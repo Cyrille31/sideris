@@ -24,6 +24,7 @@ import { Cursor, Arrow, HoverMark, hudK } from './vr/hud.js';
 import { Panel } from './vr/panel.js';
 import { Voice } from './vr/voice.js';
 import { CrewChat } from './moon/crewchat.js';
+import { RoomScan } from './vr/roomscan.js';
 
 const BASE = import.meta.env.BASE_URL;
 const D2R = Math.PI / 180;
@@ -832,6 +833,33 @@ export class App {
   }
   // le zoom automatique sur un objet recherché est une option (ou demandé explicitement : « zoom sur… »)
   targetFit() { return this.target && (this.target.forceZoom || this.target.auto) ? this.target.fit() : null; }
+
+  // ---------- relevé de la pièce réelle (caméra + profondeur ARCore) ----------
+  // à appeler directement depuis un toucher (le navigateur l'exige pour ouvrir la caméra)
+  async scanRoom() {
+    if (this.roomScan && this.roomScan.session) return;
+    if (state.stereo) { this.showToast('Le relevé se fait téléphone en main : quittez d’abord le mode casque.', 5000); return; }
+    if (this.xr && this.xr.active) this.xr.stop();
+    if (!navigator.xr) { this.showToast('Relevé impossible : ce navigateur n’a pas WebXR (utilisez Chrome sur Android, avec ARCore).', 6000); return; }
+    const s = new RoomScan(this);
+    this.roomScan = s;
+    s.onEnd = (r) => {
+      this.roomScan = null;
+      if (!r) return;
+      const f = (v) => v.toFixed(1).replace('.', ',');
+      this.showToast(`Pièce enregistrée : ${f(r.w)} × ${f(r.d)} m, ${r.furniture.length} meuble(s). Sur la Lune : menu ☰ ▸ Lune ▸ « Entrer dans ma pièce ».`, 8000);
+      if (this.moon) this.moon.loadMyRoom();
+    };
+    try { await s.start(); } catch (e) { this.roomScan = null; this.showToast(e.message, 6000); }
+  }
+  enterMyRoom() {
+    if (state.mode !== 'moon' || !this.moon) return 'earth';
+    const r = this.moon.enterMyRoom();
+    if (r === 'none') this.showToast('Aucune pièce enregistrée : menu ☰ ▸ Lune ▸ « Mesurer ma pièce ».', 5000);
+    else if (r === 'ar') this.showToast('Pièce calée : vous devez être au point de départ du relevé, tourné dans la même direction.', 6000);
+    else this.showToast('Vous êtes dans votre pièce. Sans le suivi par la caméra, elle n’est pas calée sur la pièce réelle.', 6000);
+    return r;
+  }
 
   // ---------- boucle ----------
   start() {

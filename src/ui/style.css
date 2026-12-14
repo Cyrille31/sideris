@@ -141,3 +141,14 @@ body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo
 }
 
 #tbPanel .tbNote { font-size: 0.8em; opacity: 0.75; margin: -2px 0 6px 30px; }
+
+/* relevé de la pièce (caméra ARCore, superposé à l'image de la caméra) */
+#roomScan { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: space-between; pointer-events: none; color: #fff; font: 15px/1.35 system-ui, sans-serif; }
+#roomScan > * { pointer-events: auto; }
+#roomScan .rsTop { margin: 10px; padding: 10px 12px; max-width: 640px; background: rgba(10, 14, 28, .78); border-radius: 12px; }
+#roomScan .rsMsg { margin-top: 4px; }
+#roomScan .rsStat { margin-top: 4px; font-size: 13px; opacity: .8; }
+#roomScan .rsMap { width: min(70vw, 46vh); height: min(70vw, 46vh); background: rgba(10, 14, 28, .55); border-radius: 12px; }
+#roomScan .rsBtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px; }
+#roomScan .rsBtns button { font-size: 16px; padding: 10px 16px; border-radius: 10px; border: 0; background: #2a6ef0; color: #fff; }
+#roomScan .rsBtns .rsCancel { background: #555; }

@@ -362,6 +362,17 @@ export class Voice {
       return true;
     };
     const zoomSat = (t) => this.say(app.holdObject(t, true) ? `Zoom sur ${nm(t)}.` : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`);
+    // ma pièce (module construit aux dimensions de la pièce réelle)
+    if (/\b(ma|mon) (piece|chambre|salon|bureau|module)\b/.test(n)) {
+      if (/\b(mesur\w*|relev\w*|scann?\w*)\b/.test(n)) { this.say('Le relevé doit être lancé d\'un toucher : menu ☰ ▸ Lune ▸ « Mesurer ma pièce ».'); return true; }
+      if (/\b(sor[st]\w*|quitt\w*)\b/.test(n)) { if (state.mode === 'moon' && app.moon) { app.moon.exitMyRoom(); this.say('Retour dans la station.'); } return true; }
+      if (/\b(entr\w*|va|vas|aller|allons|emmene|recal\w*|cal\w*)\b/.test(n)) {
+        const r = app.enterMyRoom();
+        if (r === 'earth') this.say('Votre pièce est un module de la station lunaire : allez d\'abord sur la Lune.');
+        return true;
+      }
+    }
+    if (/\b(je suis au point de depart|point de depart)\b/.test(n) && state.mode === 'moon') { app.enterMyRoom(); return true; }
     // mode capteurs / mode manuel (2D)
     if (!state.stereo && (/\b(mode|passe|active|utilise|avec)\b.*\bcapteurs?\b/.test(n) || /^capteurs?$/.test(n)) && !/\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b/.test(n)) {
       app.releaseHold(true); app.prevSensors = undefined;

@@ -2,6 +2,7 @@
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { loadRoom, clearRoom } from '../vr/roomscan.js';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
 import { CITIES, TOGGLES } from './lists.js';
 import { SPEEDS, fmtSpeed } from '../vr/menu.js';
@@ -251,6 +252,10 @@ export class Toolbar {
       list.append(h('button', { class: moon && state.moonSite === k ? 'on' : '', onclick: () => { setState({ moonSite: k }); if (moon) app.enterMode('moon'); else app.switchMode('moon'); this.render(); } }, s.name));
     }
     p.append(list);
+    // ma pièce : la pièce réelle mesurée par la caméra devient un module de la station
+    p.append(h('h3', {}, 'Ma pièce dans la station'));
+    p.append(h('p', { class: 'hint' }, 'La caméra mesure votre pièce et ses meubles ; un module de la station est construit aux mêmes dimensions, accolé au bâtiment principal. Dans le casque, avec le suivi par la caméra, vous vous y déplacez sans vous cogner.'));
+    p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => app.scanRoom() }, loadRoom() ? '📏 Refaire le relevé de ma pièce' : '📏 Mesurer ma pièce (caméra)')));
     const sunUp = h('input', { type: 'checkbox', checked: state.sunUpOnMoon, onchange: (e) => setState({ sunUpOnMoon: e.target.checked }) });
     p.append(h('label', { class: 'chk' }, sunUp, ' Arriver pendant le jour lunaire'));
     if (moon) {
@@ -268,6 +273,11 @@ export class Toolbar {
       sp.append(h('button', { onclick: () => this.goTime('night') }, '🌑 Nuit lunaire'));
       p.append(sp);
       p.append(h('p', { class: 'hint' }, 'Clavier : Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, C pour s\'accroupir.'));
+      if (app.moon && app.moon.myRoom) {
+        p.append(h('div', { class: 'row wrap' },
+          h('button', { onclick: () => { app.enterMyRoom(); this.close(); } }, '🛋 Entrer dans ma pièce'),
+          h('button', { onclick: () => { if (confirm('Effacer la pièce enregistrée ?')) { clearRoom(); app.moon.loadMyRoom(); this.render(); } } }, 'Effacer ma pièce')));
+      }
       this.renderCrewChat(p);
     }
   }
