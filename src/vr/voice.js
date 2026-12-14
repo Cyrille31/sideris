@@ -380,9 +380,11 @@ export class Voice {
       if (t) { app.holdObject(t); this.say(`${nm(t)} verrouillé.`); return true; }
     }
     // zoom sur Mars : verrouillage puis zoom
-    let zm = n.match(/^(?:zoom\w*|grossi\w*|agrandi\w*)(?: (?:sur|vers|a|au|de|du))? (.+)$/);
-    if (zm && num(zm[1]) === null && !/^(avant|arriere|plus|moins|normal|initial|de base|fois)\b/.test(zm[1])) {
+    // (où que soit le mot dans la phrase : « fais un zoom sur… », « peux-tu zoomer sur… »)
+    let zm = n.match(/\b(?:zoom\w*|grossi\w*|agrandi\w*)(?: (?:sur|vers|a|au|de|du))? (.+)$/);
+    if (zm && num(zm[1]) === null && !/^(avant|arriere|plus|moins|normal|initial|de base|fois|x)\b/.test(zm[1]) && !FEATURES.some(([re]) => re.test(zm[1]))) {
       const t = objOf(zm[1]);
+      if (!t && /^(sur|vers)\b/.test(n.slice(zm.index).replace(/^\S+ /, ''))) { this.say(`Je ne trouve pas « ${zm[1].replace(/^(sur|vers) /, '')} ».`); return true; }
       if (t) {
         app.holdObject(t, true);
         const d = t.dir();
@@ -390,9 +392,10 @@ export class Voice {
       }
     }
     // cherche la Lune : flèche avec les capteurs ; sans capteurs, on y va et on le verrouille
-    zm = n.match(/^(?:cherche\w*|recherche\w*|trouve\w*|ou est|ou se trouve|ou sont|localise\w*|montre(?: moi)?|indique(?: moi)?)(?: moi)? (.+)$/);
-    if (zm && !FEATURES.some(([re]) => re.test(zm[1]))) {
+    zm = n.match(/\b(?:cherche\w*|recherche\w*|trouve\w*|ou est|ou se trouve|ou sont|localise\w*|montre(?: moi)?|indique(?: moi)?)(?: moi)? (.+)$/);
+    if (zm && !FEATURES.some(([re]) => re.test(zm[1])) && !/\b(jeep|rover|station|base)\b/.test(zm[1])) {
       const t = objOf(zm[1]);
+      if (!t && /^(cherche|recherche|trouve)/.test(n.slice(zm.index))) { this.say(`Je ne trouve pas « ${zm[1]} ».`); return true; }
       if (t) {
         app.closeMenu && app.closeMenu();
         const r = app.search(t);
@@ -488,6 +491,8 @@ export class Voice {
     // sur la Lune : une phrase adressée à un membre d'équipage (nommé, ou tout proche) part vers Claude
     const crew = this.crewTarget(alts[0], best);
     if (crew) { this.app.crewChat.talk(crew, alts[0].trim(), (t, ms) => this.onText(t, ms)); return; }
+    // jeep / station : seulement si la phrase en parle vraiment
+    if (best && /^(roverIn|roverOut|toRover)$/.test(best.name) && !/\b(jeep|rover|voiture|conduir\w*|mont\w*|descend\w*|march\w*|sor\w*|quitt\w*)\b/.test(best.sl.p)) best = null;
     if (!best || best.score < 0.33) { this.say(`Je n'ai pas compris : « ${alts[0]} ». Dites « aide » pour des exemples.`); return; }
     this.run(best.name, best.sl);
   }

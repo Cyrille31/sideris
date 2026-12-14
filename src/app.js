@@ -373,7 +373,8 @@ export class App {
   applyState() {
     const moon = state.mode === 'moon';
     // sol et relief s'affichent indépendamment (même transparence pour les deux)
-    this.earthGround.group.visible = !moon && (state.ground || state.hills !== false);
+    this._groundOn = !moon && (state.ground || state.hills !== false);
+    this.earthGround.group.visible = this._groundOn && !this.heldObject();
     this.earthGround.disk.visible = !!state.ground;
     const hills = state.hills !== false;
     // horizon réel (relief + bâtiments) et hauteur des yeux
@@ -411,7 +412,8 @@ export class App {
   }
 
   // le sol cache-t-il ce qui est sous l'horizon ?
-  groundHides() { return state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6); }
+  // (objet verrouillé ou zoomé : le sol est retiré pendant ce temps, l'objet reste visible même sous l'horizon)
+  groundHides() { return state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6 && !this.heldObject()); }
 
   // fondu de 2 secondes pour les éléments qu'on affiche ou masque
   updateFades(dt) {
@@ -456,7 +458,9 @@ export class App {
     const ua = navigator.userAgent || '', coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
     const small = Math.min(screen.width || 9999, screen.height || 9999) < 600;
     // taille physique d'un pixel CSS (mm) et distance de l'œil (mm)
-    const [mm, dist] = /Windows/.test(ua) ? [0.265, 500] : coarse && small ? [0.159, 300] : coarse ? [0.18, 400] : [0.265, 500];
+    // téléphone : un pixel CSS vaut devicePixelRatio pixels physiques, à ≈ 425 pixels par pouce (S23 : 0,168 mm)
+    const phoneMm = THREE.MathUtils.clamp(((window.devicePixelRatio || 2.8) * 25.4) / 425, 0.14, 0.2);
+    const [mm, dist] = /Windows/.test(ua) ? [0.265, 500] : coarse && small ? [phoneMm, 300] : coarse ? [0.18, 400] : [0.265, 500];
     const halfH = (window.innerHeight * mm) / 2;
     return Math.max(0.5, Math.tan((this.baseFov() * D2R) / 2) / (halfH / dist));
   }
@@ -912,12 +916,12 @@ export class App {
       const g = (new Date(date)).getTime();
       void g;
       const sunEcef = this.sunEcef(date);
-      // vitesse du temps simulé : au-delà de ×30, un satellite saute d'un bout à l'autre du ciel entre deux
+      // vitesse du temps simulé : au-delà de ×10, un satellite saute d'un bout à l'autre du ciel entre deux
       // images (points qui s'allument partout « comme un sapin de Noël ») : on les masque
       const rate = Math.abs(this.simTime - (this._lastSim ?? this.simTime)) / Math.max(1, dt * 1000);
       this._lastSim = this.simTime;
       this.simRate = (this.simRate ?? 1) + (Math.min(rate, 1e5) - (this.simRate ?? 1)) * Math.min(1, dt * 4);
-      const fast = this.simRate > 30;
+      const fast = this.simRate > 10;
       if (fast && (state.iss || state.satellites) && !this._fastSatMsg) { this._fastSatMsg = true; this.showToast('Satellites masqués pendant que le temps défile vite', 2500); }
       if (!fast) this._fastSatMsg = false;
       this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0 });
@@ -1341,7 +1345,9 @@ export class App {
       // l'étiquette verte / rose de l'objet désigné ferait double emploi avec son repère : on la masque
       const li = o && o.li !== undefined ? o.li : -1;
       this.planes.hideId = o && o.kind === 'plane' ? o.pid : null;
-      this.updateSpot(); // son propre nom ferait doublon avec l'étiquette
+      this.updateSpot();
+      // sol retiré tant qu'un objet est verrouillé (ou zoomé)
+      if (this._groundOn !== undefined) this.earthGround.group.visible = this._groundOn && !this.heldObject(); // son propre nom ferait doublon avec l'étiquette
       if (li !== this._hidLbl) {
         if (this._hidLbl >= 0) this.celLabels.setVisible(this._hidLbl, true);
         if (li >= 0) this.celLabels.setVisible(li, false);
