@@ -347,6 +347,21 @@ export class Voice {
       if (sys && t.kind === 'body' && t.key && Object.values(MOON_OF).includes(t.key)) t = app.bodyTarget(t.key, true);
       return t;
     };
+    // mode capteurs / mode manuel (2D)
+    if (!state.stereo && (/\b(mode|passe|active|utilise|avec)\b.*\bcapteurs?\b/.test(n) || /^capteurs?$/.test(n)) && !/\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b/.test(n)) {
+      app.releaseHold(true); app.prevSensors = undefined;
+      setState({ sensors2d: true }); this.say('Mode capteurs : la vue suit le téléphone.'); return true;
+    }
+    if (!state.stereo && (/\bmode manuel\b|\bpasse en manuel\b|^manuel$/.test(n) || /\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b.*\bcapteurs?\b/.test(n))) {
+      app.prevSensors = undefined;
+      setState({ sensors2d: false }); this.say('Mode manuel : faites glisser le ciel avec le doigt.'); return true;
+    }
+    // relief à l'horizon (le relief « stéréo » des étoiles reste à part)
+    if (/\brelief\b/.test(n) && !/\b(etoiles?|stereo|3d|profondeur)\b/.test(n) && !/\b(transparence|opacite)\b/.test(n)) {
+      const off = /\b(desactiv\w*|enleve\w*|cache\w*|masque\w*|retire\w*|coupe\w*|supprime\w*|sans|pas de|plus de|eteins)\b/.test(n);
+      const on = /\b(activ\w*|affiche\w*|montre\w*|remets?|mets|ajoute\w*|avec|allume\w*)\b/.test(n);
+      if (off || on) { setState({ hills: !off }); app.applyState && app.applyState(); this.say(off ? 'Relief à l\'horizon masqué.' : 'Relief à l\'horizon affiché.'); return true; }
+    }
     // fin de recherche (« fin cherche », « arrête de rechercher »…)
     if (/\b(arret\w*|stop\w*|fin|finis|termine\w*|annule\w*|abandonne\w*)\b.*\b(recherch\w*|cherch\w*)\b/.test(n) || /\b(plus|pas) (de recherche|chercher)\b/.test(n)) {
       this.say(app.stopSearch() ? 'Recherche arrêtée.' : 'Aucune recherche en cours.'); return true;
@@ -377,7 +392,7 @@ export class Voice {
       }
       const rest = n.replace(/\b(bloqu\w*|verrouill\w*|fixe|accroche|garde)\b/g, ' ').replace(/\s+/g, ' ').trim();
       const t = rest ? objOf(rest) : null;
-      if (t) { app.holdObject(t); this.say(`${nm(t)} verrouillé.`); return true; }
+      if (t) { this.say(app.holdObject(t) ? `${nm(t)} verrouillé.` : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
     }
     // zoom sur Mars : verrouillage puis zoom
     // (où que soit le mot dans la phrase : « fais un zoom sur… », « peux-tu zoomer sur… »)
@@ -386,7 +401,7 @@ export class Voice {
       const t = objOf(zm[1]);
       if (!t && /^(sur|vers)\b/.test(n.slice(zm.index).replace(/^\S+ /, ''))) { this.say(`Je ne trouve pas « ${zm[1].replace(/^(sur|vers) /, '')} ».`); return true; }
       if (t) {
-        app.holdObject(t, true);
+        if (!app.holdObject(t, true)) { this.say(`${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
         const d = t.dir();
         this.say(`Zoom sur ${nm(t)}.${d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : ''}`); return true;
       }
@@ -412,7 +427,7 @@ export class Voice {
       const v = num(n), one = app.zoomUnit();
       const pct = /\bpourcent/.test(n) || !/\b(fois|x)\b/.test(n);
       const z = THREE_clamp(pct ? (v / 100) * one : v * one, 0.35, app.maxZoom());
-      app.manualZoom = app.zoomTarget = z;
+      app.setZoomAt(z);
       this.say(`Zoom ${Math.round((z / one) * 100).toLocaleString('fr-FR')} %.`); return true;
     }
     // transparence / opacité du sol (et du relief)
@@ -595,7 +610,7 @@ export class Voice {
         const d = t.dir();
         const below = d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : '';
         const nm = (t.label || t.name).replace('\n', ' ');
-        if (name === 'zoomObj') { app.holdObject(t, true); return ok(`Zoom sur ${nm}.${below}`); }
+        if (name === 'zoomObj') return ok(app.holdObject(t, true) ? `Zoom sur ${nm}.${below}` : `${nm} n'est pas visible en ce moment (sous l'horizon).`);
         const r = app.search(t);
         return ok(r === 'arrow' ? `${nm} : suivez la flèche.${below}` : `${nm} verrouillé au centre.${below}`);
       }

@@ -655,6 +655,7 @@ export class App {
   // sans capteurs, la vue va sur l'objet et le verrouille au centre
   search(t) {
     if (!t) return null;
+    if (t.kind === 'sat') this.locateSat(t.name);
     t = { ...t, found: false };
     if (this.manual2d) { this.holdObject(t); this.lockFromSearch = true; return 'lock'; }
     this.releaseHold(true);
@@ -672,6 +673,7 @@ export class App {
   // En casque, l'objet est tenu au centre. zoomFit : on zoome ensuite jusqu'à ce qu'il occupe l'écran
   // (« zoom sur Mars ») ; au déverrouillage, on revient au zoom d'avant.
   holdObject(o, zoomFit = false, inPlace = false) {
+    if (o && o.kind === 'sat') this.locateSat(o.name);
     if (!o || !o.dir || !o.dir()) return false;
     // objet venu de la recherche : on retrouve son étiquette dans le ciel (pour ne pas afficher son nom deux fois)
     if (o.li === undefined && o.kind !== 'body') {
@@ -759,8 +761,51 @@ export class App {
   // « zoom » / « dézoome » seuls : un pas fixe (réglable dans Affichage)
   stepZoom(sign) {
     const f = Math.pow(Math.max(1.05, state.zoomStep || 2), sign);
-    this.manualZoom = this.zoomTarget = THREE.MathUtils.clamp(this.manualZoom * f, state.stereo ? 1 : 0.35, this.maxZoom());
-    return this.manualZoom;
+    return this.setZoomAt(this.manualZoom * f);
+  }
+  // oriente la vue (2D manuel) pour que la direction d tombe au point (nx, ny) de l'écran, au zoom actuel
+  aimAt(d, nx, ny, tanV, asp) {
+    const m = this.head.mouse;
+    // Orientation calculée exactement (pas d'itérations, donc pas d'emballement aux grands champs) :
+    // direction voulue dans le repère caméra a = (x·tanV·asp, y·tanV, −1) ; vue = Ry(yaw)·Rx(pitch)
+    const a = new THREE.Vector3(nx * tanV * asp, ny * tanV, -1).normalize();
+    // Rx(p) : y' = a.y cos p + (−a.z)·(−sin p)… on résout y' = d.y : a.y cos p − a.z sin p = d.y
+    const R = Math.hypot(a.y, a.z), phi = Math.atan2(-a.z, a.y);
+    const cosv = THREE.MathUtils.clamp(d.y / Math.max(1e-9, R), -1, 1), ac = Math.acos(cosv);
+    let best = null;
+    for (const p0 of [phi + ac, phi - ac]) {
+      const p = Math.atan2(Math.sin(p0), Math.cos(p0));
+      if (Math.abs(p) > 1.55) continue;
+      if (best === null || Math.abs(p - m.pitch) < Math.abs(best - m.pitch)) best = p;
+    }
+    if (best !== null) {
+      const cp = Math.cos(best), sp = Math.sin(best);
+      const x1 = a.x, z1 = a.y * sp + a.z * cp; // composantes horizontales après Rx
+      m.pitch = best;
+      m.yaw = Math.atan2(d.x, d.z) - Math.atan2(x1, z1);
+    }
+  }
+  // zoom à la voix : le centre de l'écran reste en place ; sur ordinateur, c'est la zone sous la souris
+  // (un objet verrouillé, lui, reste à sa place sur l'écran)
+  setZoomAt(z) {
+    z = THREE.MathUtils.clamp(z, state.stereo ? 1 : 0.35, this.maxZoom());
+    const fine = window.matchMedia && matchMedia('(pointer: fine)').matches;
+    if (this.manual2d && !this.track && !this.fly && fine && this.pointerNdc) {
+      // direction sous la souris avant le zoom, puis vue recalculée exactement pour qu'elle y reste
+      const n = this.pointerNdc.clone();
+      this.skyCam.updateMatrixWorld();
+      const d = new THREE.Vector3(n.x, n.y, 0.5).unproject(this.skyCam).sub(this.skyCam.position).normalize();
+      this.manualZoom = this.zoomTarget = this.zoom = z;
+      const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / z), asp = window.innerWidth / Math.max(1, window.innerHeight);
+      this.aimAt(d, n.x, n.y, tanV, asp);
+    } else this.manualZoom = this.zoomTarget = z;
+    return z;
+  }
+  // satellite visé ou verrouillé : sa position est calculée même si la case Satellites / ISS est décochée
+  locateSat(name) {
+    if (!this.sats.ready) return;
+    this.sats.forceName = name;
+    this.sats.update(this.simDate, this.site(), this.sunEcef(this.simDate), { showIss: state.iss, showAll: state.satellites, sunAlt: 0 });
   }
 
   // changement de lieu (sur Terre)
@@ -853,24 +898,7 @@ export class App {
           this.trackNdc.x *= k; this.trackNdc.y *= k;
           if (Math.hypot(this.trackNdc.x, this.trackNdc.y) < 0.002) { this.trackNdc.x = this.trackNdc.y = 0; this.trackCenter = false; }
         }
-        // Orientation calculée exactement (pas d'itérations, donc pas d'emballement aux grands champs) :
-        // direction voulue dans le repère caméra a = (x·tanV·asp, y·tanV, −1) ; vue = Ry(yaw)·Rx(pitch)
-        const a = new THREE.Vector3(this.trackNdc.x * tanV * asp, this.trackNdc.y * tanV, -1).normalize();
-        // Rx(p) : y' = a.y cos p + (−a.z)·(−sin p)… on résout y' = d.y : a.y cos p − a.z sin p = d.y
-        const R = Math.hypot(a.y, a.z), phi = Math.atan2(-a.z, a.y);
-        const cosv = THREE.MathUtils.clamp(d.y / Math.max(1e-9, R), -1, 1), ac = Math.acos(cosv);
-        let best = null;
-        for (const p0 of [phi + ac, phi - ac]) {
-          const p = Math.atan2(Math.sin(p0), Math.cos(p0));
-          if (Math.abs(p) > 1.55) continue;
-          if (best === null || Math.abs(p - m.pitch) < Math.abs(best - m.pitch)) best = p;
-        }
-        if (best !== null) {
-          const cp = Math.cos(best), sp = Math.sin(best);
-          const x1 = a.x, z1 = a.y * sp + a.z * cp; // composantes horizontales après Rx
-          m.pitch = best;
-          m.yaw = Math.atan2(d.x, d.z) - Math.atan2(x1, z1);
-        }
+        this.aimAt(d, this.trackNdc.x, this.trackNdc.y, tanV, asp);
       }
     } else this.trackNdc = null;
     // casque avec l'écran resté en portrait (rotation automatique coupée, verrouillage refusé, ou session
@@ -943,6 +971,8 @@ export class App {
         this.showToast(far ? 'Satellites : visibles seulement à moins d’un mois de la date actuelle (bouton Maintenant)' : 'Satellites masqués pendant que le temps défile vite', 4000);
       }
       if (!fast) this._fastSatMsg = null;
+      const so = this.heldObject() || this.target;
+      this.sats.forceName = so && so.kind === 'sat' && !fast ? so.name : null;
       this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0 });
       if (this.sats.uPx) this.sats.uPx.value = pr;
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);

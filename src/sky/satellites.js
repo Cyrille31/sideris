@@ -81,13 +81,13 @@ export class Satellites {
   // site: {lat, lon} ; sunEqj: vecteur unitaire Soleil (approx. TEME) ; showIss / showAll
   update(date, site, sunDirEcef, { showIss, showAll, sunAlt }) {
     if (!this.ready) return;
-    this.group.visible = showIss || showAll;
+    this.group.visible = showIss || showAll || !!this.forceName;
     if (!this.group.visible) return;
     const gmst = sat.gstime(date);
     const obs = { latitude: site.lat * Math.PI / 180, longitude: site.lon * Math.PI / 180, height: 0.1 };
     const v = new THREE.Vector3();
     this.list.forEach((s, i) => {
-      const want = s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong');
+      const want = (s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && s.label === this.forceName);
       let ok = false;
       if (want) {
         const pv = sat.propagate(s.rec, date);
