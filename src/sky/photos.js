@@ -56,7 +56,7 @@ export class Photos {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uMaxB: { value: t.mb }, uRound: { value: t.mosaic ? 0 : 1 } },
+      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uHi: { value: 0 }, uMaxB: { value: t.mb }, uRound: { value: t.mosaic ? 0 : 1 } },
       vertexShader: `${SKY_GLSL}
         uniform float uMaxB; varying vec2 vUv; varying float vVis;
         void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz);
@@ -65,7 +65,7 @@ export class Photos {
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uPhotoB; uniform float uZoom; uniform float uRound; varying vec2 vUv; varying float vVis;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uPhotoB; uniform float uZoom; uniform float uRound; varying vec2 vUv; varying float vVis;
         void main(){ vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
           // en zoomant, l'objet devient plus lumineux (comme dans un instrument) : les parties faibles surtout
@@ -75,7 +75,9 @@ export class Photos {
           // ou juste sur les bords (mosaïque, pour que les photos voisines se raccordent)
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
           if (uRound > 0.5) { float r = length(vUv - 0.5) * 2.0; edge = 1.0 - smoothstep(0.55, 1.0, r); edge *= edge; }
-          gl_FragColor = vec4(c * uPhotoB * uAlpha * vVis * edge, 1.0); }`,
+          float k = uPhotoB * vVis;
+          if (uHi > 0.5) k = max(k * 2.0, 1.6); // objet verrouillé : très lumineux, quel que soit le réglage
+          gl_FragColor = vec4(c * k * uAlpha * edge, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     m.frustumCulled = false;

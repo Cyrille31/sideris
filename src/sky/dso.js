@@ -41,18 +41,21 @@ export class DSO {
     }
     geo.instanceCount = n;
     this.geo = geo;
-    this.uniforms = { ...skyUniforms, uKindOn: { value: [1, 1, 1] }, uMarker: { value: 0 } };
+    this.uniforms = { ...skyUniforms, uKindOn: { value: [1, 1, 1] }, uMarker: { value: 0 }, uHi: { value: 0 }, uHiDir: { value: new THREE.Vector3(0, 0, 1) } };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
         ${SKY_GLSL}
         attribute vec3 aC; attribute vec3 aE; attribute vec3 aN; attribute vec2 aSz;
         attribute float aType; attribute float aSeed; attribute float aMag; attribute float aKind; attribute float aPhoto;
-        uniform float uKindOn[3];
+        uniform float uKindOn[3]; uniform float uHi; uniform vec3 uHiDir;
         varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio;
         void main(){
           int k = int(aKind + 0.5);
           float on = k == 0 ? uKindOn[0] : (k == 1 ? uKindOn[1] : uKindOn[2]);
+          // objet verrouillé : toujours visible et très lumineux
+          float hi = uHi > 0.5 && dot(normalize(aC), uHiDir) > 0.9999999 ? 1.0 : 0.0;
+          on = max(on, hi);
           vec3 d0 = normalize((modelMatrix * vec4(aC, 0.0)).xyz);
           float B = skyB(d0);
           // luminosité de surface approximative
@@ -61,7 +64,7 @@ export class DSO {
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0) + 0.0; // nL -> mag/arcsec² approx
           float vis = clamp((skyMag - sb + 4.5) / 3.5, 0.0, 1.0);
           vis = max(vis, 0.28 * smoothstep(17.0, 19.5, skyMag)); // reste visible sauf en plein jour / ciel urbain
-          vBright = vis * on * (1.0 - aPhoto); // la vraie photo remplace le dessin
+          vBright = (hi > 0.5 ? max(vis * 2.0, 1.2) : vis * on) * (1.0 - aPhoto); // la vraie photo remplace le dessin
           // agrandissement minimal pour rester visible quand on dézoome
           float minAng = 0.006 / uZoom;
           float sx = max(aSz.x, minAng), sy = max(aSz.y, minAng * aSz.y / aSz.x);

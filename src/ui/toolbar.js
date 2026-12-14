@@ -314,6 +314,7 @@ export class Toolbar {
     };
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
     range('Luminosité des photos (nébuleuses, amas, galaxies)', 'photoBright', 0.2, 4, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
+    range('Pas du zoom (« zoom » / « dézoome » à la voix)', 'zoomStep', 1.2, 10, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')} (${Math.round(v * 100)} %)`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Opacité du sol et du relief (0 % : transparent)', 'groundAlpha', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
@@ -336,7 +337,7 @@ export class Toolbar {
     const res = h('div', { class: 'tbResults' });
     const all = app.allTargets || [];
     // le menu s'efface et la vue tourne jusqu'à l'objet
-    const go = (t) => { app.setTarget({ ...t, found: false }); this.close(); if (!app.manual2d) this.toast(`${(t.label || t.name).replace('\n', ' ')} : suivez la flèche.`); };
+    const go = (t) => { const r = app.search(t); this.close(); const nm = (t.label || t.name).replace('\n', ' '); this.toast(r === 'arrow' ? `${nm} : suivez la flèche.` : `${nm} verrouillé au centre.`); };
     const filter = () => {
       const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';
@@ -346,7 +347,7 @@ export class Toolbar {
     };
     q.addEventListener('input', filter);
     // en haut : annuler la recherche en cours
-    const cancel = h('button', { disabled: !app.target, onclick: () => { app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; cancel.disabled = true; filter(); } }, '✖ Annuler la recherche');
+    const cancel = h('button', { disabled: !app.target && !app.lockFromSearch, onclick: () => { app.stopSearch(); cancel.disabled = true; filter(); } }, '✖ Annuler la recherche');
     p.append(h('div', { class: 'row' }, cancel), q, res);
     filter();
     setTimeout(() => q.focus(), 50);

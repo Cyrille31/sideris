@@ -166,6 +166,7 @@ export class Aircraft {
     this.geo.attributes.aSize.needsUpdate = true;
     // étiquettes : les 25 avions les plus proches
     vis.sort((a, b) => a.dist - b.dist);
+    if (this.hideId) { const k = vis.findIndex((p) => p.id === this.hideId); if (k >= 0) vis.splice(k, 1); }
     const nL = Math.min(25, vis.length);
     while (this.sprites.length < nL) { const sp = labelSprite(); this.sprites.push(sp); this.group.add(sp); }
     this.sprites.forEach((sp, k) => {

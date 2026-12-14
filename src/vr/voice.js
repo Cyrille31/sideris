@@ -335,42 +335,81 @@ export class Voice {
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
     // élément pointé / bloqué
     const objW = /\b(element|objet|astre|etoile|planete|galaxie|nebuleuse|truc|ca|cela|ceci|cet|cette)\b/;
-    // fin de recherche
-    if (/\b(arret\w*|stop\w*|fin|finis|termine\w*|annule\w*|abandonne\w*)\b.*\b(recherche\w*|cherch\w*)\b/.test(n) || /\b(plus|pas) (de recherche|chercher)\b/.test(n)) {
-      const had = !!app.target; app.setTarget(null); app.showcase = null;
-      this.say(had ? 'Recherche arrêtée.' : "Aucune recherche en cours."); return true;
+    const nm = (t) => (t.label || t.name).replace('\n', ' ');
+    // objet nommé dans la phrase ; « système Saturne », « Saturne avec ses satellites » : la planète et ses lunes
+    const objOf = (rest) => {
+      const sys = /\b(systeme|satellites|lunes)\b/.test(rest);
+      const r2 = rest.replace(/\b(le |du |au )?systeme( de| d)?\b|\b(avec|et) (ses|les) (satellites|lunes)\b|\b(ses|les) (satellites|lunes)\b/g, ' ')
+        .replace(/^(sur|vers|a|de|du|des|la|le|les|l)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const f = r2 ? this.findTarget(r2) : null;
+      if (!f) return null;
+      let t = f.t;
+      if (sys && t.kind === 'body' && t.key && Object.values(MOON_OF).includes(t.key)) t = app.bodyTarget(t.key, true);
+      return t;
+    };
+    // fin de recherche (« fin cherche », « arrête de rechercher »…)
+    if (/\b(arret\w*|stop\w*|fin|finis|termine\w*|annule\w*|abandonne\w*)\b.*\b(recherch\w*|cherch\w*)\b/.test(n) || /\b(plus|pas) (de recherche|chercher)\b/.test(n)) {
+      this.say(app.stopSearch() ? 'Recherche arrêtée.' : 'Aucune recherche en cours.'); return true;
     }
-    // déblocage (« débloque », « déverrouille », « libère »… et ce que la reconnaissance en fait parfois)
-    if (/\b(debloqu\w*|deverrouill\w*|des? (bloqu|verrouill)\w*|liber\w*|lache\w*|relache\w*|unlock)\b/.test(n) || /\b(arret\w*|stop|fin|annule\w*)\b.*\b(blocage|verrouillage)\b/.test(n)) {
-      this.say(app.releaseHold() ? 'Élément débloqué.' : "Aucun élément n'est bloqué."); return true;
+    // déverrouillage (« déverrouille », « arrête le verrouillage », « libère »… et ce que la reconnaissance en fait parfois)
+    if (/\b(debloqu\w*|deverrouill\w*|des? (bloqu|verrouill)\w*|liber\w*|lache\w*|relache\w*|unlock)\b/.test(n) || /\b(arret\w*|stop\w*|fin|annule\w*|enleve\w*|supprime\w*)\b.*\b(blocage|verrouillage)\b/.test(n)) {
+      this.say(app.releaseHold() ? 'Déverrouillé.' : "Aucun objet n'est verrouillé."); return true;
     }
-    if (/\b(zoom|zoome|zoomer|grossis|agrandis)\b/.test(n) && /\b(bloque|verrouille)\b/.test(n)) {
-      if (!app.heldObject()) { this.say("Aucun élément n'est bloqué : dites « bloque l'élément pointé »."); return true; }
-      app.zoomOnHeld(); this.say(`Zoom sur ${app.heldObject().name}.`); return true;
+    const zoomW = /^(zoom\w*|grossi\w*|agrandi\w*)\b/;
+    // zoom sur l'objet verrouillé / pointé : verrouillage, puis zoom jusqu'à ce qu'il occupe l'écran
+    if (zoomW.test(n) && /\b(bloque|verrouille)\b/.test(n)) {
+      const o = app.heldObject();
+      if (!o) { this.say("Aucun objet n'est verrouillé."); return true; }
+      app.holdObject(o, true); this.say(`Zoom sur ${nm(o)}.`); return true;
     }
-    if (/\b(zoom|zoome|zoomer|grossis|agrandis)\b/.test(n) && /\b(pointe|vise|regarde|au centre|devant)\b/.test(n) && objW.test(n)) {
+    if (zoomW.test(n) && (/\b(pointe|vise|regarde|au centre|devant)\b/.test(n) || /^\w+ (sur )?(ca|cela|ceci)$/.test(n))) {
       const o = app.pointedObject();
       if (!o) { this.say('Je ne vois aucun objet connu sous le pointeur.'); return true; }
-      app.holdObject(o); app.zoomOnHeld(); this.say(`${o.name} bloqué, zoom.`); return true;
+      app.holdObject(o, true); this.say(`Zoom sur ${nm(o)}.`); return true;
     }
-    // « bloque Vénus » : on va sur l'objet et on le bloque au centre (mode manuel)
-    if (/\b(bloqu\w*|verrouill\w*)\b/.test(n) && !/\b(pointe|vise)\b/.test(n)) {
-      const rest = n.replace(/\b(bloqu\w*|verrouill\w*|sur|le|la|les|l|element|objet|astre|ca|cela|ceci|cet|cette|ce|truc|moi|vue)\b/g, ' ').replace(/\s+/g, ' ').trim();
-      const f = rest ? this.findTarget(rest) : null;
-      if (f) { app.holdObject(f.t, true); this.say(`${(f.t.label || f.t.name).replace('\n', ' ')} : je m'y rends et je le bloque.`); return true; }
+    // verrouille l'objet pointé / verrouille Saturne
+    const lockW = /^(bloqu\w*|verrouill\w*|fixe|accroche|garde)\b/;
+    if (lockW.test(n) || /\b(bloqu\w*|verrouill\w*)\b/.test(n)) {
+      if (/\b(pointe|vise|regarde|au centre|devant)\b/.test(n) || /^\w+ (l |le |la |cet |cette |ce )?(element|objet|astre|truc|ca|cela|ceci)$/.test(n)) {
+        const o = app.pointedObject();
+        if (!o) { this.say('Je ne vois aucun objet connu sous le pointeur.'); return true; }
+        app.holdObject(o); this.say(`${nm(o)} verrouillé.`); return true;
+      }
+      const rest = n.replace(/\b(bloqu\w*|verrouill\w*|fixe|accroche|garde)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const t = rest ? objOf(rest) : null;
+      if (t) { app.holdObject(t); this.say(`${nm(t)} verrouillé.`); return true; }
     }
-    if (/\b(bloque|bloquer|verrouille|verrouiller|fixe|accroche|garde)\b/.test(n) && (objW.test(n) || /\b(pointe|vise)\b/.test(n))) {
-      const o = app.pointedObject();
-      if (!o) { this.say('Je ne vois aucun objet connu sous le pointeur.'); return true; }
-      app.holdObject(o); this.say(`${o.name} bloqué.`); return true;
+    // zoom sur Mars : verrouillage puis zoom
+    let zm = n.match(/^(?:zoom\w*|grossi\w*|agrandi\w*)(?: (?:sur|vers|a|au|de|du))? (.+)$/);
+    if (zm && num(zm[1]) === null && !/^(avant|arriere|plus|moins|normal|initial|de base|fois)\b/.test(zm[1])) {
+      const t = objOf(zm[1]);
+      if (t) {
+        app.holdObject(t, true);
+        const d = t.dir();
+        this.say(`Zoom sur ${nm(t)}.${d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : ''}`); return true;
+      }
     }
-    if (/^(dezoome|dezoom|dezoomer|zoom arriere|zoom precedent|reviens au zoom precedent|zoom d avant)$/.test(n) && app.unzoom()) { this.say('Retour au zoom précédent.'); return true; }
+    // cherche la Lune : flèche avec les capteurs ; sans capteurs, on y va et on le verrouille
+    zm = n.match(/^(?:cherche\w*|recherche\w*|trouve\w*|ou est|ou se trouve|ou sont|localise\w*|montre(?: moi)?|indique(?: moi)?)(?: moi)? (.+)$/);
+    if (zm && !FEATURES.some(([re]) => re.test(zm[1]))) {
+      const t = objOf(zm[1]);
+      if (t) {
+        app.closeMenu && app.closeMenu();
+        const r = app.search(t);
+        const d = t.dir();
+        const below = d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : '';
+        this.say(r === 'arrow' ? `${nm(t)} : suivez la flèche.${below}` : `${nm(t)} verrouillé au centre.${below}`); return true;
+      }
+    }
+    // « zoom » / « dézoome » seuls : pas fixe (réglable)
+    if (/^(zoom|zoome|zoomer|zoom avant|zoome plus|plus de zoom|grossis|agrandis|rapproche)$/.test(n)) { const z = app.stepZoom(1); this.say(`Zoom ${Math.round((z / app.zoomUnit()) * 100).toLocaleString('fr-FR')} %.`); return true; }
+    if (/^(dezoom\w*|de zoom\w*|zoom arriere|moins de zoom|eloigne)$/.test(n)) { const z = app.stepZoom(-1); this.say(`Zoom ${Math.round((z / app.zoomUnit()) * 100).toLocaleString('fr-FR')} %.`); return true; }
     // zoom en pourcentage (100 % = taille réelle) ou « zoom fois 10 »
     if (/\b(zoom|zoome|zoomer|grossissement|grossis)\b/.test(n) && !/\b(sur|de)\b/.test(n.replace(/\b(zoom|zoome|zoomer) (de|a)\b/, '')) && num(n) !== null) {
       const v = num(n), one = app.zoomUnit();
       const pct = /\bpourcent/.test(n) || !/\b(fois|x)\b/.test(n);
       const z = THREE_clamp(pct ? (v / 100) * one : v * one, 0.35, app.maxZoom());
-      app.setTarget(null); app.manualZoom = app.zoomTarget = z;
+      app.manualZoom = app.zoomTarget = z;
       this.say(`Zoom ${Math.round((z / one) * 100).toLocaleString('fr-FR')} %.`); return true;
     }
     // transparence / opacité du sol (et du relief)
@@ -533,13 +572,12 @@ export class Voice {
         setState({ [sl.feat.key]: on });
         return ok(`${on ? "J'affiche" : 'Je masque'} ${sl.feat.label}.`);
       }
-      case 'cancel': app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Cible annulée.');
-      case 'zoomOut': app.setTarget(null); app.manualZoom = 1; app.zoomTarget = 1; return ok('Zoom normal.');
-      case 'zoomIn': {
-        if (sl.num && sl.num > 1) app.manualZoom = Math.min(app.maxZoom(), sl.num); else app.zoomBy(2);
-        app.zoomTarget = app.manualZoom;
-        return ok(`Zoom fois ${Math.round(app.manualZoom * 10) / 10}.`);
-      }
+      case 'cancel': { const a = app.stopSearch(), b = app.releaseHold(); return ok(a || b ? 'Annulé.' : 'Rien à annuler.'); }
+      case 'zoomOut':
+        if (/\b(normal|initial|de base|origine|depart)\b/.test(p)) { app.manualZoom = app.zoomTarget = 1; return ok('Zoom normal.'); }
+        app.stepZoom(-1); return ok(`Zoom ${Math.round((app.manualZoom / app.zoomUnit()) * 100).toLocaleString('fr-FR')} %.`);
+      case 'zoomIn':
+        app.stepZoom(1); return ok(`Zoom ${Math.round((app.manualZoom / app.zoomUnit()) * 100).toLocaleString('fr-FR')} %.`);
       case 'what': {
         const o = app.hoverObj || app.pickHover();
         if (!o) return ok('Je ne vois aucun objet connu sous le pointeur.');
@@ -547,21 +585,14 @@ export class Voice {
       }
       case 'target': case 'zoomObj': {
         let t = sl.obj.t;
-        if (t.kind === 'body' && (t.key === 'Jupiter' || t.key === 'Saturn' || t.key === 'Mars')) {
-          const sys = /\b(lunes|satellites|systeme)\b/.test(p);
-          const base = t;
-          const moonsFit = () => { let m = 0; for (const [k, pl] of Object.entries(MOON_OF)) if (pl === base.key && k !== 'Iapetus' && app.sky.bodies[k]) m = Math.max(m, app.sky.bodies[k].local.angleTo(app.sky.bodies[base.key].local) * 2.3); return m; };
-          t = { ...base, fit: () => (sys ? Math.max(moonsFit(), base.fit()) : (app.sky.bodies[base.key] ? app.sky.bodies[base.key].angRadius * 2 * (base.key === 'Saturn' ? 2.6 : 2.2) : null)) };
-        }
-        t = { ...t, forceZoom: name === 'zoomObj', found: false };
+        if (/\b(lunes|satellites|systeme)\b/.test(p) && t.kind === 'body' && t.key && Object.values(MOON_OF).includes(t.key)) t = app.bodyTarget(t.key, true);
         app.closeMenu();
-        app.setTarget(t);
         const d = t.dir();
-        const below = d && state.mode === 'earth' && state.ground && d.y < 0 ? " Attention : sous l'horizon." : '';
-        const nm = t.label ? t.label.replace('\n', ' ') : t.name;
-        if (name === 'zoomObj' && t.fit()) return ok(`${nm} : suivez la flèche, le zoom démarrera dessus.${below}`);
-        if (name === 'zoomObj') return ok(`${nm} : suivez la flèche.${below}`);
-        return ok(`${nm} : suivez la flèche.${below}`);
+        const below = d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : '';
+        const nm = (t.label || t.name).replace('\n', ' ');
+        if (name === 'zoomObj') { app.holdObject(t, true); return ok(`Zoom sur ${nm}.${below}`); }
+        const r = app.search(t);
+        return ok(r === 'arrow' ? `${nm} : suivez la flèche.${below}` : `${nm} verrouillé au centre.${below}`);
       }
     }
     return ok("Je n'ai pas compris.");

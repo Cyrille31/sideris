@@ -192,7 +192,7 @@ async function launch() {
   const q = $('search').value.trim().toLowerCase();
   if (q) {
     const t = app.allTargets.find((x) => x.name.toLowerCase() === q) || app.allTargets.find((x) => x.name.toLowerCase().includes(q));
-    app.setTarget(t || null);
+    if (t) setTimeout(() => app.search(t), 300);
     if (!t) toast('Objet introuvable : ' + q);
   }
   $('launcher').classList.add('hidden');
