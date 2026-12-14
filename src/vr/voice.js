@@ -49,6 +49,7 @@ const FEATURES = [
   [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/satellites/, 'satellites', 'les satellites'],
+  [/\bavions?\b|\btrafic aerien\b|\bvols?\b/, 'aircraft', 'les avions'],
   [/noms? des (galaxies|nebuleuses|objets)/, 'dsoNames', 'les noms des galaxies et nébuleuses'],
   [/galaxies|nebuleuses|\bamas\b|ciel profond/, 'dso', 'les galaxies et nébuleuses'],
   [/details|caracteristiques|informations|infos/, 'hoverDetails', 'les détails des objets'],

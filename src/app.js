@@ -15,6 +15,7 @@ import { MoonHiRes } from './sky/lroc.js';
 import { RealHorizon } from './sky/horizon.js';
 import { Bodies, JOVIAN, SATS, MOON_OF } from './sky/bodies.js';
 import { Satellites } from './sky/satellites.js';
+import { Aircraft } from './sky/aircraft.js';
 import { buildSkyDome } from './sky/atmosphere.js';
 import { EarthGround, uGroundA } from './sky/ground.js';
 import { HeadTracker, headPitch, headYaw } from './vr/head.js';
@@ -273,6 +274,8 @@ export class App {
       this.celLabels.geometry.attributes.aPos.needsUpdate = true;
     };
 
+    this.planes = new Aircraft();
+    this.skyRoot.add(this.planes.group);
     this.sats = new Satellites();
     this.skyRoot.add(this.sats.group);
     this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); if (this.voice) this.voice._index = null; });
@@ -839,7 +842,13 @@ export class App {
       const sunEcef = this.sunEcef(date);
       this.sats.update(date, site, sunEcef, { showIss: state.iss, showAll: state.satellites, sunAlt: 0 });
       if (this.sats.uPx) this.sats.uPx.value = pr;
-    } else if (this.sats.group) this.sats.group.visible = false;
+      const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
+      this.planes.update(this.simTime, site, !!state.aircraft, this.groundHides(), tanV, window.innerHeight);
+      this.planes.uPx.value = pr;
+    } else {
+      if (this.sats.group) this.sats.group.visible = false;
+      this.planes.group.visible = false;
+    }
 
     const sunAlt = Math.asin(this.sky.sunWorld.y) / D2R;
     const moonAlt = Math.asin(this.sky.moonWorld.y) / D2R;
@@ -1381,6 +1390,15 @@ export class App {
         if (!sat.world || !(sat.isIss ? state.iss : state.satellites)) continue;
         consider({ kind: 'sat', name: sat.label || sat.name, dir: () => sat.world, radius: () => 0.004,
           details: () => [`Satellite artificiel${sat.lit ? ' éclairé' : " dans l'ombre de la Terre"}`, sat.range ? `À ${fmt(sat.range, 0)} km` : ''] }, sat.world, sat.isIss ? -2 : 4, 0);
+      }
+    }
+    if (state.mode === 'earth' && state.aircraft && this.planes.group.visible) {
+      for (const p of this.planes.list()) {
+        const w = p.world;
+        consider({ kind: 'plane', name: `✈ ${p.call || p.reg || p.id.toUpperCase()}`, dir: () => p.world || w, radius: () => 0.003,
+          details: () => [[p.type, p.reg, p.desc].filter(Boolean).join(' · ') || 'Avion en vol',
+            `Altitude ${fmt(Math.round(p.curAlt / 10) * 10, 0)} m · ${fmt(p.gs * 3.6, 0)} km/h${p.trk != null ? ` · cap ${Math.round(p.trk)}°` : ''}`,
+            `À ${fmt(p.dist / 1000, 1)} km · données ${this.planes.source || 'ADS-B'}`] }, w, 3, 0);
       }
     }
     if (best && best.local && !best.dir) {
