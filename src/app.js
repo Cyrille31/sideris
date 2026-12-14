@@ -509,8 +509,8 @@ export class App {
     if (!dbl) { this.selected = o || (held && onHeld ? held : null); return; }
     if (held && onHeld) return;
     if (o) {
-      this.holdObject(o);
-      this.showToast(`${o.name} verrouillé au centre — double-toucher ailleurs pour le libérer`, 3000);
+      this.holdObject(o, false, true);
+      this.showToast(`${o.name} verrouillé — double-toucher ailleurs pour le libérer`, 3000);
     } else if (held) {
       this.releaseHold();
       this.showToast(`${held.name} déverrouillé`, 1500);
@@ -667,7 +667,7 @@ export class App {
   // Avec les capteurs (téléphone), on passe en mode manuel ; le mode d'avant revient au déverrouillage.
   // En casque, l'objet est tenu au centre. zoomFit : on zoome ensuite jusqu'à ce qu'il occupe l'écran
   // (« zoom sur Mars ») ; au déverrouillage, on revient au zoom d'avant.
-  holdObject(o, zoomFit = false) {
+  holdObject(o, zoomFit = false, inPlace = false) {
     if (!o || !o.dir || !o.dir()) return false;
     // objet venu de la recherche : on retrouve son étiquette dans le ciel (pour ne pas afficher son nom deux fois)
     if (o.li === undefined && o.kind !== 'body') {
@@ -702,7 +702,7 @@ export class App {
     this.skyCam.updateMatrixWorld();
     const v = o.dir().clone().multiplyScalar(100).project(this.skyCam);
     if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) {
-      this.track = o; this.trackNdc = null; this.trackCenter = true;
+      this.track = o; this.trackNdc = null; this.trackCenter = !inPlace;
       if (zFit) this.manualZoom = this.zoomTarget = zFit;
     } else {
       this.track = null;
@@ -912,11 +912,29 @@ export class App {
       const g = (new Date(date)).getTime();
       void g;
       const sunEcef = this.sunEcef(date);
-      this.sats.update(date, site, sunEcef, { showIss: state.iss, showAll: state.satellites, sunAlt: 0 });
+      // vitesse du temps simulé : au-delà de ×30, un satellite saute d'un bout à l'autre du ciel entre deux
+      // images (points qui s'allument partout « comme un sapin de Noël ») : on les masque
+      const rate = Math.abs(this.simTime - (this._lastSim ?? this.simTime)) / Math.max(1, dt * 1000);
+      this._lastSim = this.simTime;
+      this.simRate = (this.simRate ?? 1) + (Math.min(rate, 1e5) - (this.simRate ?? 1)) * Math.min(1, dt * 4);
+      const fast = this.simRate > 30;
+      if (fast && (state.iss || state.satellites) && !this._fastSatMsg) { this._fastSatMsg = true; this.showToast('Satellites masqués pendant que le temps défile vite', 2500); }
+      if (!fast) this._fastSatMsg = false;
+      this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0 });
       if (this.sats.uPx) this.sats.uPx.value = pr;
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
       this.planes.update(this.simTime, site, !!state.aircraft, this.groundHides(), tanV, window.innerHeight);
       this.planes.uPx.value = pr;
+      // avions : on dit ce qui se passe (nombre d'avions et source, ou pourquoi rien n'arrive)
+      if (!state.aircraft) this._planeMsg = null;
+      else if (this.planes.polls && this.planes.polls !== this._planePolls) {
+        this._planePolls = this.planes.polls;
+        const kind = this.planes.errors ? 'err' : 'ok';
+        if (kind !== this._planeMsg) {
+          this._planeMsg = kind;
+          this.showToast(kind === 'ok' ? `Avions : ${this.planes.status}` : `Avions : ${this.planes.status} — ${this.planes.errors.join(' ; ')}`, kind === 'ok' ? 3000 : 7000);
+        }
+      } else if (state.aircraft && !this.planes.live && this._planeMsg !== 'past') { this._planeMsg = 'past'; this.showToast('Avions : visibles seulement à l\'heure actuelle (bouton Maintenant)', 3500); }
     } else {
       if (this.sats.group) this.sats.group.visible = false;
       this.planes.group.visible = false;

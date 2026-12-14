@@ -1,19 +1,21 @@
 // Avions en vol autour du lieu d'observation (données ADS-B ouvertes, comme les sites de suivi des vols).
-// Sources essayées dans l'ordre : adsb.lol, airplanes.live (même format « readsb »), puis OpenSky Network.
-// Entre deux relevés (toutes les 10 s), la position est extrapolée avec la vitesse et le cap : les avions
+// Sources essayées dans l'ordre : OpenSky Network, puis adsb.lol et adsb.fi (format « readsb »).
+// (Vérifié en décembre 2026 : adsb.lol et adsb.fi répondent mais n'autorisent pas les pages web — en-tête CORS
+// absent —, airplanes.live exige désormais une clé : seul OpenSky peut répondre directement au navigateur.)
+// Entre deux relevés (toutes les 15 s), la position est extrapolée avec la vitesse et le cap : les avions
 // glissent régulièrement dans le ciel.
 import * as THREE from 'three';
 
 const NM = 1852;
 const RADIUS_NM = 120;         // rayon de la zone demandée (≈ 220 km : au-delà, un avion est sous l'horizon ou invisible)
-const POLL_MS = 10000;
+const POLL_MS = 15000;          // OpenSky sans compte : 400 requêtes par jour (≈ 1 h 40 de suivi)
 const R_EARTH = 6371000;
 const D2R = Math.PI / 180;
 const SKY = 760;               // distance de dessin (dans la sphère du ciel, devant les étoiles)
 
-const readsb = (host) => ({
+const readsb = (host, path) => ({
   name: host,
-  url: (lat, lon) => `https://${host}/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${RADIUS_NM}`,
+  url: (lat, lon) => `https://${host}${path(lat.toFixed(4), lon.toFixed(4), RADIUS_NM)}`,
   parse: (j) => (j.ac || j.aircraft || []).map((a) => ({
     id: a.hex, call: (a.flight || '').trim(), reg: a.r || '', type: a.t || '', desc: a.desc || '',
     lat: a.lat, lon: a.lon, alt: typeof a.alt_geom === 'number' ? a.alt_geom * 0.3048 : typeof a.alt_baro === 'number' ? a.alt_baro * 0.3048 : null,
@@ -21,10 +23,8 @@ const readsb = (host) => ({
   })),
 });
 const SOURCES = [
-  readsb('api.adsb.lol'),
-  readsb('api.airplanes.live'),
   {
-    name: 'opensky-network.org',
+    name: 'OpenSky Network',
     url: (lat, lon) => {
       const dLat = (RADIUS_NM * NM) / 111320, dLon = dLat / Math.max(0.2, Math.cos(lat * D2R));
       return `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
@@ -34,6 +34,8 @@ const SOURCES = [
       lat: s[6], lon: s[5], alt: s[13] ?? s[7], ground: !!s[8], gs: s[9] || 0, trk: s[10], vr: s[11] || 0,
     })),
   },
+  readsb('api.adsb.lol', (la, lo, r) => `/v2/point/${la}/${lo}/${r}`),
+  readsb('opendata.adsb.fi', (la, lo, r) => `/api/v2/lat/${la}/lon/${lo}/dist/${r}`),
 ];
 
 // position (est, nord, haut) en mètres d'un point par rapport à l'observateur (sphère terrestre)
@@ -98,6 +100,7 @@ export class Aircraft {
   async poll(site) {
     if (this.busy) return;
     this.busy = true;
+    const errs = [];
     for (let k = 0; k < SOURCES.length; k++) {
       const s = SOURCES[(this.src + k) % SOURCES.length];
       try {
@@ -115,13 +118,16 @@ export class Aircraft {
         }
         for (const [id, p] of this.planes) if (now - p.t > 60000) this.planes.delete(id);
         this.src = (this.src + k) % SOURCES.length;
-        this.status = `${this.planes.size} avions (${s.name})`;
+        this.status = `${this.planes.size} avions en vol (${s.name})`; this.errors = null;
         this.source = s.name;
+        this.polls = (this.polls || 0) + 1;
         this.busy = false;
         return;
-      } catch (e) { /* source suivante */ }
+      } catch (e) { errs.push(`${s.name} : ${e.name === 'AbortError' ? 'pas de réponse' : e instanceof TypeError ? 'refusé par le navigateur ou réseau' : 'erreur ' + e.message}`); }
     }
-    this.status = 'données des avions indisponibles';
+    this.status = 'aucune source joignable';
+    this.errors = errs;
+    this.polls = (this.polls || 0) + 1;
     this.busy = false;
   }
 
@@ -134,7 +140,6 @@ export class Aircraft {
     const now = Date.now();
     if (now - this.lastPoll > POLL_MS && !document.hidden) { this.lastPoll = now; this.poll(site); }
     const o = { lat: site.lat, lon: site.lon, h: 0 };
-    const blink = (now % 1000) < 120; // feu à éclats
     let i = 0;
     const vis = [];
     for (const p of this.planes.values()) {
@@ -153,7 +158,7 @@ export class Aircraft {
       const v = new THREE.Vector3(e, u, -n).normalize();
       p.world = v; p.dist = dist; p.elev = elev; p.curAlt = alt;
       v.clone().multiplyScalar(SKY).toArray(this.pos, i * 3);
-      const c = blink ? [1, 1, 1] : [1, 0.82, 0.35];
+      const c = [1, 0.82, 0.35]; // point fixe (pas de clignotement)
       this.col.set(c, i * 3);
       this.size[i] = dist < 30000 ? 9 : dist < 80000 ? 7 : 5;
       vis.push(p);
