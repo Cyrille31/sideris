@@ -744,6 +744,18 @@ export class App {
       t.mesh.material.uniforms.uHi.value = local && (o.kind === 'photo' ? t.n === o.name : t.center.angleTo(local) < t.radius * 1.05 + 0.002) ? 1 : 0;
     }
   }
+  // états affichés sous les cases Satellites et Avions
+  satsNote() {
+    if (!this.sats.ready) return `Satellites : ${this.sats.status}`;
+    if (this.satHide === 'date') return 'Masqués : seulement à moins d’un mois de la date actuelle (bouton Maintenant).';
+    if (this.satHide === 'fast') return 'Masqués pendant que le temps défile vite.';
+    return `${this.sats.list.length} satellites (CelesTrak).`;
+  }
+  planesNote() {
+    if (!this.planes.live) return 'Masqués : seulement à l’heure actuelle (bouton Maintenant).';
+    if (!this.planes.polls) return 'Recherche des avions…';
+    return this.planes.errors ? `Aucune source ne répond — ${this.planes.errors.join(' ; ')}` : this.planes.status;
+  }
   // « zoom » / « dézoome » seuls : un pas fixe (réglable dans Affichage)
   stepZoom(sign) {
     const f = Math.pow(Math.max(1.05, state.zoomStep || 2), sign);
@@ -921,9 +933,16 @@ export class App {
       const rate = Math.abs(this.simTime - (this._lastSim ?? this.simTime)) / Math.max(1, dt * 1000);
       this._lastSim = this.simTime;
       this.simRate = (this.simRate ?? 1) + (Math.min(rate, 1e5) - (this.simRate ?? 1)) * Math.min(1, dt * 4);
-      const fast = this.simRate > 10;
-      if (fast && (state.iss || state.satellites) && !this._fastSatMsg) { this._fastSatMsg = true; this.showToast('Satellites masqués pendant que le temps défile vite', 2500); }
-      if (!fast) this._fastSatMsg = false;
+      // les orbites (TLE) ne valent que pour quelques semaines autour d'aujourd'hui : à une autre date,
+      // les positions calculées n'ont aucun sens (points dispersés qui sautent d'une image à l'autre)
+      const far = Math.abs(this.simTime - Date.now()) > 30 * 86400e3;
+      const fast = this.simRate > 10 || far;
+      this.satHide = far ? 'date' : this.simRate > 10 ? 'fast' : null;
+      if (fast && (state.iss || state.satellites) && this._fastSatMsg !== this.satHide) {
+        this._fastSatMsg = this.satHide;
+        this.showToast(far ? 'Satellites : visibles seulement à moins d’un mois de la date actuelle (bouton Maintenant)' : 'Satellites masqués pendant que le temps défile vite', 4000);
+      }
+      if (!fast) this._fastSatMsg = null;
       this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0 });
       if (this.sats.uPx) this.sats.uPx.value = pr;
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);

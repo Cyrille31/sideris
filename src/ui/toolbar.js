@@ -303,6 +303,9 @@ export class Toolbar {
     const g = h('div', { class: 'tbChecks' });
     for (const [k, label] of [...TOGGLES, ['hoverId', "Nom de l'objet sous le pointeur"], ['hoverDetails', '… avec ses caractéristiques']]) {
       g.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], onchange: (e) => setState({ [k]: e.target.checked }) }), ' ' + label));
+      // état des données en direct (satellites, avions), sous la case
+      const st = k === 'satellites' ? this.app.satsNote() : k === 'aircraft' ? this.app.planesNote() : null;
+      if (st && state[k]) g.append(h('div', { class: 'tbNote' }, st));
     }
     p.append(g);
     p.append(h('label', {}, "Noms d'étoiles jusqu'à la magnitude ",

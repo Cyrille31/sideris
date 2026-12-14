@@ -139,3 +139,5 @@ body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo
   .tbButtons button { padding: 4px 5px; font-size: 0.68rem; gap: 3px; }
   .tbButtons button b { font-size: 0.9rem; }
 }
+
+#tbPanel .tbNote { font-size: 0.8em; opacity: 0.75; margin: -2px 0 6px 30px; }
