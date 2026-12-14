@@ -306,6 +306,13 @@ export class Toolbar {
       // état des données en direct (satellites, avions), sous la case
       const st = k === 'satellites' ? this.app.satsNote() : k === 'aircraft' ? this.app.planesNote() : null;
       if (st && state[k]) g.append(h('div', { class: 'tbNote' }, st));
+      // les sites de suivi des vols refusent les pages web : relais personnel ou clé airplanes.live
+      if (k === 'aircraft' && state[k]) {
+        const field = (key, ph, type) => h('input', { type, placeholder: ph, autocomplete: 'off', value: state[key] || '', style: 'width:100%;margin:2px 0',
+          onchange: (e) => { setState({ [key]: e.target.value.trim() }); this.app.planes.lastPoll = 0; this.app.planes.polls = 0; this.app._planeMsg = null; } });
+        g.append(h('div', { class: 'tbNote' }, 'Adresse de votre relais (voir le README) :', field('planeProxy', 'https://….workers.dev', 'url'),
+          'ou clé airplanes.live :', field('planeKey', 'clé API', 'password')));
+      }
     }
     p.append(g);
     p.append(h('label', {}, "Noms d'étoiles jusqu'à la magnitude ",

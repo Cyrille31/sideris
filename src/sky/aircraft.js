@@ -5,6 +5,7 @@
 // Entre deux relevés (toutes les 15 s), la position est extrapolée avec la vitesse et le cap : les avions
 // glissent régulièrement dans le ciel.
 import * as THREE from 'three';
+import { state } from '../state.js';
 
 const NM = 1852;
 const RADIUS_NM = 120;         // rayon de la zone demandée (≈ 220 km : au-delà, un avion est sous l'horizon ou invisible)
@@ -22,6 +23,17 @@ const readsb = (host, path) => ({
     ground: a.alt_baro === 'ground', gs: (a.gs || 0) * 0.514444, trk: a.track ?? a.true_heading ?? null, vr: (a.baro_rate || a.geom_rate || 0) * 0.00508,
   })),
 });
+// sources réglées par l'utilisateur : son propre relais (voir tools/relais-avions-worker.js) et/ou une clé
+// airplanes.live (ce service autorise les pages web quand une clé est fournie)
+function userSources() {
+  const out = [];
+  const px = (state.planeProxy || '').trim().replace(/\/+$/, '');
+  if (/^https:\/\//.test(px)) out.push({ ...readsb('relais', () => ''), name: 'relais', url: (lat, lon) => `${px}/?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&r=${RADIUS_NM}` });
+  const key = (state.planeKey || '').trim();
+  if (key) out.push({ ...readsb('api.airplanes.live', (la, lo, r) => `/v2/point/${la}/${lo}/${r}`), headers: { 'X-API-Key': key } });
+  return out;
+}
+
 const SOURCES = [
   {
     name: 'OpenSky Network',
@@ -101,11 +113,14 @@ export class Aircraft {
     if (this.busy) return;
     this.busy = true;
     const errs = [];
-    for (let k = 0; k < SOURCES.length; k++) {
-      const s = SOURCES[(this.src + k) % SOURCES.length];
+    const list0 = [...userSources(), ...SOURCES];
+    const key0 = list0.map((s) => s.name).join(',');
+    if (key0 !== this.srcKey) { this.srcKey = key0; this.src = 0; }
+    for (let k = 0; k < list0.length; k++) {
+      const s = list0[(this.src + k) % list0.length];
       try {
         const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
-        const r = await fetch(s.url(site.lat, site.lon), { signal: ctl.signal });
+        const r = await fetch(s.url(site.lat, site.lon), { signal: ctl.signal, ...(s.headers ? { headers: s.headers } : {}) });
         clearTimeout(to);
         if (!r.ok) throw new Error(r.status);
         const list = s.parse(await r.json());
@@ -117,7 +132,7 @@ export class Aircraft {
           this.planes.set(a.id, p);
         }
         for (const [id, p] of this.planes) if (now - p.t > 60000) this.planes.delete(id);
-        this.src = (this.src + k) % SOURCES.length;
+        this.src = (this.src + k) % list0.length;
         this.status = `${this.planes.size} avions en vol (${s.name})`; this.errors = null;
         this.source = s.name;
         this.polls = (this.polls || 0) + 1;

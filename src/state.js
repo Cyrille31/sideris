@@ -36,7 +36,7 @@ const DEFAULTS = {
   atmosphere: true,
   iss: true,
   satellites: false,
-  aircraft: false,          // avions en vol (ADS-B, temps réel)
+  aircraft: false, planeProxy: '', planeKey: '', // relais personnel pour les avions ; clé airplanes.live          // avions en vol (ADS-B, temps réel)
   dso: true,                // galaxies, nébuleuses et amas
   dsoNames: false,          // … et leurs noms
   relief: 0,                // 0..1
