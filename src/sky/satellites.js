@@ -51,6 +51,20 @@ export class Satellites {
     return this;
   }
 
+  // ajoute un satellite (TLE reçu à la demande) ; renvoie l'entrée
+  add(txt) {
+    const got = parseTle(txt);
+    if (!got.length) return null;
+    const ex = this.list.find((s) => s.id === got[0].id);
+    if (ex) return ex;
+    const s = got[0]; s.label = NAMED[s.id] || null; s.isIss = s.id === 25544;
+    this.list.push(s);
+    this.group.remove(this.points, this.labels.mesh);
+    this.points.geometry.dispose(); this.points.material.dispose();
+    this.build();
+    return s;
+  }
+
   build() {
     const n = this.list.length;
     this.pos = new Float32Array(n * 3);
@@ -87,7 +101,7 @@ export class Satellites {
     const obs = { latitude: site.lat * Math.PI / 180, longitude: site.lon * Math.PI / 180, height: 0.1 };
     const v = new THREE.Vector3();
     this.list.forEach((s, i) => {
-      const want = (s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && s.label === this.forceName);
+      const want = (s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && (s.label || s.name) === this.forceName);
       let ok = false;
       if (want) {
         const pv = sat.propagate(s.rec, date);

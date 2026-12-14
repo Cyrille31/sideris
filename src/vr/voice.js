@@ -16,6 +16,7 @@ import { CITIES } from '../ui/lists.js';
 
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
+  .replace(/\b(de ?)?zoum/g, (m, d) => (d ? 'dezoom' : 'zoom')).replace(/\bzoo m\b/g, 'zoom') // « zoum » : souvent entendu pour « zoom »
   .replace(/\bmessier\s*(\d+)/g, 'm$1').replace(/\bm\s+(\d+)\b/g, 'm$1')
   .replace(/\s+/g, ' ').trim();
 
@@ -238,6 +239,8 @@ export class Voice {
     this._indexFull = !!(this.app.photos && this.app.photos.tiles);
     const app = this.app, out = [];
     const add = (t, keys, pr = 1) => { for (const k of keys) { const n = norm(k); if (n.length >= 2) out.push({ t, k: n, pr }); } };
+    // tous les satellites chargés (« Spot 5 », « Starlink 1234 »…) ; priorité basse
+    if (app.sats && app.sats.ready) for (const s of app.sats.list) if (!s.label) add(app.satTarget(s), [s.name, `satellite ${s.name}`], 0);
     for (const t of app.searchList('planets')) {
       const extra = { Soleil: ['le soleil'], Lune: ['la lune'], Terre: ['la terre'], 'Station spatiale ISS': ['station spatiale', 'i s s'] }[t.label || t.name] || [];
       add(t, [t.name, t.label || t.name, ...extra]);
@@ -347,6 +350,18 @@ export class Voice {
       if (sys && t.kind === 'body' && t.key && Object.values(MOON_OF).includes(t.key)) t = app.bodyTarget(t.key, true);
       return t;
     };
+    // satellite absent des listes chargées : on demande son orbite à CelesTrak par son nom
+    const satLookup = (rest, act) => {
+      let q = rest.replace(/^(sur|vers|a|au|de|du|le|la|l)\b ?/g, '').replace(/\b(le |du |au )?satellite\b/g, ' ');
+      for (const [w, v] of Object.entries(NUMW)) q = q.replace(new RegExp(`\\b${w}\\b`, 'g'), String(v));
+      q = q.replace(/\s+/g, ' ').trim();
+      if (!q || state.mode !== 'earth') return false;
+      this.say(`Je cherche le satellite « ${q.toUpperCase()} »…`);
+      app.fetchSat(q).then((t) => { if (t) act(t); else this.say(`Je ne trouve pas « ${q} », ni parmi les objets du ciel, ni parmi les satellites.`); })
+        .catch(() => this.say('Catalogue des satellites injoignable.'));
+      return true;
+    };
+    const zoomSat = (t) => this.say(app.holdObject(t, true) ? `Zoom sur ${nm(t)}.` : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`);
     // mode capteurs / mode manuel (2D)
     if (!state.stereo && (/\b(mode|passe|active|utilise|avec)\b.*\bcapteurs?\b/.test(n) || /^capteurs?$/.test(n)) && !/\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b/.test(n)) {
       app.releaseHold(true); app.prevSensors = undefined;
@@ -393,13 +408,17 @@ export class Voice {
       const rest = n.replace(/\b(bloqu\w*|verrouill\w*|fixe|accroche|garde)\b/g, ' ').replace(/\s+/g, ' ').trim();
       const t = rest ? objOf(rest) : null;
       if (t) { this.say(app.holdObject(t) ? `${nm(t)} verrouillé.` : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
+      if (rest && satLookup(rest, (u) => this.say(app.holdObject(u) ? `${nm(u)} verrouillé.` : `${nm(u)} n'est pas visible en ce moment (sous l'horizon).`))) return true;
     }
     // zoom sur Mars : verrouillage puis zoom
     // (où que soit le mot dans la phrase : « fais un zoom sur… », « peux-tu zoomer sur… »)
     let zm = n.match(/\b(?:zoom\w*|grossi\w*|agrandi\w*)(?: (?:sur|vers|a|au|de|du))? (.+)$/);
-    if (zm && num(zm[1]) === null && !/^(avant|arriere|plus|moins|normal|initial|de base|fois|x)\b/.test(zm[1]) && !FEATURES.some(([re]) => re.test(zm[1]))) {
+    if (zm && !/^(\d|(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|vingt|cent|mille)\b)/.test(zm[1]) && !/\b(pourcent|fois)\b/.test(zm[1]) && !/^(avant|arriere|plus|moins|normal|initial|de base|x)\b/.test(zm[1]) && !FEATURES.some(([re]) => re.test(zm[1]))) {
       const t = objOf(zm[1]);
-      if (!t && /^(sur|vers)\b/.test(n.slice(zm.index).replace(/^\S+ /, ''))) { this.say(`Je ne trouve pas « ${zm[1].replace(/^(sur|vers) /, '')} ».`); return true; }
+      if (!t && /^(sur|vers)\b/.test(n.slice(zm.index).replace(/^\S+ /, ''))) {
+        if (satLookup(zm[1], zoomSat)) return true;
+        this.say(`Je ne trouve pas « ${zm[1].replace(/^(sur|vers) /, '')} ».`); return true;
+      }
       if (t) {
         if (!app.holdObject(t, true)) { this.say(`${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
         const d = t.dir();
@@ -410,7 +429,10 @@ export class Voice {
     zm = n.match(/\b(?:cherche\w*|recherche\w*|trouve\w*|ou est|ou se trouve|ou sont|localise\w*|montre(?: moi)?|indique(?: moi)?)(?: moi)? (.+)$/);
     if (zm && !FEATURES.some(([re]) => re.test(zm[1])) && !/\b(jeep|rover|station|base)\b/.test(zm[1])) {
       const t = objOf(zm[1]);
-      if (!t && /^(cherche|recherche|trouve)/.test(n.slice(zm.index))) { this.say(`Je ne trouve pas « ${zm[1]} ».`); return true; }
+      if (!t && /^(cherche|recherche|trouve)/.test(n.slice(zm.index))) {
+        if (satLookup(zm[1], (u) => { const r = app.search(u); this.say(!u.dir() ? `${nm(u)} n'est pas visible en ce moment (sous l'horizon).` : r === 'arrow' ? `${nm(u)} : suivez la flèche.` : `${nm(u)} verrouillé au centre.`); })) return true;
+        this.say(`Je ne trouve pas « ${zm[1]} ».`); return true;
+      }
       if (t) {
         app.closeMenu && app.closeMenu();
         const r = app.search(t);

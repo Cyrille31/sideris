@@ -593,7 +593,7 @@ export class App {
       if (!moon && this.sats.ready) {
         for (const nm of ['ISS', 'Tiangong', 'Hubble']) {
           const s = this.sats.find(nm);
-          if (s) l.push({ name: nm, kind: 'sat', dir: () => s.world, fit: () => null, size: () => 0.01, label: nm === 'ISS' ? 'Station spatiale ISS' : nm });
+          if (s) l.push({ ...this.satTarget(s), label: nm === 'ISS' ? 'Station spatiale ISS' : nm });
         }
       }
       return l;
@@ -800,6 +800,23 @@ export class App {
       this.aimAt(d, n.x, n.y, tanV, asp);
     } else this.manualZoom = this.zoomTarget = z;
     return z;
+  }
+  satTarget(s) { return { name: s.label || s.name, kind: 'sat', dir: () => s.world, fit: () => null, size: () => 0.01 }; }
+  // satellite inconnu : on demande son orbite à CelesTrak par son nom (« Spot 5 »)
+  async fetchSat(q) {
+    if (!this.sats.ready) return null;
+    const r = await fetch(`https://celestrak.org/NORAD/elements/gp.php?NAME=${encodeURIComponent(q)}&FORMAT=tle`);
+    if (!r.ok) return null;
+    const txt = await r.text();
+    const lines = txt.split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length < 3 || !/^1 /.test(lines[1])) return null;
+    // le nom exact d'abord, sinon le premier
+    const N = (x) => x.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    let k = 0;
+    for (let i = 0; i + 2 < lines.length + 1; i += 3) if (N(lines[i]) === N(q)) { k = i; break; }
+    const s = this.sats.add(lines.slice(k, k + 3).join('\n'));
+    if (this.voice) this.voice._index = null;
+    return s ? this.satTarget(s) : null;
   }
   // satellite visé ou verrouillé : sa position est calculée même si la case Satellites / ISS est décochée
   locateSat(name) {
