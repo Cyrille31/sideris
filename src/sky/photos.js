@@ -65,18 +65,18 @@ export class Photos {
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uPhotoB; uniform float uZoom; uniform float uRound; varying vec2 vUv; varying float vVis;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uPhotoB; uniform float uZoomB; uniform float uZoom; uniform float uRound; varying vec2 vUv; varying float vVis;
         void main(){ vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
           // en zoomant, l'objet devient plus lumineux (comme dans un instrument) : les parties faibles surtout
-          float zb = clamp(1.0 + 0.45 * log2(max(uZoom / 1.5, 1.0)), 1.0, 3.5);
+          float zb = clamp(1.0 + 0.45 * log2(max(uZoom / 1.5, 1.0)), 1.0, uZoomB);
           c = c * zb / (1.0 + c * (zb - 1.0) * 0.35);
           // bords adoucis pour que l'image se fonde dans le ciel : en disque estompé (photo isolée)
           // ou juste sur les bords (mosaïque, pour que les photos voisines se raccordent)
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
           if (uRound > 0.5) { float r = length(vUv - 0.5) * 2.0; edge = 1.0 - smoothstep(0.55, 1.0, r); edge *= edge; }
           float k = uPhotoB * vVis;
-          if (uHi > 0.5) k = max(k * 2.0, 1.6); // objet verrouillé : très lumineux, quel que soit le réglage
+          if (uHi > 0.5) k = max(k * 1.5, 1.0); // objet verrouillé : bien visible quel que soit le réglage, sans brûler les détails
           gl_FragColor = vec4(c * k * uAlpha * edge, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));

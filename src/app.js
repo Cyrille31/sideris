@@ -79,7 +79,7 @@ export class App {
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
       const z0 = this.zoom;
       this.zoomBy(Math.exp(-e.deltaY * 0.0015));
-      if (!state.stereo) { this.zoom = this.zoomTarget; if (this.manual2d) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
+      if (!state.stereo) { this.zoom = this.zoomTarget; if (!this.zoomLockedAbout(e.clientX, e.clientY, this.zoom / z0) && this.manual2d) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
       this.fly = null;
     }, { passive: false });
     // pincement : zoom centré entre les deux doigts (le déplacement des doigts fait aussi glisser le ciel)
@@ -88,7 +88,7 @@ export class App {
       this.target = this.target && !this.target.auto ? this.target : null;
       const z0 = this.zoom;
       this.zoomBy(r); this.zoom = this.zoomTarget;
-      if (this.manual2d) this.head.zoomAbout(mx, my, this.zoom / z0);
+      if (!this.zoomLockedAbout(mx, my, this.zoom / z0) && this.manual2d) this.head.zoomAbout(mx, my, this.zoom / z0);
       this.fly = null;
     };
     // objet verrouillé : glisser le doigt déplace l'objet sur l'écran (au lieu de tourner la vue librement)
@@ -96,11 +96,30 @@ export class App {
       const n = this.track && !state.stereo && this.trackNdc;
       if (!n) return false;
       this.trackCenter = false;
-      n.x = THREE.MathUtils.clamp(n.x + (2 * dx) / window.innerWidth, -0.95, 0.95);
-      n.y = THREE.MathUtils.clamp(n.y - (2 * dy) / window.innerHeight, -0.95, 0.95);
+      n.x += (2 * dx) / window.innerWidth; n.y -= (2 * dy) / window.innerHeight;
+      this.clampTrackNdc();
       return true;
     };
     this.head.onDragStart = () => { this.fly = null; this.followSky = false; };
+  }
+
+  // objet verrouillé (2D) : le zoom au doigt ou à la molette se fait autour du point visé, et l'objet
+  // s'écarte d'autant à l'écran — on peut ainsi grossir une partie de l'objet, son centre sortant de l'écran
+  zoomLockedAbout(px, py, k) {
+    const n = this.track && !state.stereo && this.trackNdc;
+    if (!n) return false;
+    const ax = (2 * px) / window.innerWidth - 1, ay = 1 - (2 * py) / window.innerHeight;
+    this.trackCenter = false;
+    n.x = ax + (n.x - ax) * k; n.y = ay + (n.y - ay) * k;
+    this.clampTrackNdc();
+    return true;
+  }
+  // l'objet peut sortir de l'écran, mais reste à moins de 75° du centre de la vue
+  clampTrackNdc() {
+    const n = this.trackNdc; if (!n) return;
+    const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom), asp = window.innerWidth / Math.max(1, window.innerHeight);
+    const tx = n.x * tanV * asp, ty = n.y * tanV, t = Math.hypot(tx, ty), lim = Math.tan(75 * D2R);
+    if (t > lim) { n.x *= lim / t; n.y *= lim / t; }
   }
 
   get simDate() { return new Date(this.simTime); }
@@ -405,6 +424,7 @@ export class App {
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uStarSize.value = state.starSize ?? 0.7;
     skyUniforms.uPhotoB.value = state.photoBright ?? 1;
+    skyUniforms.uZoomB.value = state.photoZoomB ?? 2;
     uGroundA.value = state.groundAlpha ?? 1;
     if (this.realHorizon && this.realHorizon.bMat) this.realHorizon.bMat.opacity = uGroundA.value;
     // sans le sol (ou sol transparent), le ciel sous l'horizon est rendu comme au-dessus
@@ -1023,16 +1043,7 @@ export class App {
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
       this.planes.update(this.simTime, site, !!state.aircraft, this.groundHides(), tanV, window.innerHeight);
       this.planes.uPx.value = pr;
-      // avions : on dit ce qui se passe (nombre d'avions et source, ou pourquoi rien n'arrive)
-      if (!state.aircraft) this._planeMsg = null;
-      else if (this.planes.polls && this.planes.polls !== this._planePolls) {
-        this._planePolls = this.planes.polls;
-        const kind = this.planes.errors ? 'err' : 'ok';
-        if (kind !== this._planeMsg) {
-          this._planeMsg = kind;
-          this.showToast(kind === 'ok' ? `Avions : ${this.planes.status}` : `Avions : ${this.planes.status} — ${this.planes.errors.join(' ; ')}`, kind === 'ok' ? 3000 : 7000);
-        }
-      } else if (state.aircraft && !this.planes.live && this._planeMsg !== 'past') { this._planeMsg = 'past'; this.showToast('Avions : visibles seulement à l\'heure actuelle (bouton Maintenant)', 3500); }
+      // (état des avions : ligne sous la case « Avions » dans ▸ Affichage, plus de message au lancement)
     } else {
       if (this.sats.group) this.sats.group.visible = false;
       this.planes.group.visible = false;

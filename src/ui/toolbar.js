@@ -63,6 +63,7 @@ export class Toolbar {
     this.root.append(this.panel, bar, this.clock);
     document.body.append(this.root);
     this.cursors = new Cursors(app, this);
+    guardSliders();
     // les clics dans la barre ne doivent pas faire tourner le ciel
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
     // toucher le ciel à côté du menu le ferme
@@ -334,6 +335,7 @@ export class Toolbar {
     };
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
     range('Luminosité des photos (nébuleuses, amas, galaxies)', 'photoBright', 0.2, 4, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
+    range('Gain de luminosité des photos en zoomant (×1 : aucun)', 'photoZoomB', 1, 3.5, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
     range('Pas du zoom (« zoom » / « dézoome » à la voix)', 'zoomStep', 1.2, 10, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')} (${Math.round(v * 100)} %)`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
@@ -417,4 +419,27 @@ export class Toolbar {
     }
     if (state.crewChatOn) p.append(claudeKeyField(h, (m) => this.toast(m)));
   }
+}
+
+// jauges des menus au doigt : la valeur ne change que si le doigt glisse le long de la jauge.
+// Un doigt qui passe dessus pour faire défiler le menu (geste vertical), ou un simple toucher, ne la modifie pas.
+function guardSliders() {
+  if (guardSliders.done) return; guardSliders.done = true;
+  let g = null;
+  const isRange = (el) => el && el.tagName === 'INPUT' && el.type === 'range' && !el.closest('#cursors');
+  document.addEventListener('pointerdown', (e) => {
+    g = e.pointerType !== 'mouse' && isRange(e.target) ? { el: e.target, v0: e.target.value, x: e.clientX, y: e.clientY, mode: null } : null;
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!g || g.mode) return;
+    const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+    if (dy > 8 && dy >= dx) { g.mode = 'scroll'; g.el.value = g.v0; }
+    else if (dx > 8) g.mode = 'slide';
+  }, true);
+  const end = () => { if (g && g.mode !== 'slide') g.el.value = g.v0; setTimeout(() => { g = null; }, 0); };
+  document.addEventListener('pointerup', end, true);
+  document.addEventListener('pointercancel', end, true);
+  for (const ev of ['input', 'change']) document.addEventListener(ev, (e) => {
+    if (g && e.target === g.el && g.mode !== 'slide') { g.el.value = g.v0; e.stopImmediatePropagation(); }
+  }, true);
 }

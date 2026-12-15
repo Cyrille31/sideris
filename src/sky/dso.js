@@ -6,7 +6,7 @@ import { radecToLocal } from '../astro.js';
 
 export const GALAXY_TYPES = ['s', 'e', 'i', 'g', 's0', 'sd', 'gg'];
 export const DSO_KIND = (t) => (GALAXY_TYPES.includes(t) ? 'galaxy' : (t === 'oc' || t === 'gc' || t === 'pos') ? 'cluster' : 'nebula');
-const TYPE_ID = (t) => ({ s: 0, s0: 0, sd: 0, g: 0, gg: 0, e: 1, i: 2, oc: 3, gc: 4, pn: 5, snr: 6, rn: 7 }[t] ?? 8); // 8 = émission/formation
+const TYPE_ID = (t) => ({ s: 0, s0: 0, sd: 0, g: 0, gg: 0, e: 1, i: 2, oc: 3, gc: 4, pn: 5, snr: 6, rn: 7, pos: 9 }[t] ?? 8); // 9 = groupe d'étoiles (M40, M73…) : les étoiles suffisent, pas de dessin // 8 = émission/formation
 
 export class DSO {
   async load(base) {
@@ -64,18 +64,21 @@ export class DSO {
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0) + 0.0; // nL -> mag/arcsec² approx
           float vis = clamp((skyMag - sb + 4.5) / 3.5, 0.0, 1.0);
           vis = max(vis, 0.28 * smoothstep(17.0, 19.5, skyMag)); // reste visible sauf en plein jour / ciel urbain
-          vBright = (hi > 0.5 ? max(vis * 2.0, 1.2) : vis * on) * (1.0 - aPhoto); // la vraie photo remplace le dessin
+          vBright = (hi > 0.5 ? max(vis * 2.0, 1.2) : vis * on * uPhotoB) * (1.0 - aPhoto); // la vraie photo remplace le dessin
+          if (aType > 8.5 && hi < 0.5) vBright = 0.0;
           // agrandissement minimal pour rester visible quand on dézoome
           float minAng = 0.006 / uZoom;
           float sx = max(aSz.x, minAng), sy = max(aSz.y, minAng * aSz.y / aSz.x);
           vRatio = aSz.y / aSz.x;
+          // objet plus petit que sa taille d'affichage minimale : même lumière totale, étalée (pas une tache vive)
+          if (hi < 0.5) vBright *= max(aSz.x * aSz.y / (sx * sy), 0.06);
           vec3 p = aC + aE * position.x * sx * 1.6 + aN * position.y * sy * 1.6;
           vQ = position.xy * 1.6; vType = aType; vSeed = aSeed;
           if (on < 0.5) { gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
           gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(normalize(p) * ${(SKY_R * 0.985).toFixed(1)}, 1.0);
         }`,
       fragmentShader: /* glsl */`
-        uniform float uZoom;
+        uniform float uZoom; uniform float uZoomB;
         varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed * 91.7) * 43758.5453); }
         float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -109,7 +112,7 @@ export class DSO {
             col = t == 7 ? vec3(0.55, 0.7, 1.0) : mix(vec3(1.0, 0.35, 0.45), vec3(0.6, 1.0, 0.9), f2 * 0.6 * (t == 6 ? 1.0 : 0.4));
           }
           a *= vBright * 1.7 * (1.0 - smoothstep(1.0, 1.6, r));
-          a *= clamp(1.0 + 0.45 * log2(max(uZoom / 1.5, 1.0)), 1.0, 3.5); // plus lumineux en zoomant
+          a *= clamp(1.0 + 0.45 * log2(max(uZoom / 1.5, 1.0)), 1.0, uZoomB); // plus lumineux en zoomant (réglage)
           if (a < 0.003) discard;
           gl_FragColor = vec4(col * a, 1.0);
         }`,
