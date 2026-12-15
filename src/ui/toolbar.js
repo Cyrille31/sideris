@@ -69,7 +69,17 @@ export class Toolbar {
     // toucher le ciel à côté du menu le ferme
     document.getElementById('view').addEventListener('pointerdown', () => { if (this.open) this.close(); });
     onState(() => { if (this.pauseBtn) this.pauseBtn.textContent = state.paused ? '▶' : '⏸'; });
-    onState(() => { if (this.open && this.open !== 'place' && this.open !== 'search' && !this.panel.contains(document.activeElement)) this.render(); });
+    // un réglage changé ailleurs (voix, curseur…) met le menu ouvert à jour, à la même position de défilement ;
+    // pas pendant qu'un doigt touche le menu (la jauge en cours de glissement serait remplacée)
+    this.touching = false;
+    this.panel.addEventListener('pointerdown', () => { this.touching = true; }, true);
+    const up = () => { if (!this.touching) return; this.touching = false; if (this.pending) { this.pending = false; this.refresh(); } };
+    document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+    onState(() => {
+      if (!this.open || this.open === 'place' || this.open === 'search' || this.panel.contains(document.activeElement)) return;
+      if (this.touching) { this.pending = true; return; }
+      this.refresh();
+    });
     setInterval(() => this.tick(), 250);
   }
 
@@ -84,6 +94,7 @@ export class Toolbar {
     this.panel.classList.remove('hidden');
     this.panel.classList.toggle('atBottom', id === 'time');
     this.render();
+    this.panel.scrollTop = 0; this.panel.scrollLeft = 0; // chaque menu s'ouvre en haut
     if (this.cursors) this.cursors.layout();
   }
 
@@ -96,10 +107,11 @@ export class Toolbar {
     document.querySelectorAll('.tbTimeNow').forEach((t) => { t.textContent = txt; });
   }
 
+  // nouveau rendu du menu ouvert en gardant la position de défilement
+  refresh() { const st = this.panel.scrollTop; this.render(); this.panel.scrollTop = st; }
   render() {
     const p = this.panel;
     p.innerHTML = '';
-    p.scrollTop = 0; p.scrollLeft = 0; // chaque menu s'ouvre en haut (pas à la position de défilement du précédent)
     p.append(h('button', { class: 'tbClose', title: 'Fermer', onclick: () => this.close() }, '✕'));
     this['render_' + this.open](p);
   }
@@ -258,7 +270,7 @@ export class Toolbar {
     p.append(h('p', { class: 'hint' }, 'Choisissez un site d\'alunissage :'));
     const list = h('div', { class: 'tbList' });
     for (const [k, s] of Object.entries(MOON_SITES)) {
-      list.append(h('button', { class: moon && state.moonSite === k ? 'on' : '', onclick: () => { setState({ moonSite: k }); if (moon) app.enterMode('moon'); else app.switchMode('moon'); this.render(); } }, s.name));
+      list.append(h('button', { class: moon && state.moonSite === k ? 'on' : '', onclick: () => { setState({ moonSite: k }); if (moon) app.enterMode('moon'); else app.switchMode('moon'); this.refresh(); } }, s.name));
     }
     p.append(list);
     // ma pièce : la pièce réelle mesurée par la caméra devient un module de la station
@@ -269,15 +281,15 @@ export class Toolbar {
     p.append(h('label', { class: 'chk' }, sunUp, ' Arriver pendant le jour lunaire'));
     if (moon) {
       p.append(h('div', { class: 'row wrap' },
-        h('button', { onclick: () => { app.moon.inRover ? app.moon.exitRover() : (app.moon.walkToRover(), app.moon.enterRover()); this.render(); } }, app.moon && app.moon.inRover ? 'Descendre de la jeep' : '🚙 Monter dans la jeep'),
+        h('button', { onclick: () => { app.moon.inRover ? app.moon.exitRover() : (app.moon.walkToRover(), app.moon.enterRover()); this.refresh(); } }, app.moon && app.moon.inRover ? 'Descendre de la jeep' : '🚙 Monter dans la jeep'),
         h('button', { onclick: () => app.moon.enterStation() }, '🏠 Entrer dans la station'),
         h('button', { onclick: () => app.moon.respawn() }, 'Devant la station'),
-        h('button', { onclick: () => { app.switchMode('earth'); this.render(); } }, '🌍 Revenir sur Terre')));
+        h('button', { onclick: () => { app.switchMode('earth'); this.refresh(); } }, '🌍 Revenir sur Terre')));
       // vitesse du temps : un jour lunaire dure 29,5 jours terrestres
       p.append(h('label', {}, 'Temps sur la Lune (ombres qui s\'allongent, nuit lunaire) :'));
       const sp = h('div', { class: 'row wrap' });
       for (const [v, label] of [[1, 'Réel'], [600, '10 min/s'], [3600, '1 h/s'], [6 * 3600, '6 h/s'], [86400, '1 j/s']]) {
-        sp.append(h('button', { class: Math.abs(state.timeSpeed - v) < 1e-6 && !state.paused ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ timeSpeed: v, paused: false, moonTimeSpeed: v }); this.render(); } }, label));
+        sp.append(h('button', { class: Math.abs(state.timeSpeed - v) < 1e-6 && !state.paused ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ timeSpeed: v, paused: false, moonTimeSpeed: v }); this.refresh(); } }, label));
       }
       sp.append(h('button', { onclick: () => this.goTime('night') }, '🌑 Nuit lunaire'));
       p.append(sp);
@@ -285,7 +297,7 @@ export class Toolbar {
       if (app.moon && app.moon.myRoom) {
         p.append(h('div', { class: 'row wrap' },
           h('button', { onclick: () => { app.enterMyRoom(); this.close(); } }, '🛋 Entrer dans ma pièce'),
-          h('button', { onclick: () => { if (confirm('Effacer la pièce enregistrée ?')) { clearRoom(); app.moon.loadMyRoom(); this.render(); } } }, 'Effacer ma pièce')));
+          h('button', { onclick: () => { if (confirm('Effacer la pièce enregistrée ?')) { clearRoom(); app.moon.loadMyRoom(); this.refresh(); } } }, 'Effacer ma pièce')));
       }
       this.renderCrewChat(p);
     }
