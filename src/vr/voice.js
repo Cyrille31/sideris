@@ -373,6 +373,11 @@ export class Voice {
       }
     }
     if (/\b(je suis au point de depart|point de depart)\b/.test(n) && state.mode === 'moon') { app.enterMyRoom(); return true; }
+    // temps réel (vitesse normale), y compris les transcriptions approchées (« tant réel », « temps réels »…)
+    if (/^(en |le |au |mets? (le )?|remets? (le )?|passe (en |au )?|retour (en |au )?|reviens (en |au )?)?(temps|tant|tan|tps) reel(le)?s?( s il te plait)?$/.test(n)
+      || /\b(vitesse (normale|reelle)|temps normal|vitesse du temps normale)\b/.test(n)) {
+      setState({ timeSpeed: 1, paused: false }); app.timeAnim = null; this.say('Temps réel : le temps passe à vitesse normale.'); return true;
+    }
     // mode capteurs / mode manuel (2D)
     if (!state.stereo && (/\b(mode|passe|active|utilise|avec)\b.*\bcapteurs?\b/.test(n) || /^capteurs?$/.test(n)) && !/\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b/.test(n)) {
       app.releaseHold(true); app.prevSensors = undefined;
@@ -541,6 +546,8 @@ export class Voice {
     if (crew) { this.app.crewChat.talk(crew, alts[0].trim(), (t, ms) => this.onText(t, ms)); return; }
     // jeep / station : seulement si la phrase en parle vraiment
     if (best && /^(roverIn|roverOut|toRover)$/.test(best.name) && !/\b(jeep|rover|voiture|conduir\w*|mont\w*|descend\w*|march\w*|sor\w*|quitt\w*)\b/.test(best.sl.p)) best = null;
+    // « … par seconde » / « … à la seconde » : c'est une vitesse du temps, pas un saut (« avance d'une heure par seconde »)
+    if (best && /^(timeFwd|timeBack)$/.test(best.name) && /\b(par seconde|a la seconde|chaque seconde)\b/.test(best.sl.p)) { best.name = 'speed'; best.score = Math.max(best.score, 0.5); }
     if (!best || best.score < 0.33) { this.say(`Je n'ai pas compris : « ${alts[0]} ». Dites « aide » pour des exemples.`); return; }
     this.run(best.name, best.sl);
   }
