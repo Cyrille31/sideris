@@ -249,9 +249,15 @@ export class Voice {
     for (const t of app.searchList('stars')) add(t, [t.name, 'etoile ' + t.name, ...(ALIAS[t.name] || [])]);
     const venus = app.searchList('planets').find((x) => x.key === 'Venus');
     if (venus) add(venus, ['etoile du berger']);
+    // noms usuels supplémentaires
+    const DSO_ALIAS = { M57: ['nebuleuse de la lyre', 'nebuleuse annulaire', 'nebuleuse annulaire de la lyre', 'nebuleuse de l anneau', 'anneau de la lyre'],
+      M27: ['nebuleuse dumbbell'], M97: ['nebuleuse du hibou'], M1: ['crabe'], M42: ['nebuleuse d orion', 'grande nebuleuse d orion'] };
     for (const t of app.searchList('dso')) {
-      const [id, ...rest] = t.name.split(' ');
+      let [id, ...rest] = t.name.split(' ');
+      // objet connu seulement par sa photo (« Nébuleuse de la Calebasse ») : pas d'identifiant de catalogue en tête
+      if (!/\d/.test(id) && !/^(m|ngc|ic|sh2?|b|cr|mel|abell|ugc|pgc|lbn|ldn|vdb|ced|rcw|gum|lbn)$/i.test(id)) { rest = [id, ...rest]; id = ''; }
       let nm = rest.join(' ');
+      if (DSO_ALIAS[id]) add(t, DSO_ALIAS[id]);
       if (t.alias) { add(t, [t.alias]); }
       if (/^\d/.test(nm)) nm = nm.replace(/^\d+\s*/, ''); // « IC 434 … » : le numéro fait partie de l'identifiant
       if (/^\d/.test(rest[0] || '')) add(t, [`${id} ${rest[0]}`]);

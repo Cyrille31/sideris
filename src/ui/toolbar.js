@@ -64,6 +64,7 @@ export class Toolbar {
     document.body.append(this.root);
     this.cursors = new Cursors(app, this);
     guardSliders();
+    window.addEventListener('popstate', () => { if (this.hist) this.close(true); });
     // les clics dans la barre ne doivent pas faire tourner le ciel
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
     // toucher le ciel à côté du menu le ferme
@@ -84,12 +85,19 @@ export class Toolbar {
   }
 
   show(on) { this.root.classList.toggle('hidden', !on); if (!on) this.close(); }
-  close() { this.open = null; this.panel.classList.add('hidden'); if (this.cursors) this.cursors.layout(); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
+  // bouton « retour » du téléphone : il ferme le menu ouvert au lieu de quitter l'application
+  // (une entrée d'historique est ajoutée à l'ouverture d'un menu, retirée à sa fermeture)
+  pushHist() { if (!this.hist) { this.hist = true; history.pushState({ sideris: 'menu' }, ''); } }
+  close(fromBack = false) {
+    if (this.hist && !fromBack) { this.hist = false; history.back(); }
+    if (fromBack) this.hist = false;
+    this.open = null; this.panel.classList.add('hidden'); if (this.cursors) this.cursors.layout(); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
   // bouton ☰ : menu général (mode, voix, clé Claude, écran d'accueil)
   toggleMenu() { this.toggle('mode'); document.getElementById('exitBtn')?.classList.toggle('on', this.open === 'mode'); }
   toggle(id) {
     if (this.open === id) return this.close();
     this.open = id;
+    this.pushHist();
     this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
     this.panel.classList.remove('hidden');
     this.panel.classList.toggle('atBottom', id === 'time');
@@ -419,7 +427,7 @@ export class Toolbar {
   render_mode(p) {
     const app = this.app;
     p.append(h('h3', {}, 'Menu'));
-    p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { this.close(); this.onHome && this.onHome(); } }, '🏠 Écran d\'accueil (tous les réglages)'),
+    p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { const had = this.hist; this.close(true); this.onHome && this.onHome(had); } }, '🏠 Écran d\'accueil (tous les réglages)'),
       h('button', { onclick: () => this.toggle('moon') }, '🌙 Lune (sites, station, jeep)')));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));

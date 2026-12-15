@@ -143,6 +143,7 @@ async function launch() {
   // date : maintenant au premier lancement, sauf si elle a été réglée dans le bloc « Quand ? »
   if (!running && !timeTouched) { app.setNow(); setState({ paused: false, timeSpeed: 1 }); }
   $('launcher').classList.add('hidden');
+  if (homeHist) { homeHist = false; history.back(); }
   toolbar && toolbar.show(!state.stereo);
   $('exitBtn').style.display = 'block';
   await app.enterMode(state.mode);
@@ -158,7 +159,19 @@ onState((patch) => {
   if ('stereo' in patch && app.renderer) app.resize();
 });
 
-function showLauncher() {
+// bouton « retour » du téléphone sur l'écran d'accueil ouvert depuis le ciel : on revient au ciel
+let homeHist = false;
+window.addEventListener('popstate', () => {
+  if (!homeHist) return;
+  homeHist = false;
+  if (running && !$('launcher').classList.contains('hidden')) {
+    $('launcher').classList.add('hidden');
+    toolbar && toolbar.show(!state.stereo);
+    $('exitBtn').style.display = 'block';
+  }
+});
+function showLauncher(reuse = false) {
+  if (running && !homeHist) { homeHist = true; if (!reuse) history.pushState({ sideris: 'home' }, ''); }
   toolbar && toolbar.show(false);
   fillBlocks();
   $('launcher').classList.remove('hidden');
@@ -193,7 +206,7 @@ $('timeBox').addEventListener('change', () => { timeTouched = true; }, true);
 app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'; }).then(() => {
   fillSearch();
   toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
-  toolbar.onHome = () => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(); };
+  toolbar.onHome = (had) => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(had); };
   fillBlocks();
   $('go').disabled = false;
   $('go').textContent = 'Lancer';
