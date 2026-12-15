@@ -49,6 +49,7 @@ const FEATURES = [
   [/planetes/, 'planets', 'les planètes'],
   [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
+  [/noms? des satellites/, 'satNames', 'les noms des satellites'],
   [/satellites/, 'satellites', 'les satellites'],
   [/\bavions?\b|\btrafic aerien\b|\bvols?\b/, 'aircraft', 'les avions'],
   [/noms? des (galaxies|nebuleuses|objets)/, 'dsoNames', 'les noms des galaxies et nébuleuses'],

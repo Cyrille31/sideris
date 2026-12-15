@@ -785,7 +785,8 @@ export class App {
     if (!this.sats.ready) return `Satellites : ${this.sats.status}`;
     if (this.satHide === 'date') return 'Masqués : seulement à moins d’un mois de la date actuelle (bouton Maintenant).';
     if (this.satHide === 'fast') return 'Masqués pendant que le temps défile vite.';
-    return `${this.sats.list.length} satellites (CelesTrak).`;
+    const up = this.sats.nUp ?? 0, lit = this.sats.nLit ?? 0;
+    return `${this.sats.list.length} satellites brillants (CelesTrak) : ${up} au-dessus de l'horizon, dont ${lit} éclairés par le Soleil (les autres, dans l'ombre de la Terre, sont invisibles à l'œil : points ternes). Le soir et le matin, peu après le coucher ou avant le lever du Soleil, il y en a le plus.`;
   }
   planesNote() {
     if (!this.planes.live) return 'Masqués : seulement à l’heure actuelle (bouton Maintenant).';
@@ -1051,7 +1052,7 @@ export class App {
       if (!fast) this._fastSatMsg = null;
       const so = this.heldObject() || this.target;
       this.sats.forceName = so && so.kind === 'sat' && !fast ? so.name : null;
-      this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0 });
+      this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0, names: !!state.satNames });
       if (this.sats.uPx) this.sats.uPx.value = pr;
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
       this.planes.update(this.simTime, site, !!state.aircraft, this.groundHides(), tanV, window.innerHeight);

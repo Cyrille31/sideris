@@ -19,6 +19,12 @@ function parseTle(txt) {
   return out;
 }
 
+// « COSMOS 2084 » → « Cosmos 2084 », « SL-16 R/B » → « SL-16 (étage de fusée) »
+function prettyName(n) {
+  return n.replace(/\s+R\/B$/, ' (étage de fusée)').replace(/\s+DEB$/, ' (débris)')
+    .replace(/\b([A-Z])([A-Z]{3,})\b/g, (m, a, b) => a + b.toLowerCase());
+}
+
 export class Satellites {
   constructor() {
     this.group = new THREE.Group();
@@ -86,20 +92,21 @@ export class Satellites {
     }));
     this.points.renderOrder = 8; this.points.frustumCulled = false;
     this.group.add(this.points);
-    const named = this.list.map((s, i) => ({ s, i })).filter((x) => x.s.label);
-    this.labelIdx = named.map((x) => x.i);
-    this.labels = new LabelSet(named.map((x) => ({ text: x.s.label, color: '#8cff9a', cat: x.s.isIss ? 0 : 1, pos: new THREE.Vector3(), offset: [10, 6] })), { renderOrder: 9 });
+    // une étiquette par satellite : ISS, Tiangong, Hubble toujours ; les autres avec « Noms des satellites »
+    this.labelIdx = this.list.map((s, i) => i);
+    this.labels = new LabelSet(this.list.map((s) => ({ text: s.label || prettyName(s.name), color: s.label ? '#8cff9a' : '#9fd4ff', cat: s.isIss ? 0 : 1, pos: new THREE.Vector3(), offset: [9, 5] })), { renderOrder: 9 });
     this.group.add(this.labels.mesh);
   }
 
   // site: {lat, lon} ; sunEqj: vecteur unitaire Soleil (approx. TEME) ; showIss / showAll
-  update(date, site, sunDirEcef, { showIss, showAll, sunAlt }) {
+  update(date, site, sunDirEcef, { showIss, showAll, sunAlt, names = false }) {
     if (!this.ready) return;
     this.group.visible = showIss || showAll || !!this.forceName;
     if (!this.group.visible) return;
     const gmst = sat.gstime(date);
     const obs = { latitude: site.lat * Math.PI / 180, longitude: site.lon * Math.PI / 180, height: 0.1 };
     const v = new THREE.Vector3();
+    this.nUp = 0; this.nLit = 0;
     this.list.forEach((s, i) => {
       const want = (s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && (s.label || s.name) === this.forceName);
       let ok = false;
@@ -123,7 +130,8 @@ export class Satellites {
             const c = s.isIss ? [1, 1, 0.55] : s.label ? [0.6, 1, 0.65] : [0.55, 0.85, 1];
             const k = lit ? 1 : 0.35;
             this.col.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
-            this.size[i] = s.isIss ? 11 : s.label ? 8 : 5;
+            this.size[i] = s.isIss ? 11 : s.label ? 8 : lit ? 7 : 5;
+            if (!s.isIss) { this.nUp++; if (lit) this.nLit++; }
           }
         }
       }
@@ -131,7 +139,7 @@ export class Satellites {
     });
     this.labelIdx.forEach((idx, j) => {
       const s = this.list[idx];
-      const vis = this.size[idx] > 0;
+      const vis = this.size[idx] > 0 && (!!s.label || (names && s.lit) || (this.forceName && s.name === this.forceName));
       this.labels.setVisible(j, vis);
       if (vis) this.labels.setPos(j, v.fromArray(this.pos, idx * 3));
     });

@@ -11,5 +11,5 @@ export const TOGGLES = [
   ['constLines', 'Lignes des constellations'], ['constArt', 'Dessins des constellations'], ['constNames', 'Noms des constellations'],
   ['starNames', "Noms des étoiles"], ['gridEq', 'Grille équatoriale (pôles)'], ['gridAz', 'Grille azimutale (zénith)'],
   ['ecliptic', "Plan de l'écliptique"], ['milkyWay', 'Voie lactée'], ['planets', 'Planètes'], ['ground', 'Sol (la Terre)'], ['hills', "Relief à l'horizon"],
-  ['atmosphere', 'Atmosphère'], ['iss', 'Station spatiale (ISS)'], ['satellites', 'Satellites'], ['aircraft', 'Avions (temps réel)'], ['dso', 'Galaxies, nébuleuses et amas'], ['dsoNames', 'Noms des galaxies et nébuleuses'],
+  ['atmosphere', 'Atmosphère'], ['iss', 'Station spatiale (ISS)'], ['satellites', 'Satellites'], ['satNames', 'Noms des satellites'], ['aircraft', 'Avions (temps réel)'], ['dso', 'Galaxies, nébuleuses et amas'], ['dsoNames', 'Noms des galaxies et nébuleuses'],
 ];
