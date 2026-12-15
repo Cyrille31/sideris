@@ -786,7 +786,9 @@ export class App {
     if (this.satHide === 'date') return 'Masqués : seulement à moins d’un mois de la date actuelle (bouton Maintenant).';
     if (this.satHide === 'fast') return 'Masqués pendant que le temps défile vite.';
     const up = this.sats.nUp ?? 0, lit = this.sats.nLit ?? 0;
-    return `${this.sats.list.length} satellites brillants (CelesTrak) : ${up} au-dessus de l'horizon, dont ${lit} éclairés par le Soleil (les autres, dans l'ombre de la Terre, sont invisibles à l'œil : points ternes). Le soir et le matin, peu après le coucher ou avant le lever du Soleil, il y en a le plus.`;
+    const sl = this.sats.groups.starlink;
+    const slTxt = !state.starlink ? '' : sl === 'loading' || sl === undefined ? ' Starlink : chargement…' : sl === 'error' ? ' Starlink : données indisponibles.' : '';
+    return `${this.sats.list.length - (typeof sl === 'number' ? sl : 0)} satellites brillants${typeof sl === 'number' && state.starlink ? ` + ${sl} Starlink` : ''} (CelesTrak) : ${up} au-dessus de l'horizon, dont ${lit} éclairés par le Soleil (les autres, dans l'ombre de la Terre, sont invisibles à l'œil : points ternes). Le soir et le matin, peu après le coucher ou avant le lever du Soleil, il y en a le plus.${slTxt}`;
   }
   planesNote() {
     if (!this.planes.live) return 'Masqués : seulement à l’heure actuelle (bouton Maintenant).';
@@ -1052,7 +1054,8 @@ export class App {
       if (!fast) this._fastSatMsg = null;
       const so = this.heldObject() || this.target;
       this.sats.forceName = so && so.kind === 'sat' && !fast ? so.name : null;
-      this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0, names: !!state.satNames });
+      this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0, names: !!state.satNames, starlink: !!state.starlink && !fast });
+      if (state.starlink && this.sats.ready && !this.sats.groups.starlink) this.sats.loadGroup('starlink').then(() => { this.toolbar && this.toolbar.open === 'view' && this.toolbar.refresh(); });
       if (this.sats.uPx) this.sats.uPx.value = pr;
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
       this.planes.update(this.simTime, site, !!state.aircraft, this.groundHides(), tanV, window.innerHeight);
@@ -1602,9 +1605,9 @@ export class App {
           return [`Magnitude ${fmt(bb.mag)} · ${dist}`, `Diamètre apparent ${diam > 120 ? fmt(diam / 60, 1) + '′' : fmt(diam, 1) + '″'}${key !== 'Sun' ? ` · éclairée à ${ill} %` : ''}`];
         } }, dir, Math.min(b.mag, 6), b.angRadius);
     }
-    if (state.mode === 'earth' && this.sats.ready && (state.iss || state.satellites)) {
+    if (state.mode === 'earth' && this.sats.ready && (state.iss || state.satellites || state.starlink)) {
       for (const sat of this.sats.list) {
-        if (!sat.world || !(sat.isIss ? state.iss : state.satellites)) continue;
+        if (!sat.world || !(sat.isIss ? state.iss : sat.extra ? state.starlink : state.satellites)) continue;
         consider({ kind: 'sat', name: sat.label || sat.name, dir: () => sat.world, radius: () => 0.004,
           details: () => [`Satellite artificiel${sat.lit ? ' éclairé' : " dans l'ombre de la Terre"}`, sat.range ? `À ${fmt(sat.range, 0)} km` : ''] }, sat.world, sat.isIss ? -2 : 4, 0);
       }

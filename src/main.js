@@ -206,6 +206,7 @@ $('timeBox').addEventListener('change', () => { timeTouched = true; }, true);
 app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'; }).then(() => {
   fillSearch();
   toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
+  app.toolbar = toolbar;
   toolbar.onHome = (had) => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(had); };
   fillBlocks();
   $('go').disabled = false;

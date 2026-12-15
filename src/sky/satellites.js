@@ -29,6 +29,7 @@ export class Satellites {
   constructor() {
     this.group = new THREE.Group();
     this.list = [];
+    this.groups = {};
     this.status = 'chargement…';
     this.ready = false;
   }
@@ -93,50 +94,106 @@ export class Satellites {
     this.points.renderOrder = 8; this.points.frustumCulled = false;
     this.group.add(this.points);
     // une étiquette par satellite : ISS, Tiangong, Hubble toujours ; les autres avec « Noms des satellites »
-    this.labelIdx = this.list.map((s, i) => i);
-    this.labels = new LabelSet(this.list.map((s) => ({ text: s.label || prettyName(s.name), color: s.label ? '#8cff9a' : '#9fd4ff', cat: s.isIss ? 0 : 1, pos: new THREE.Vector3(), offset: [9, 5] })), { renderOrder: 9 });
+    this.labelIdx = this.list.map((s, i) => i).filter((i) => !this.list[i].extra);
+    this.labels = new LabelSet(this.labelIdx.map((i) => this.list[i]).map((s) => ({ text: s.label || prettyName(s.name), color: s.label ? '#8cff9a' : '#9fd4ff', cat: s.isIss ? 0 : 1, pos: new THREE.Vector3(), offset: [9, 5] })), { renderOrder: 9 });
     this.group.add(this.labels.mesh);
   }
 
-  // site: {lat, lon} ; sunEqj: vecteur unitaire Soleil (approx. TEME) ; showIss / showAll
-  update(date, site, sunDirEcef, { showIss, showAll, sunAlt, names = false }) {
+  // liste supplémentaire (Starlink…) chargée à la demande ; gardée 12 h sur l'appareil
+  async loadGroup(key) {
+    if (this.groups[key]) return this.groups[key];
+    this.groups[key] = 'loading';
+    const CK = 'sideris.tle.' + key;
+    let txt = null;
+    try { const c = JSON.parse(localStorage.getItem(CK) || 'null'); if (c && Date.now() - c.t < 12 * 3600e3) txt = c.txt; } catch (e) { /* ignore */ }
+    if (!txt) {
+      try {
+        const r = await fetch(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${key}&FORMAT=tle`);
+        if (!r.ok) throw new Error(r.status);
+        txt = await r.text();
+        try { localStorage.setItem(CK, JSON.stringify({ t: Date.now(), txt })); } catch (e) { /* trop gros : pas de cache */ }
+      } catch (e) {
+        try { const c = JSON.parse(localStorage.getItem(CK) || 'null'); if (c) txt = c.txt; } catch (e2) { /* ignore */ }
+      }
+    }
+    if (!txt) { this.groups[key] = 'error'; return 'error'; }
+    const have = new Set(this.list.map((x) => x.id));
+    let n = 0;
+    for (const x of parseTle(txt)) { if (have.has(x.id)) continue; x.label = null; x.isIss = false; x.extra = key; this.list.push(x); n++; }
+    this.group.remove(this.points, this.labels.mesh);
+    this.points.geometry.dispose(); this.points.material.dispose();
+    this.build();
+    this.groups[key] = n;
+    return n;
+  }
+
+  // site: {lat, lon} ; sunDirEcef : direction du Soleil (repère terrestre)
+  // Beaucoup de satellites (Starlink) : chacun est recalculé (SGP4) à tour de rôle, quelques centaines par image,
+  // et sa position est prolongée en ligne droite entre deux calculs (écart négligeable sur une seconde).
+  update(date, site, sunDirEcef, { showIss, showAll, sunAlt, names = false, starlink = false }) {
     if (!this.ready) return;
-    this.group.visible = showIss || showAll || !!this.forceName;
+    this.group.visible = showIss || showAll || starlink || !!this.forceName;
     if (!this.group.visible) return;
+    const t = date.getTime();
     const gmst = sat.gstime(date);
     const obs = { latitude: site.lat * Math.PI / 180, longitude: site.lon * Math.PI / 180, height: 0.1 };
     const v = new THREE.Vector3();
+    const siteKey = `${site.lat},${site.lon}`;
+    if (siteKey !== this.siteKey) { this.siteKey = siteKey; for (const x of this.list) x.t0 = null; }
+    const big = this.list.length > 400;
+    let budget = big ? 350 : Infinity;
+    const n = this.list.length;
+    if (this.rr === undefined || this.rr >= n) this.rr = 0;
+    // recalcul exact : prioritaire pour les satellites jamais calculés ou trop anciens (saut de temps)
+    const refresh = (x) => {
+      const pv = sat.propagate(x.rec, date);
+      if (!pv || !pv.position || typeof pv.position === 'boolean') { x.t0 = t; x.bad = true; return; }
+      const d2 = new Date(t + 1000), pv2 = sat.propagate(x.rec, d2);
+      const e1 = sat.eciToEcf(pv.position, gmst);
+      const e2 = pv2 && pv2.position && typeof pv2.position !== 'boolean' ? sat.eciToEcf(pv2.position, sat.gstime(d2)) : e1;
+      x.p0 = e1; x.v0 = { x: e2.x - e1.x, y: e2.y - e1.y, z: e2.z - e1.z }; x.t0 = t; x.bad = false;
+    };
+    const ecf = { x: 0, y: 0, z: 0 };
+    let last = -1;
     this.nUp = 0; this.nLit = 0;
-    this.list.forEach((s, i) => {
-      const want = (s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && (s.label || s.name) === this.forceName);
+    for (let k = 0; k < n; k++) {
+      const i = big ? (this.rr + k) % n : k;
+      const s = this.list[i];
+      const want = s.extra ? starlink : ((s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && (s.label || s.name) === this.forceName));
       let ok = false;
       if (want) {
-        const pv = sat.propagate(s.rec, date);
-        if (pv && pv.position && typeof pv.position !== 'boolean') {
-          const ecf = sat.eciToEcf(pv.position, gmst);
+        const stale = s.t0 == null || Math.abs(t - s.t0) > 4000;
+        // satellites brillants : calcul exact à chaque image ; Starlink : à tour de rôle
+        if (!big || !s.extra) refresh(s);
+        else if (stale && budget > 0) { refresh(s); budget--; last = i; }
+        if (s.t0 != null && !s.bad && Math.abs(t - s.t0) <= 4000) {
+          const dt = (t - s.t0) / 1000;
+          ecf.x = s.p0.x + s.v0.x * dt; ecf.y = s.p0.y + s.v0.y * dt; ecf.z = s.p0.z + s.v0.z * dt;
           const la = sat.ecfToLookAngles(obs, ecf);
           s.alt = la.elevation; s.az = la.azimuth; s.range = la.rangeSat;
           if (la.elevation > -0.02) {
             ok = true;
             const ce = Math.cos(la.elevation);
-            v.set(Math.sin(la.azimuth) * ce, Math.sin(la.elevation), -Math.cos(la.azimuth) * ce).multiplyScalar(800);
-            v.toArray(this.pos, i * 3);
-            s.world = v.clone().normalize();
+            v.set(Math.sin(la.azimuth) * ce, Math.sin(la.elevation), -Math.cos(la.azimuth) * ce);
+            (s.world || (s.world = new THREE.Vector3())).copy(v);
+            v.multiplyScalar(800).toArray(this.pos, i * 3);
             // ombre de la Terre (cylindrique)
-            const r = ecf; const d = r.x * sunDirEcef.x + r.y * sunDirEcef.y + r.z * sunDirEcef.z;
-            const perp = Math.sqrt(Math.max(0, r.x * r.x + r.y * r.y + r.z * r.z - d * d));
+            const d = ecf.x * sunDirEcef.x + ecf.y * sunDirEcef.y + ecf.z * sunDirEcef.z;
+            const perp = Math.sqrt(Math.max(0, ecf.x * ecf.x + ecf.y * ecf.y + ecf.z * ecf.z - d * d));
             const lit = !(d < 0 && perp < 6371);
             s.lit = lit;
-            const c = s.isIss ? [1, 1, 0.55] : s.label ? [0.6, 1, 0.65] : [0.55, 0.85, 1];
-            const k = lit ? 1 : 0.35;
-            this.col.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
-            this.size[i] = s.isIss ? 11 : s.label ? 8 : lit ? 7 : 5;
+            const c = s.isIss ? [1, 1, 0.55] : s.label ? [0.6, 1, 0.65] : s.extra ? [0.85, 0.8, 1] : [0.55, 0.85, 1];
+            const kk = lit ? 1 : 0.35;
+            this.col[i * 3] = c[0] * kk; this.col[i * 3 + 1] = c[1] * kk; this.col[i * 3 + 2] = c[2] * kk;
+            this.size[i] = s.isIss ? 11 : s.label ? 8 : s.extra ? (lit ? 5 : 3) : lit ? 7 : 5;
             if (!s.isIss) { this.nUp++; if (lit) this.nLit++; }
           }
         }
       }
       if (!ok) { this.size[i] = 0; s.world = null; }
-    });
+    }
+    // satellites recalculés à tour de rôle : on avance pour l'image suivante
+    if (big && last >= 0) this.rr = (last + 1) % n;
     this.labelIdx.forEach((idx, j) => {
       const s = this.list[idx];
       const vis = this.size[idx] > 0 && (!!s.label || (names && s.lit) || (this.forceName && s.name === this.forceName));

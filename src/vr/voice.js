@@ -50,6 +50,7 @@ const FEATURES = [
   [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/noms? des satellites/, 'satNames', 'les noms des satellites'],
+  [/starlink|star link/, 'starlink', 'les satellites Starlink'],
   [/satellites/, 'satellites', 'les satellites'],
   [/\bavions?\b|\btrafic aerien\b|\bvols?\b/, 'aircraft', 'les avions'],
   [/noms? des (galaxies|nebuleuses|objets)/, 'dsoNames', 'les noms des galaxies et nébuleuses'],
@@ -241,7 +242,7 @@ export class Voice {
     const app = this.app, out = [];
     const add = (t, keys, pr = 1) => { for (const k of keys) { const n = norm(k); if (n.length >= 2) out.push({ t, k: n, pr }); } };
     // tous les satellites chargés (« Spot 5 », « Starlink 1234 »…) ; priorité basse
-    if (app.sats && app.sats.ready) for (const s of app.sats.list) if (!s.label) add(app.satTarget(s), [s.name, `satellite ${s.name}`], 0);
+    if (app.sats && app.sats.ready) for (const s of app.sats.list) if (!s.label && !s.extra) add(app.satTarget(s), [s.name, `satellite ${s.name}`], 0);
     for (const t of app.searchList('planets')) {
       const extra = { Soleil: ['le soleil'], Lune: ['la lune'], Terre: ['la terre'], 'Station spatiale ISS': ['station spatiale', 'i s s'] }[t.label || t.name] || [];
       add(t, [t.name, t.label || t.name, ...extra]);
