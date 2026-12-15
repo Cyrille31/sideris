@@ -175,6 +175,17 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launcher').classList.contains('hidden')) showLauncher(); });
 
 $('version').textContent = $('version2').textContent = __APP_VERSION__;
+// page restée en cache dans le navigateur : si une version plus récente est publiée, on recharge
+// (une seule fois, avec une adresse neuve pour contourner le cache)
+fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {
+  if (!v || !v.version || v.version === __APP_VERSION__) return;
+  const newer = v.version.split('.').map(Number).reduce((c, n, i) => c || Math.sign(n - (+__APP_VERSION__.split('.')[i] || 0)), 0) > 0;
+  if (!newer) return;
+  const u = new URL(location.href);
+  if (u.searchParams.get('v') === v.version) { toast(`Version ${v.version} publiée, mais le navigateur affiche encore la ${__APP_VERSION__} : rechargez la page.`, 8000); return; }
+  u.searchParams.set('v', v.version);
+  location.replace(u.toString());
+}).catch(() => {});
 setupForm();
 setupBlocks();
 $('timeBox').addEventListener('pointerdown', () => { timeTouched = true; }, true);
