@@ -107,7 +107,11 @@ export class Cursors {
   // emplacement des poignées : on évite le bouton ☰, le zoom (en haut) et la barre de boutons (en bas)
   layout() {
     const shown = !this.toolbar.root.classList.contains('hidden');
-    const tbH = this.toolbar.root.offsetHeight || 120;
+    // hauteur occupée en bas : barre de boutons, ou menu ouvert posé en bas (Temps) qui la recouvre
+    let top = this.toolbar.root.getBoundingClientRect().top;
+    const pn = this.toolbar.panel;
+    if (shown && pn && !pn.classList.contains('hidden')) top = Math.min(top, pn.getBoundingClientRect().top);
+    const tbH = Math.max(0, window.innerHeight - top) || 120;
     for (const [side] of SIDES) {
       const { track, knob } = this.els[side];
       const p = this.params[this.key(side)];

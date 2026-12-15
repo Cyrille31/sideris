@@ -74,7 +74,7 @@ export class Toolbar {
   }
 
   show(on) { this.root.classList.toggle('hidden', !on); if (!on) this.close(); }
-  close() { this.open = null; this.panel.classList.add('hidden'); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
+  close() { this.open = null; this.panel.classList.add('hidden'); if (this.cursors) this.cursors.layout(); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
   // bouton ☰ : menu général (mode, voix, clé Claude, écran d'accueil)
   toggleMenu() { this.toggle('mode'); document.getElementById('exitBtn')?.classList.toggle('on', this.open === 'mode'); }
   toggle(id) {
@@ -84,6 +84,7 @@ export class Toolbar {
     this.panel.classList.remove('hidden');
     this.panel.classList.toggle('atBottom', id === 'time');
     this.render();
+    if (this.cursors) this.cursors.layout();
   }
 
   tick() {
