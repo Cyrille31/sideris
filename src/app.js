@@ -627,7 +627,7 @@ export class App {
     if (cat === 'dso') {
       const l = this.dso.list.map((o) => ({
         name: o.name ? `${o.id} ${o.name}` : o.id, label: o.name ? `${o.id}\n${o.name}` : o.id, kind: 'dso',
-        dir: () => this.sky.localToWorldDir(o.local), fit: () => Math.max(o.angSize * 1.3, 0.004), size: () => o.angSize / 2,
+        dir: () => this.sky.localToWorldDir(o.local), fit: () => Math.max(o.angSize * 1.3, 2e-5), size: () => o.angSize / 2,
       }));
       // noms usuels absents du catalogue
       const EXTRA = { 'NGC 2244': 'Nébuleuse de la Rosette', 'IC 1805': 'Nébuleuse du Cœur', 'IC 1848': "Nébuleuse de l'Âme", 'NGC 7000': "Nébuleuse de l'Amérique du Nord", 'IC 5070': 'Nébuleuse du Pélican' };
@@ -647,7 +647,7 @@ export class App {
           const c = ts.reduce((a, t) => a.add(t.center), new THREE.Vector3()).normalize();
           const r = Math.max(...ts.map((t) => t.center.angleTo(c) + t.radius));
           l.push({ name: nm ? `${id} ${nm}` : id, label: nm ? `${id}\n${nm}` : id, kind: 'dso', photo: true,
-            dir: () => this.sky.localToWorldDir(c), fit: () => Math.max(r * 2 * 1.1, 0.004), size: () => r });
+            dir: () => this.sky.localToWorldDir(c), fit: () => Math.max(r * 2 * 1.1, 2e-5), size: () => r });
         }
       }
       for (const x of l) { const id = x.name.split(' ').slice(0, 2).join(' '); const al = EXTRA[id]; if (al && !x.name.includes(al)) x.alias = al; }
@@ -667,6 +667,19 @@ export class App {
   // ---------- élément bloqué (voix : « bloque l'élément pointé », « zoome sur l'élément bloqué », « dézoome ») ----------
   // en 2D manuel : il reste à sa place sur l'écran (this.track) ; avec les capteurs : il reste au centre (this.holdObj)
   pointedObject() { return this.hoverObj || this.selected || this.pickHover(null, 4); }
+  // cadrage d'un objet pour « zoom sur… » : celui de la recherche ; pour un objet pointé ou verrouillé
+  // (qui n'en a pas toujours), on retrouve l'objet de la recherche au même endroit du ciel
+  fitOf(o) {
+    if (o.fit) { const f = o.fit(); if (f) return f; }
+    const d = o.dir && o.dir(); if (!d) return null;
+    let best = null, ba = 5e-5;
+    for (const t of this.allTargets || []) {
+      if (!t.fit || t.kind === 'const' || t.kind === 'star') continue;
+      const td = t.dir && t.dir(); if (!td) continue;
+      const a = td.angleTo(d); if (a < ba) { ba = a; best = t; }
+    }
+    return best ? best.fit() : null;
+  }
   // un objet de recherche (bodyTarget…) n'a pas toujours ce qu'il faut pour l'étiquette : on complète
   asHover(t) {
     if (t.details && t.radius) return t;
@@ -707,7 +720,7 @@ export class App {
     this.showcase = null; this.lockFromSearch = false;
     let zFit = null;
     if (zoomFit) {
-      const f = o.fit ? o.fit() : null;
+      const f = this.fitOf(o);
       const ang = f && f > 1e-7 ? f : 0;
       zFit = ang ? THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / ang, 0.35, this.maxZoom()) : Math.min(this.maxZoom(), this.manualZoom * 8);
       if (this.lockZoom0 == null) this.lockZoom0 = this.manualZoom;
@@ -1504,7 +1517,7 @@ export class App {
     if (this.dwellT < 2.0) return;
     const r = o.radius();
     this.target = { name: o.name, kind: o.kind, auto: true, dir: o.dir, size: () => o.radius(),
-      fit: () => (o.key === 'Jupiter' ? this.bodyTarget('Jupiter').fit() : Math.max(o.radius() * 2 * (o.key === 'Saturn' ? 2.6 : 1.4), 0.004)) };
+      fit: () => this.bodyTarget(o.key).fit() }; // même cadrage que « zoom sur Saturne »
     void r;
     this.locked = false; this.autoArmed = false;
     this.dwellObj = null; this.dwellT = 0;
