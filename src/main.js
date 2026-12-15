@@ -1,10 +1,9 @@
 // Point d'entrée : menu de lancement puis vision VR.
 import { App } from './app.js';
-import { state, setState, onState, MOON_SITES, MAX_STARS_STEPS } from './state.js';
+import { state, setState, onState, MOON_SITES } from './state.js';
 import { HeadTracker } from './vr/head.js';
 import { ARTracker } from './vr/artrack.js';
 
-import { CITIES, TOGGLES } from './ui/lists.js';
 import { Toolbar, claudeKeyField } from './ui/toolbar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,46 +16,6 @@ function toast(msg, ms = 3000) {
 }
 
 function setupForm() {
-  const city = $('city');
-  city.innerHTML = '<option value="">— personnalisé —</option>' + CITIES.map(([n], i) => `<option value="${i}">${n}</option>`).join('');
-  const ci = CITIES.findIndex(([n]) => n === state.placeName);
-  city.value = ci >= 0 ? String(ci) : '';
-  city.onchange = () => { const c = CITIES[+city.value]; if (c) { setState({ placeName: c[0], lat: c[1], lon: c[2] }); $('lat').value = c[1]; $('lon').value = c[2]; } };
-  $('lat').value = state.lat; $('lon').value = state.lon;
-  $('lat').onchange = $('lon').onchange = () => { setState({ lat: +$('lat').value, lon: +$('lon').value, placeName: 'Position personnalisée' }); city.value = ''; };
-  $('geoloc').onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition((p) => {
-    setState({ lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4), placeName: 'Ma position' });
-    $('lat').value = state.lat; $('lon').value = state.lon; city.value = '';
-  }, () => toast('Position indisponible'));
-  // lieu tapé librement : coordonnées ou recherche OpenStreetMap (Nominatim)
-  const placeRes = $('placeRes');
-  const pickPlace = (lat, lon, name) => {
-    setState({ lat: +(+lat).toFixed(4), lon: +(+lon).toFixed(4), placeName: name });
-    $('lat').value = state.lat; $('lon').value = state.lon; city.value = '';
-    placeRes.innerHTML = ''; $('placeQ').value = name;
-  };
-  const placeSearch = async () => {
-    const text = $('placeQ').value.trim();
-    placeRes.innerHTML = '';
-    if (!text) return;
-    const c = text.replace(/[°NnEe]/g, ' ').match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[;, ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
-    if (c) { const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.'); if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return pickPlace(la, lo, `${la}°, ${lo}°`); }
-    placeRes.textContent = 'Recherche…';
-    try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=${encodeURIComponent(text)}`);
-      const js = await r.json();
-      placeRes.innerHTML = '';
-      if (!js.length) { placeRes.textContent = 'Aucun lieu trouvé.'; return; }
-      for (const x of js) {
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = x.display_name;
-        b.onclick = () => pickPlace(x.lat, x.lon, x.display_name.split(',')[0]);
-        placeRes.append(b);
-      }
-    } catch (e) { placeRes.textContent = 'Recherche en ligne indisponible.'; }
-  };
-  $('placeGo').onclick = placeSearch;
-  $('placeQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); placeSearch(); } });
-  if (state.placeName && ci < 0) $('placeQ').value = state.placeName;
   $('moonSite').innerHTML = Object.entries(MOON_SITES).map(([k, s]) => `<option value="${k}">${s.name}</option>`).join('');
   $('moonSite').value = state.moonSite;
   $('moonSite').onchange = () => setState({ moonSite: $('moonSite').value });
@@ -69,38 +28,17 @@ function setupForm() {
       btns.forEach((b) => b.classList.toggle('on', b.dataset[attr] === state[key]));
       $('earthPlace').style.display = state.mode === 'earth' ? '' : 'none';
       $('moonPlace').style.display = state.mode === 'moon' ? '' : 'none';
-      $('customDate').style.display = state.dateMode === 'custom' ? '' : 'none';
     };
-    btns.forEach((b) => { b.onclick = () => { setState({ [key]: b.dataset[attr] }); refresh(); }; });
+    btns.forEach((b) => { b.onclick = () => { setState({ [key]: b.dataset[attr] }); refresh(); if (key === 'mode') fillBlocks(); }; });
     refresh();
   };
   seg('modeSeg', 'mode', 'mode');
-  seg('dateSeg', 'dateMode', 'date');
-  const now = new Date(); now.setSeconds(0, 0);
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  $('customDate').value = state.customDate || local;
-  $('customDate').onchange = () => setState({ customDate: $('customDate').value });
-
-  $('toggles').innerHTML = TOGGLES.map(([k, l]) => `<label><input type="checkbox" data-k="${k}" ${state[k] ? 'checked' : ''}/> ${l}</label>`).join('');
-  $('toggles').querySelectorAll('input').forEach((el) => { el.onchange = () => setState({ [el.dataset.k]: el.checked }); });
-  $('starNameLevel').value = state.starNameLevel;
-  $('starNameLevel').onchange = () => setState({ starNameLevel: +$('starNameLevel').value });
   const range = (id, key, fmt = (v) => v, scale = 1) => {
     const el = $(id); el.value = state[key] / scale;
     const show = () => { $(id + 'V').textContent = fmt(+el.value); };
     el.oninput = () => { setState({ [key]: +el.value * scale }); show(); };
     show();
   };
-  range('bortle', 'bortle');
-  $('relief').checked = state.relief > 0;
-  $('relief').onchange = () => setState({ relief: $('relief').checked ? 1 : 0 });
-  range('fov', 'fov');
-  {
-    const el = $('maxStars'), show = () => { const n = MAX_STARS_STEPS[+el.value]; $('maxStarsV').textContent = n ? `${n} au plus` : 'toutes'; };
-    el.value = Math.max(0, MAX_STARS_STEPS.indexOf(state.maxStars || 0));
-    el.oninput = () => { setState({ maxStars: MAX_STARS_STEPS[+el.value] }); show(); };
-    show();
-  }
   range('ipd', 'ipd', (v) => v, 0.001);
   range('screenDiag', 'screenDiag', (v) => v.toFixed(1));
   range('dwell', 'dwell', (v) => v.toFixed(1));
@@ -129,15 +67,32 @@ function setupForm() {
   $('sensors2d').onchange = () => setState({ sensors2d: $('sensors2d').checked });
 }
 
+// blocs repliables de l'écran d'accueil (Où, Quand, Afficher, Voix, Casque) : état retenu sur l'appareil
+function setupBlocks() {
+  let open = { ou: true, quand: true, aff: true, voix: false, casque: false };
+  try { open = { ...open, ...JSON.parse(localStorage.getItem('sideris.blocks') || '{}') }; } catch (e) { /* ignore */ }
+  document.querySelectorAll('details.blk').forEach((d) => {
+    d.open = !!open[d.dataset.k];
+    d.addEventListener('toggle', () => {
+      open[d.dataset.k] = d.open;
+      try { localStorage.setItem('sideris.blocks', JSON.stringify(open)); } catch (e) { /* ignore */ }
+      if (d.open) window.dispatchEvent(new Event('resize')); // carte du lieu : recalcul de sa taille
+    });
+  });
+}
+// contenu des blocs Où / Quand / Afficher : les mêmes que les menus Lieu, Temps et Affichage de la barre
+let timeTouched = false;
+function fillBlocks() {
+  if (!toolbar) return;
+  if (state.mode === 'earth') toolbar.renderInto('place', $('placeBox'));
+  toolbar.renderInto('time', $('timeBox'));
+  toolbar.renderInto('view', $('viewBox'));
+}
+
 function fillSearch() {
   const all = [];
   for (const cat of ['planets', 'stars', 'dso', 'const']) for (const t of app.searchList(cat)) all.push(t);
   app.allTargets = all;
-  $('searchList').innerHTML = all.map((t) => `<option value="${t.name.replace(/"/g, '&quot;')}"></option>`).join('');
-}
-
-function syncTogglesFromState() {
-  $('toggles').querySelectorAll('input').forEach((el) => { el.checked = !!state[el.dataset.k]; });
 }
 
 // --- écran toujours allumé dans le casque ---
@@ -185,16 +140,8 @@ async function launch() {
   keepAwake();
   await HeadTracker.requestPermission();
   if (state.voice) app.voice.start();
-  // date
-  if (state.dateMode === 'custom' && state.customDate) app.simTime = new Date(state.customDate).getTime();
-  else app.setNow();
-  setState({ paused: false, timeSpeed: 1 });
-  const q = $('search').value.trim().toLowerCase();
-  if (q) {
-    const t = app.allTargets.find((x) => x.name.toLowerCase() === q) || app.allTargets.find((x) => x.name.toLowerCase().includes(q));
-    if (t) setTimeout(() => app.search(t), 300);
-    if (!t) toast('Objet introuvable : ' + q);
-  }
+  // date : maintenant au premier lancement, sauf si elle a été réglée dans le bloc « Quand ? »
+  if (!running && !timeTouched) { app.setNow(); setState({ paused: false, timeSpeed: 1 }); }
   $('launcher').classList.add('hidden');
   toolbar && toolbar.show(!state.stereo);
   $('exitBtn').style.display = 'block';
@@ -213,7 +160,7 @@ onState((patch) => {
 
 function showLauncher() {
   toolbar && toolbar.show(false);
-  syncTogglesFromState();
+  fillBlocks();
   $('launcher').classList.remove('hidden');
   $('exitBtn').style.display = 'none';
 }
@@ -229,10 +176,14 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launche
 
 $('version').textContent = $('version2').textContent = __APP_VERSION__;
 setupForm();
+setupBlocks();
+$('timeBox').addEventListener('pointerdown', () => { timeTouched = true; }, true);
+$('timeBox').addEventListener('change', () => { timeTouched = true; }, true);
 app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'; }).then(() => {
   fillSearch();
   toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
   toolbar.onHome = () => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(); };
+  fillBlocks();
   $('go').disabled = false;
   $('go').textContent = 'Lancer';
   $('go').onclick = launch;

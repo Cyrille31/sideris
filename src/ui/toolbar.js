@@ -91,16 +91,20 @@ export class Toolbar {
     const moon = state.mode === 'moon';
     this.clock.textContent = `${fmtDate(d)} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
       + ` · ${state.paused ? '⏸' : fmtSpeed(state.timeSpeed)} · ${moon ? this.app.siteName() : state.placeName || 'Lieu'}`;
-    const t = $('#tbTimeNow', this.panel);
-    if (t) t.textContent = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
+    const txt = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
+    document.querySelectorAll('.tbTimeNow').forEach((t) => { t.textContent = txt; });
   }
 
   render() {
     const p = this.panel;
     p.innerHTML = '';
+    p.scrollTop = 0; p.scrollLeft = 0; // chaque menu s'ouvre en haut (pas à la position de défilement du précédent)
     p.append(h('button', { class: 'tbClose', title: 'Fermer', onclick: () => this.close() }, '✕'));
     this['render_' + this.open](p);
   }
+
+  // même contenu qu'un menu, dans un autre conteneur (blocs de l'écran d'accueil)
+  renderInto(id, el) { el.innerHTML = ''; this['render_' + id](el); }
 
   // ---------------- Temps ----------------
   // panneau compact posé en bas de l'écran (il recouvre les boutons) : le ciel reste dégagé
@@ -150,7 +154,7 @@ export class Toolbar {
     const ed = h('div', { class: 'row tbDateEd hidden' }, fd, h('span', {}, '/'), fm, h('span', {}, '/'), fy,
       h('button', { title: 'Changer le signe de l\'année (années négatives : avant notre ère, l\'an 0 = 1 av. J.-C.)', onclick: () => { fy.value = -(+fy.value || 0); apply(); } }, '±'),
       fh, h('span', {}, ':'), fmin);
-    const now = h('div', { id: 'tbTimeNow', class: 'big', title: 'Choisir une date', onclick: () => {
+    const now = h('div', { class: 'big tbTimeNow', title: 'Choisir une date', onclick: () => {
       const d = new Date(app.simTime);
       fd.value = d.getDate(); fm.value = d.getMonth() + 1; fy.value = d.getFullYear(); fh.value = d.getHours(); fmin.value = d.getMinutes();
       ed.classList.toggle('hidden');
@@ -226,6 +230,9 @@ export class Toolbar {
     q.addEventListener('input', () => { search(false); clearTimeout(timer); timer = setTimeout(() => search(true), 600); });
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); search(true); } });
     p.append(h('label', {}, 'Entrez le lieu désiré :'), h('div', { class: 'row' }, q, h('button', { onclick: () => search(true) }, 'Chercher')), res);
+    // … ou une ville de la liste
+    p.append(h('label', {}, '… ou une ville de la liste :', h('select', { onchange: (e) => { const c = CITIES[+e.target.value]; if (c) { setLoc(c[1], c[2], c[0]); this.toast(`Lieu : ${c[0]}`); } } },
+      h('option', { value: '' }, '— choisir —'), CITIES.map(([cn], i) => h('option', { value: i, selected: cn === state.placeName }, cn)))));
     // horizon réel et hauteur d'observation
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.realHorizon, onchange: (e) => setState({ realHorizon: e.target.checked }) }),
       ' Montrer le vrai relief et les bâtiments autour (montagnes, maisons qui bouchent l\'horizon)'));
@@ -343,11 +350,12 @@ export class Toolbar {
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.relief > 0, onchange: (e) => setState({ relief: e.target.checked ? 1 : 0 }) }), ' Relief : les étoiles proches se détachent du fond (stéréo)'));
     range('Champ de vision', 'fov', 40, 110, 1, (v) => `${v}°`);
     {
-      const fmt = (n) => (n > 0 ? `${n} au plus` : 'toutes');
-      const out = h('b', {}, fmt(state.maxStars || 0));
-      const ms = state.maxStars || 0, i0 = ms ? MAX_STARS_STEPS.reduce((bi, v, i) => (i && Math.abs(Math.log(v / ms)) < Math.abs(Math.log((MAX_STARS_STEPS[bi] || 1e9) / ms)) ? i : bi), 1) : 0;
-      p.append(h('label', {}, "Étoiles à l'écran : ", out, h('input', { type: 'range', min: 0, max: MAX_STARS_STEPS.length - 1, step: 1, value: i0,
-        oninput: (e) => { const n = MAX_STARS_STEPS[+e.target.value]; out.textContent = fmt(n); setState({ maxStars: n }); } })));
+      // nombre d'étoiles : de 1 à toutes, en continu (échelle logarithmique, comme le curseur de bord)
+      const q = cursorParams(this.app).stars;
+      const out = h('b', {}, q.text());
+      p.append(h('label', {}, "Étoiles à l'écran : ", out, h('input', { type: 'range', min: 0, max: 1000, step: 1, value: Math.round(q.get() * 1000),
+        oninput: (e) => { q.set(+e.target.value / 1000); out.textContent = q.text(); },
+        onchange: () => setState({ maxStars: state.maxStars }) })));
     }
   }
 
