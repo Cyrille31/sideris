@@ -383,14 +383,19 @@ export class Toolbar {
   // ---------------- Recherche ----------------
   render_search(p) {
     const app = this.app;
-    p.append(h('h3', {}, 'Rechercher un objet'));
+    // case « Zoom sur » dans la ligne du titre : l'objet trouvé est verrouillé puis zoomé (comme « zoom sur… » à la voix)
+    p.append(h('h3', { class: 'tbSearchHead' }, 'Rechercher un objet',
+      h('label', { class: 'chk tbZoomChk' }, h('input', { type: 'checkbox', checked: !!state.searchZoom, onchange: (e) => setState({ searchZoom: e.target.checked }) }), ' 🔍 Zoom sur')));
     const q = h('input', { type: 'search', placeholder: 'Jupiter, Véga, M31, Orion…' });
     const res = h('div', { class: 'tbResults' });
     // (les satellites arrivent après le lancement : on les ajoute s'ils manquent à la liste)
     const base = app.allTargets || [];
     const all = base.some((t) => t.kind === 'sat') ? base : [...base, ...app.searchList('planets').filter((t) => t.kind === 'sat')];
     // le menu s'efface et la vue tourne jusqu'à l'objet
-    const go = (t) => { const r = app.search(t); this.close(); const nm = (t.label || t.name).replace('\n', ' '); this.toast(r === 'arrow' ? `${nm} : suivez la flèche.` : `${nm} verrouillé au centre.`); };
+    const go = (t) => {
+      const nm0 = (t.label || t.name).replace('\n', ' ');
+      if (state.searchZoom) { const ok = app.holdObject(t, true); this.close(); this.toast(ok ? `Zoom sur ${nm0}.` : `${nm0} n'est pas visible en ce moment.`); return; }
+      const r = app.search(t); this.close(); const nm = (t.label || t.name).replace('\n', ' '); this.toast(r === 'arrow' ? `${nm} : suivez la flèche.` : `${nm} verrouillé au centre.`); };
     const filter = () => {
       const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';

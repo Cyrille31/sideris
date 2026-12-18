@@ -9,6 +9,31 @@ const D = 180 / Math.PI;
 // chaîne YouTube de la NASA (son direct en cours : souvent la vue de l'ISS)
 const NASA_YT = 'UCLA_DiR1FfKNvjuUpBHmylQ';
 const ymd = (d) => d.toISOString().slice(0, 10);
+const pad = (n) => String(n).padStart(2, '0');
+const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}h${pad(d.getMinutes())}`; };
+
+// ombre de la Terre (modèle cylindrique, comme pour les points des satellites)
+function inShadow(e, sun) {
+  const n = Math.hypot(sun.x, sun.y, sun.z) || 1;
+  const d = (e.x * sun.x + e.y * sun.y + e.z * sun.z) / n;
+  return d < 0 && Math.sqrt(Math.max(0, e.x * e.x + e.y * e.y + e.z * e.z - d * d)) < 6371;
+}
+
+// côté nuit de la Terre : polygone limité par le terminateur (Soleil au-dessous de l'horizon)
+function nightPolygon(sun) {
+  const n = Math.hypot(sun.x, sun.y, sun.z) || 1;
+  let dec = Math.asin(sun.z / n);
+  if (Math.abs(dec) < 1e-3) dec = dec < 0 ? -1e-3 : 1e-3;
+  const lonS = Math.atan2(sun.y, sun.x) * D;
+  const pole = dec > 0 ? -85 : 85;
+  const pts = [];
+  for (let lo = -540; lo <= 540; lo += 3) {
+    const la = Math.atan(-Math.cos((lo - lonS) / D) / Math.tan(dec)) * D;
+    pts.push([Math.max(-85, Math.min(85, la)), lo]);
+  }
+  pts.push([pole, 540], [pole, -540]);
+  return pts;
+}
 
 export class IssPanel {
   constructor(app) {
@@ -29,8 +54,9 @@ export class IssPanel {
     const el = document.createElement('div');
     el.id = 'issPanel';
     el.innerHTML = `
-      <div class="issBox"><div class="issMap" id="issMapEarth"></div><div class="issCap">🌍 Position de l'ISS <span id="issPos"></span></div></div>
+      <div class="issBox"><div class="issMap" id="issMapEarth"></div><div class="issCap">🌍 Position de l'ISS <span id="issPos"></span><br><span id="issShadow" class="issSh"></span></div></div>
       <div class="issBox"><div class="issMap" id="issMapView"></div><div class="issCross"></div>
+        <div id="issSim"><div id="issSimMap"></div><div class="issSimHaze"></div></div>
         <iframe id="issVideo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <div class="issCap"><span id="issCapMap">🛰 Sous l'ISS <span id="issView"></span></span>
           <a id="issLiveBtn" href="#">📺 Vidéo en direct</a>
@@ -46,7 +72,12 @@ export class IssPanel {
     const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' });
     this.mapE = L.map('issMapEarth', { worldCopyJump: true, zoomControl: false, attributionControl: false }).setView([0, 0], 1);
     osm().addTo(this.mapE);
-    this.track = L.polyline([], { color: '#ffd54a', weight: 2, opacity: 0.85 }).addTo(this.mapE);
+    // côté nuit de la Terre, plus foncé
+    this.nightZone = L.polygon([], { stroke: false, fillColor: '#00061a', fillOpacity: 0.5, interactive: false }).addTo(this.mapE);
+    // trace au sol : jaune quand l'ISS est au soleil, gris-bleu dans l'ombre de la Terre
+    this.track = L.polyline([], { color: '#ffd54a', weight: 2, opacity: 0.9 }).addTo(this.mapE);
+    this.trackSh = L.polyline([], { color: '#7f8fb8', weight: 2, opacity: 0.9, dashArray: '4 3' }).addTo(this.mapE);
+    this.shMarks = L.layerGroup().addTo(this.mapE);
     this.mkIss = L.circleMarker([0, 0], { radius: 7, color: '#000', weight: 1.5, fillColor: '#ffe14a', fillOpacity: 1 }).addTo(this.mapE);
     this.mkMe = L.circleMarker([state.lat, state.lon], { radius: 4, color: '#fff', weight: 1, fillColor: '#ff6a3d', fillOpacity: 1 }).addTo(this.mapE);
     this.foot = L.circle([0, 0], { radius: 2200e3, color: '#ffd54a', weight: 1, fill: false, opacity: 0.5 }).addTo(this.mapE);
@@ -60,15 +91,37 @@ export class IssPanel {
     this.night = false;
   }
 
+  // temps réel : date affichée à moins de 2 min de l'heure actuelle, temps qui s'écoule normalement
+  realTime() {
+    const a = this.app;
+    return Math.abs(a.simTime - Date.now()) < 120e3 && !state.paused && Math.abs(state.timeSpeed - 1) < 1e-6;
+  }
+
+  // fenêtre « vidéo » : direct NASA en temps réel ; sinon vue simulée depuis l'ISS (images satellite Esri,
+  // vue inclinée vers l'avant, dans le sens de la marche)
   video(on) {
     this.videoOn = on;
+    const live = on && this.realTime();
+    this.videoLive = live;
     const f = this.el.querySelector('#issVideo');
-    if (on) f.src = `https://www.youtube-nocookie.com/embed/live_stream?channel=${NASA_YT}&autoplay=1&mute=1&playsinline=1`;
-    else f.removeAttribute('src');
-    f.style.display = on ? 'block' : 'none';
-    this.el.querySelector('#issCapMap').textContent = on ? '📺 Direct NASA (si diffusé)' : '';
-    if (!on) { this.el.querySelector('#issCapMap').innerHTML = `🛰 Sous l'ISS <span id="issView"></span>`; }
-    this.el.querySelector('#issLiveBtn').textContent = on ? '🗺 Carte' : '📺 Vidéo en direct';
+    if (live) { if (!f.src) f.src = `https://www.youtube-nocookie.com/embed/live_stream?channel=${NASA_YT}&autoplay=1&mute=1&playsinline=1`; } else f.removeAttribute('src');
+    f.style.display = live ? 'block' : 'none';
+    const sim = this.el.querySelector('#issSim');
+    sim.style.display = on && !live ? 'block' : 'none';
+    if (on && !live) {
+      if (!this.mapS) {
+        this.mapS = L.map('issSimMap', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false, zoomSnap: 0 }).setView([0, 0], 6.3);
+        this.esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 18 }).addTo(this.mapS);
+        this.esriNight = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', { maxNativeZoom: 8, maxZoom: 12 });
+        this.simNight = false;
+      }
+      setTimeout(() => this.mapS && this.mapS.invalidateSize(), 50);
+    }
+    const cap = this.el.querySelector('#issCapMap');
+    if (!on) cap.innerHTML = `🛰 Sous l'ISS <span id="issView"></span>`;
+    else cap.textContent = live ? '📺 Direct NASA (si diffusé)' : '🌍 Vue simulée (Esri)';
+    this.el.querySelector('#issLiveBtn').textContent = on ? '🗺 Carte' : this.realTime() ? '📺 Vidéo en direct' : '🌍 Vue depuis l\'ISS';
+    this.t = 1e9;
   }
 
   iss() {
@@ -124,24 +177,76 @@ export class IssPanel {
       this.night = night;
       if (night) { this.mapV.removeLayer(this.dayL); this.nightL.addTo(this.mapV); } else { this.mapV.removeLayer(this.nightL); this.dayL.addTo(this.mapV); }
     }
+    // côté nuit de la carte (toutes les 10 s)
+    this.nzT = (this.nzT || 0) + 1;
+    if (this.nzT > 20 || !this.nzDone) { this.nzT = 0; this.nzDone = true; this.nightZone.setLatLngs(nightPolygon(sun)); }
+    // fenêtre vidéo : on bascule si on passe du temps réel à une autre date (ou l'inverse)
+    if (this.videoOn && this.videoLive !== this.realTime()) this.video(true);
+    if (!this.videoOn) this.el.querySelector('#issLiveBtn').textContent = this.realTime() ? '📺 Vidéo en direct' : '🌍 Vue depuis l\'ISS';
+    if (this.videoOn && !this.videoLive && this.mapS) {
+      // cap : direction du déplacement au sol (point sous l'ISS 20 s plus tard)
+      const d2 = new Date((this.app.simDate || new Date()).getTime() + 20e3);
+      const pv = s.rec && sat.propagate(s.rec, d2);
+      if (pv && pv.position && typeof pv.position !== 'boolean') {
+        const g = sat.eciToGeodetic(pv.position, sat.gstime(d2));
+        const la2 = g.latitude, lo2 = g.longitude, la1 = lat / D, lo1 = lon / D;
+        const hd = Math.atan2(Math.sin(lo2 - lo1) * Math.cos(la2), Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(lo2 - lo1));
+        this.el.querySelector('#issSimMap').style.transform = `translate(-50%, -50%) perspective(500px) rotateX(48deg) rotate(${(-hd * D).toFixed(2)}deg)`;
+      }
+      this.mapS.setView([lat, lon], 6.3, { animate: false });
+      if (night !== this.simNight) {
+        this.simNight = night;
+        if (night) { this.mapS.removeLayer(this.esri); this.esriNight.addTo(this.mapS); } else { this.mapS.removeLayer(this.esriNight); this.esri.addTo(this.mapS); }
+      }
+    }
     if (document.getElementById('issView')) document.getElementById('issView').textContent = night ? '(nuit : lumières des villes)' : '(jour : images satellite de la veille)';
-    // trace au sol ±45 min
+    // trace au sol ±45 min, partie dans l'ombre de la Terre, heures d'entrée et de sortie de l'ombre
     if (this.trackT > 20 && s.rec) {
       this.trackT = 0;
       const t0 = (this.app.simDate || new Date()).getTime();
-      const seg = [[]];
-      let prevLon = null;
-      for (let m = -45; m <= 45; m += 1) {
-        const d = new Date(t0 + m * 60e3);
+      const at = (t) => {
+        const d = new Date(t);
         const pv = sat.propagate(s.rec, d);
-        if (!pv || !pv.position || typeof pv.position === 'boolean') continue;
-        const g = sat.eciToGeodetic(pv.position, sat.gstime(d));
-        const la = g.latitude * D, lo = g.longitude * D;
-        if (prevLon !== null && Math.abs(lo - prevLon) > 180) seg.push([]);
-        seg[seg.length - 1].push([la, lo]);
-        prevLon = lo;
+        if (!pv || !pv.position || typeof pv.position === 'boolean') return null;
+        const gm = sat.gstime(d);
+        const g = sat.eciToGeodetic(pv.position, gm), e = sat.eciToEcf(pv.position, gm);
+        return { la: g.latitude * D, lo: g.longitude * D, sh: inShadow(e, this.app.sunEcef(d)) };
+      };
+      const lit = [[]], dark = [[]];
+      let prev = null;
+      for (let k = -90; k <= 90; k++) {
+        const p = at(t0 + k * 30e3);
+        if (!p) continue;
+        if (prev && Math.abs(p.lo - prev.lo) > 180) { lit.push([]); dark.push([]); prev = null; }
+        const cur = p.sh ? dark : lit, oth = p.sh ? lit : dark;
+        if (prev && prev.sh !== p.sh) { cur[cur.length - 1].push([prev.la, prev.lo]); oth.push([]); }
+        cur[cur.length - 1].push([p.la, p.lo]);
+        prev = p;
       }
-      this.track.setLatLngs(seg);
+      this.track.setLatLngs(lit.filter((x) => x.length > 1));
+      this.trackSh.setLatLngs(dark.filter((x) => x.length > 1));
+      // prochaines entrée et sortie de l'ombre (jusqu'à 2 h), à la seconde près
+      const ev = [];
+      let a = at(t0);
+      for (let t = t0 + 30e3; t <= t0 + 7200e3 && ev.length < 4 && a; t += 30e3) {
+        const b = at(t);
+        if (!b) break;
+        if (b.sh !== a.sh) {
+          let lo = t - 30e3, hi = t;
+          while (hi - lo > 1000) { const mid = (lo + hi) / 2, m = at(mid); if (m && m.sh === a.sh) lo = mid; else hi = mid; }
+          const p = at(hi);
+          ev.push({ t: hi, enter: b.sh, la: p.la, lo: p.lo });
+        }
+        a = b;
+      }
+      this.shMarks.clearLayers();
+      for (const e of ev.slice(0, 2)) {
+        L.circleMarker([e.la, e.lo], { radius: 5, weight: 2, color: e.enter ? '#7f8fb8' : '#ffd54a', fillColor: e.enter ? '#0b1020' : '#fff6c0', fillOpacity: 1 })
+          .bindTooltip(`${e.enter ? '🌑 entrée dans l\'ombre' : '☀ sortie de l\'ombre'} ${hm(e.t)}`, { direction: 'top' }).addTo(this.shMarks);
+      }
+      const now = at(t0);
+      const txt = ev.slice(0, 2).map((e) => `${e.enter ? '🌑' : '☀'} ${hm(e.t)}`).join(' → ');
+      document.getElementById('issShadow').textContent = `${now && now.sh ? '🌑 ombre' : '☀ soleil'}${txt ? ' · ' + txt : ''}`;
     }
   }
 }

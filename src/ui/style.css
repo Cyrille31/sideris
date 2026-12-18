@@ -169,10 +169,16 @@ details.blk[open] { padding-bottom: 12px; }
 #issPanel { position: fixed; display: none; gap: 4px; padding: 4px; z-index: 6; background: rgba(0,0,0,0.55); box-sizing: border-box; }
 #issPanel .issBox { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; border-radius: 10px; overflow: hidden; background: #0b1020; }
 #issPanel .issMap { position: absolute; inset: 0; background: #0b1020; }
-#issPanel .issCap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 500; padding: 3px 6px; font: 11px/1.3 system-ui, sans-serif; color: #eee; background: rgba(0,0,0,0.6); }
+#issPanel .issCap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 600; padding: 3px 6px; font: 11px/1.3 system-ui, sans-serif; color: #eee; background: rgba(0,0,0,0.6); }
 #issPanel .issCap span { color: #ffd54a; }
 #issPanel .issCap a { display: inline-block; margin-left: 6px; color: #9fd4ff; text-decoration: none; }
 #issPanel .issCross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; z-index: 450; pointer-events: none;
   background: linear-gradient(#ffd54a,#ffd54a) center/2px 100% no-repeat, linear-gradient(#ffd54a,#ffd54a) center/100% 2px no-repeat; opacity: 0.8; }
 #issClose { position: absolute; top: 6px; right: 6px; z-index: 600; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(0,0,0,0.7); color: #fff; font-size: 16px; }
 #issPanel #issVideo { position: absolute; inset: 0 0 22px 0; width: 100%; height: calc(100% - 22px); border: 0; display: none; z-index: 520; background: #000; }
+#issPanel .issSh { color: #c9d4ff; }
+#issPanel #issSim { position: absolute; inset: 0 0 22px 0; overflow: hidden; display: none; z-index: 510; background: linear-gradient(#000 0%, #02040c 18%, #0a2a66 26%, #6fa3e0 31%, #6fa3e0 31%); }
+#issPanel #issSimMap { position: absolute; left: 50%; top: 62%; width: 260%; height: 200%; transform-origin: 50% 50%; background: #0b1020; }
+#issPanel .issSimHaze { position: absolute; left: 0; right: 0; top: 0; height: 45%; pointer-events: none; background: linear-gradient(#000 0%, rgba(0,0,0,0.9) 35%, rgba(90,150,230,0.55) 62%, rgba(140,190,255,0) 100%); }
+.tbSearchHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 38px; }
+.tbSearchHead .tbZoomChk { font-size: 13px; font-weight: normal; margin: 0; white-space: nowrap; }
