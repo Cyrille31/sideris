@@ -25,6 +25,8 @@ import { Panel } from './vr/panel.js';
 import { Voice } from './vr/voice.js';
 import { CrewChat } from './moon/crewchat.js';
 import { RoomScan } from './vr/roomscan.js';
+import { IssModel, ISS_SPAN } from './sky/issmodel.js';
+import { IssPanel } from './ui/isspanel.js';
 
 const BASE = import.meta.env.BASE_URL;
 const D2R = Math.PI / 180;
@@ -205,7 +207,7 @@ export class App {
       this.fly = null;
       // « bloque Vénus » : arrivé, l'objet reste au centre de l'écran
       if (f.lockAfter) {
-        this.track = f.target; this.trackNdc = { obj: f.target, x: 0, y: 0 };
+        this.track = f.target; this.trackNdc = { obj: f.target, x: 0, y: 0 }; this.trackCenter = !!this.trackGoal;
         if (f.zoomTo) this.manualZoom = this.zoomTarget = f.zoomTo;
         return;
       }
@@ -312,6 +314,8 @@ export class App {
     this.planes = new Aircraft();
     this.skyRoot.add(this.planes.group);
     this.sats = new Satellites();
+    this.issModel = new IssModel();
+    this.issPanel = new IssPanel(this);
     this.skyRoot.add(this.sats.group);
     this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); if (this.voice) this.voice._index = null; });
 
@@ -521,24 +525,21 @@ export class App {
     const o = this.labelAt(x, y) || this.pickHover(rc.ray.direction.clone().normalize(), 4);
     // clic : sélection (caractéristiques affichées) ; double-clic : verrouillage (la vue suit l'objet)
     const now = performance.now();
-    const dbl = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 30;
+    const prev = this.lastTap;
+    const dbl = prev && now - prev.t < 380 && Math.hypot(x - prev.x, y - prev.y) < 30;
     this.lastTap = { t: now, x, y };
-    // double-toucher : verrouille l'objet touché ; double-toucher ailleurs (ciel vide) déverrouille
+    // objet verrouillé : un toucher n'importe où le libère ; sinon, toucher = sélection, double-toucher = verrouillage
     const held = this.heldObject();
-    let onHeld = false;
-    if (held && held.dir && held.dir()) {
-      this.skyCam.updateMatrixWorld();
-      const v = held.dir().clone().multiplyScalar(100).project(this.skyCam);
-      onHeld = v.z < 1 && Math.hypot((v.x + 1) / 2 * window.innerWidth - x, (1 - v.y) / 2 * window.innerHeight - y) < 45;
-    }
-    if (!dbl) { this.selected = o || (held && onHeld ? held : null); return; }
-    if (held && onHeld) return;
-    if (o) {
-      this.holdObject(o, false, true);
-      this.showToast(`${o.name} verrouillé — double-toucher ailleurs pour le libérer`, 3000);
-    } else if (held) {
+    if (held) {
       this.releaseHold();
       this.showToast(`${held.name} déverrouillé`, 1500);
+      this.lastTap = { t: now, x, y, released: true };
+      return;
+    }
+    if (!dbl || prev.released) { this.selected = o; return; }
+    if (o) {
+      this.holdObject(o, false, true);
+      this.showToast(`${o.name} verrouillé — touchez l'écran pour le libérer`, 3000);
     }
   }
 
@@ -725,6 +726,9 @@ export class App {
       zFit = ang ? THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / ang, 0.35, this.maxZoom()) : Math.min(this.maxZoom(), this.manualZoom * 8);
       if (this.lockZoom0 == null) this.lockZoom0 = this.manualZoom;
     }
+    // « zoom sur l'ISS » (écran du téléphone ou du PC) : écran partagé avec deux cartes
+    this.issSplit = !!(zoomFit && !state.stereo && this.isIssObj(o));
+    if (this.issSplit) { const lay = IssPanel.layout(); if (zFit) zFit *= lay.scale; this.trackGoal = lay.ndc; } else this.trackGoal = null;
     if (state.stereo) {
       this.holdObj = o; this.track = null;
       if (zFit) this.manualZoom = this.zoomTarget = zFit;
@@ -755,6 +759,7 @@ export class App {
   releaseHold(quiet = false) {
     const had = !!(this.holdObj || this.track || (this.fly && this.fly.lockAfter));
     this.holdObj = null; this.track = null; this.trackNdc = null; this.trackCenter = false; this.lockFromSearch = false;
+    this.issSplit = false; this.trackGoal = null;
     if (had) this.returnBlend = 1.5;
     if (this.fly && this.fly.lockAfter) this.fly = null;
     // verrouillage venu d'un « zoom sur… » : retour au zoom d'avant
@@ -838,7 +843,10 @@ export class App {
     } else this.manualZoom = this.zoomTarget = z;
     return z;
   }
-  satTarget(s) { return { name: s.label || s.name, kind: 'sat', dir: () => s.world, fit: () => null, size: () => 0.01 }; }
+  satTarget(s) { return { name: s.label || s.name, kind: 'sat', isIss: !!s.isIss, dir: () => s.world, fit: () => this.satFit(s), size: () => 0.01 }; }
+  // cadrage d'un satellite : l'ISS occupe l'écran (109 m à sa distance réelle) ; les autres : zoom ×8
+  satFit(s) { return s && s.isIss && s.range ? (ISS_SPAN * 1.15) / (s.range * 1000) : null; }
+  isIssObj(o) { return !!o && o.kind === 'sat' && (o.isIss || /^(ISS|Station spatiale ISS)/.test(o.name || '')); }
   // satellite inconnu : on demande son orbite à CelesTrak par son nom (« Spot 5 »)
   async fetchSat(q) {
     if (!this.sats.ready) return null;
@@ -952,6 +960,14 @@ export class App {
     const pr = this.renderer.getPixelRatio();
     skyUniforms.uPx.value = pr;
 
+    // satellite verrouillé : position calculée pour cette image avant d'orienter la vue
+    {
+      const ho = this.heldObject();
+      if (ho && ho.kind === 'sat' && this.sats.ready && !moonMode && this.sats.forceName) {
+        const s = this.sats.list.find((x) => (x.label || x.name) === this.sats.forceName);
+        if (s && s.world) this.sats.locate(s, date, site);
+      }
+    }
     // tête et regard
     // objet verrouillé (double-clic, 2D) : il reste à sa position sur l'écran (pas forcément au centre)
     // quand on zoome et quand le temps passe ; faire glisser le déplace sur l'écran.
@@ -974,10 +990,12 @@ export class App {
           this.trackNdc = { obj: this.track, x: n ? THREE.MathUtils.clamp(n[0], -0.95, 0.95) : 0, y: n ? THREE.MathUtils.clamp(n[1], -0.95, 0.95) : 0 };
         }
         // verrouillage : l'objet glisse doucement jusqu'au centre de l'écran
+        // (écran partagé de l'ISS : au centre de la zone de ciel restée visible)
         if (this.trackCenter) {
+          const g = this.trackGoal || { x: 0, y: 0 };
           const k = Math.exp(-dt * 5);
-          this.trackNdc.x *= k; this.trackNdc.y *= k;
-          if (Math.hypot(this.trackNdc.x, this.trackNdc.y) < 0.002) { this.trackNdc.x = this.trackNdc.y = 0; this.trackCenter = false; }
+          this.trackNdc.x = g.x + (this.trackNdc.x - g.x) * k; this.trackNdc.y = g.y + (this.trackNdc.y - g.y) * k;
+          if (Math.hypot(this.trackNdc.x - g.x, this.trackNdc.y - g.y) < 0.002) { this.trackNdc.x = g.x; this.trackNdc.y = g.y; this.trackCenter = false; }
         }
         this.aimAt(d, this.trackNdc.x, this.trackNdc.y, tanV, asp);
       }
@@ -1033,6 +1051,7 @@ export class App {
         this.dso.geo.attributes.aPhoto.needsUpdate = true;
       }
     }
+    if (moonMode) { this.issPanel.show(false); this.issRange = null; }
     if (!moonMode) {
       const g = (new Date(date)).getTime();
       void g;
@@ -1057,6 +1076,15 @@ export class App {
       this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0, names: !!state.satNames, starlink: !!state.starlink && !fast });
       if (state.starlink && this.sats.ready && !this.sats.groups.starlink) this.sats.loadGroup('starlink').then(() => { this.toolbar && this.toolbar.open === 'view' && this.toolbar.refresh(); });
       if (this.sats.uPx) this.sats.uPx.value = pr;
+      // maquette 3D de l'ISS dès qu'elle dépasse quelques pixels à l'écran (le point est alors masqué)
+      {
+        const s = this.sats.group.visible && this.sats.list ? this.sats.list.find((x) => x.isIss) : null;
+        const px = s && s.world && s.range ? (ISS_SPAN / (s.range * 1000)) / (fov * D2R) * vh : 0;
+        this.issRange = px > 3 ? this.issModel.update(s, site, sunEcef) : null;
+        this.sats.hideIss = px > 6;
+      }
+      this.issPanel.show(!!this.issSplit && !!this.heldObject() && !state.stereo);
+      this.issPanel.update(dt);
       const tanV = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
       this.planes.update(this.simTime, site, !!state.aircraft, this.groundHides(), tanV, window.innerHeight);
       this.planes.uPx.value = pr;
@@ -1130,6 +1158,7 @@ export class App {
       this.skyCam.quaternion.copy(this.qView); offAxis(this.skyCam);
       this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + state.relief * 2));
       r.render(this.skyScene, this.skyCam);
+      if (this.issRange && state.mode !== 'moon') this.issModel.render(r, this.skyCam, this.issRange);
       r.clearDepth();
       // monde
       this.worldCam.fov = fovFor(fov); this.worldCam.aspect = aspect; this.worldCam.updateProjectionMatrix();
@@ -1608,7 +1637,7 @@ export class App {
     if (state.mode === 'earth' && this.sats.ready && (state.iss || state.satellites || state.starlink)) {
       for (const sat of this.sats.list) {
         if (!sat.world || !(sat.isIss ? state.iss : sat.extra ? state.starlink : state.satellites)) continue;
-        consider({ kind: 'sat', name: sat.label || sat.name, dir: () => sat.world, radius: () => 0.004,
+        consider({ kind: 'sat', isIss: !!sat.isIss, fit: () => this.satFit(sat), name: sat.label || sat.name, dir: () => sat.world, radius: () => 0.004,
           details: () => [`Satellite artificiel${sat.lit ? ' éclairé' : " dans l'ombre de la Terre"}`, sat.range ? `À ${fmt(sat.range, 0)} km` : ''] }, sat.world, sat.isIss ? -2 : 4, 0);
       }
     }

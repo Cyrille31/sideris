@@ -159,7 +159,8 @@ export class Satellites {
     for (let k = 0; k < n; k++) {
       const i = big ? (this.rr + k) % n : k;
       const s = this.list[i];
-      const want = s.extra ? starlink : ((s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || (this.forceName && (s.label || s.name) === this.forceName));
+      const forced = !s.extra && !!this.forceName && (s.label || s.name) === this.forceName;
+      const want = s.extra ? starlink : ((s.isIss ? showIss : showAll || (showIss && s.label === 'Tiangong')) || forced);
       let ok = false;
       if (want) {
         const stale = s.t0 == null || Math.abs(t - s.t0) > 4000;
@@ -171,7 +172,11 @@ export class Satellites {
           ecf.x = s.p0.x + s.v0.x * dt; ecf.y = s.p0.y + s.v0.y * dt; ecf.z = s.p0.z + s.v0.z * dt;
           const la = sat.ecfToLookAngles(obs, ecf);
           s.alt = la.elevation; s.az = la.azimuth; s.range = la.rangeSat;
-          if (la.elevation > -0.02) {
+          // position et vitesse (repère terrestre, km et km/s) : orientation de l'ISS, cartes
+          (s.ecf || (s.ecf = {})).x = ecf.x; s.ecf.y = ecf.y; s.ecf.z = ecf.z;
+          s.vel = s.v0;
+          // satellite verrouillé ou visé : suivi même sous l'horizon (le sol est alors retiré)
+          if (la.elevation > -0.02 || forced) {
             ok = true;
             const ce = Math.cos(la.elevation);
             v.set(Math.sin(la.azimuth) * ce, Math.sin(la.elevation), -Math.cos(la.azimuth) * ce);
@@ -185,8 +190,8 @@ export class Satellites {
             const c = s.isIss ? [1, 1, 0.55] : s.label ? [0.6, 1, 0.65] : s.extra ? [0.85, 0.8, 1] : [0.55, 0.85, 1];
             const kk = lit ? 1 : 0.35;
             this.col[i * 3] = c[0] * kk; this.col[i * 3 + 1] = c[1] * kk; this.col[i * 3 + 2] = c[2] * kk;
-            this.size[i] = s.isIss ? 11 : s.label ? 8 : s.extra ? (lit ? 5 : 3) : lit ? 7 : 5;
-            if (!s.isIss) { this.nUp++; if (lit) this.nLit++; }
+            this.size[i] = s.isIss ? (this.hideIss ? 0 : 11) : s.label ? 8 : s.extra ? (lit ? 5 : 3) : lit ? 7 : 5;
+            if (!s.isIss && la.elevation > -0.02) { this.nUp++; if (lit) this.nLit++; }
           }
         }
       }
@@ -203,6 +208,18 @@ export class Satellites {
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
     this.geo.attributes.aSize.needsUpdate = true;
+  }
+
+  // position exacte d'un satellite à cette date (satellite verrouillé : la vue le suit sans retard d'une image)
+  locate(s, date, site) {
+    if (!s || !s.rec) return;
+    const pv = sat.propagate(s.rec, date);
+    if (!pv || !pv.position || typeof pv.position === 'boolean') return;
+    const e = sat.eciToEcf(pv.position, sat.gstime(date));
+    const la = sat.ecfToLookAngles({ latitude: site.lat * Math.PI / 180, longitude: site.lon * Math.PI / 180, height: 0.1 }, e);
+    const ce = Math.cos(la.elevation);
+    (s.world || (s.world = new THREE.Vector3())).set(Math.sin(la.azimuth) * ce, Math.sin(la.elevation), -Math.cos(la.azimuth) * ce);
+    s.alt = la.elevation; s.az = la.azimuth; s.range = la.rangeSat;
   }
 
   find(name) { return this.list.find((s) => s.label === name); }

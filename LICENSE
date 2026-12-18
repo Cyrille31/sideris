@@ -71,5 +71,6 @@ suivantes, incorporées à l'application, restent sous leur propre licence :
 · Bibliothèques — three.js (MIT), astronomy-engine (Don Cross, MIT),
   satellite.js (MIT).
 · Éléments orbitaux des satellites — CelesTrak, téléchargés à l'exécution.
+· Images de la Terre (vue sous l'ISS) — NASA GIBS / EOSDIS (VIIRS, Black Marble)
 · Positions des avions — OpenSky Network, adsb.lol (ODbL), adsb.fi,
   téléchargées à l'exécution, non incluses.
