@@ -175,3 +175,4 @@ details.blk[open] { padding-bottom: 12px; }
 #issPanel .issCross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; z-index: 450; pointer-events: none;
   background: linear-gradient(#ffd54a,#ffd54a) center/2px 100% no-repeat, linear-gradient(#ffd54a,#ffd54a) center/100% 2px no-repeat; opacity: 0.8; }
 #issClose { position: absolute; top: 6px; right: 6px; z-index: 600; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(0,0,0,0.7); color: #fff; font-size: 16px; }
+#issPanel #issVideo { position: absolute; inset: 0 0 22px 0; width: 100%; height: calc(100% - 22px); border: 0; display: none; z-index: 520; background: #000; }

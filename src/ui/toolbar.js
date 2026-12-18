@@ -386,14 +386,20 @@ export class Toolbar {
     p.append(h('h3', {}, 'Rechercher un objet'));
     const q = h('input', { type: 'search', placeholder: 'Jupiter, Véga, M31, Orion…' });
     const res = h('div', { class: 'tbResults' });
-    const all = app.allTargets || [];
+    // (les satellites arrivent après le lancement : on les ajoute s'ils manquent à la liste)
+    const base = app.allTargets || [];
+    const all = base.some((t) => t.kind === 'sat') ? base : [...base, ...app.searchList('planets').filter((t) => t.kind === 'sat')];
     // le menu s'efface et la vue tourne jusqu'à l'objet
     const go = (t) => { const r = app.search(t); this.close(); const nm = (t.label || t.name).replace('\n', ' '); this.toast(r === 'arrow' ? `${nm} : suivez la flèche.` : `${nm} verrouillé au centre.`); };
     const filter = () => {
       const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';
       const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      const list = n ? all.filter((t) => norm(t.name).includes(n) || (t.label && norm(t.label).includes(n)) || (t.alias && norm(t.alias).includes(n))) : app.searchList('best');
+      // tous les mots tapés doivent s'y trouver ; un mot entier (« ISS ») passe avant un bout de mot (« Poissons »)
+      const words = n.split(/\s+/).filter(Boolean);
+      const txt = (t) => `${norm(t.name)} ${t.label ? norm(t.label) : ''} ${t.alias ? norm(t.alias) : ''}`.replace(/\n/g, ' ');
+      const score = (x) => words.reduce((k, w) => k + (new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(x) ? 2 : new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(x) ? 1 : 0), 0);
+      const list = n ? all.map((t) => [t, txt(t)]).filter(([, x]) => words.every((w) => x.includes(w))).map(([t, x], i) => [t, score(x), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([t]) => t) : app.searchList('best');
       list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
     };
     q.addEventListener('input', filter);

@@ -244,7 +244,7 @@ export class Voice {
     // tous les satellites chargés (« Spot 5 », « Starlink 1234 »…) ; priorité basse
     if (app.sats && app.sats.ready) for (const s of app.sats.list) if (!s.label && !s.extra) add(app.satTarget(s), [s.name, `satellite ${s.name}`], 0);
     for (const t of app.searchList('planets')) {
-      const extra = { Soleil: ['le soleil'], Lune: ['la lune'], Terre: ['la terre'], 'Station spatiale ISS': ['station spatiale', 'i s s'] }[t.label || t.name] || [];
+      const extra = { Soleil: ['le soleil'], Lune: ['la lune'], Terre: ['la terre'], 'Station spatiale ISS': ['station spatiale', 'i s s', 'station spatiale internationale', 'station internationale', 'la station'] }[t.label || t.name] || [];
       add(t, [t.name, t.label || t.name, ...extra]);
     }
     const ALIAS = { Polaris: ['etoile polaire', 'polaire', 'la polaire'], Vega: ['vega'], Sirius: ['sirius'], Betelgeuse: ['betelgeuse'], Arcturus: ['arcturus'] };

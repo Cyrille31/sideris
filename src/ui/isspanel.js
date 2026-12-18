@@ -6,6 +6,8 @@ import * as sat from 'satellite.js';
 import { state } from '../state.js';
 
 const D = 180 / Math.PI;
+// chaîne YouTube de la NASA (son direct en cours : souvent la vue de l'ISS)
+const NASA_YT = 'UCLA_DiR1FfKNvjuUpBHmylQ';
 const ymd = (d) => d.toISOString().slice(0, 10);
 
 export class IssPanel {
@@ -29,11 +31,15 @@ export class IssPanel {
     el.innerHTML = `
       <div class="issBox"><div class="issMap" id="issMapEarth"></div><div class="issCap">🌍 Position de l'ISS <span id="issPos"></span></div></div>
       <div class="issBox"><div class="issMap" id="issMapView"></div><div class="issCross"></div>
-        <div class="issCap">🛰 Sous l'ISS <span id="issView"></span>
-          <a id="issLive" href="https://www.youtube.com/results?search_query=ISS+live+stream+NASA" target="_blank" rel="noopener">📺 Vidéo en direct</a></div></div>
+        <iframe id="issVideo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div class="issCap"><span id="issCapMap">🛰 Sous l'ISS <span id="issView"></span></span>
+          <a id="issLiveBtn" href="#">📺 Vidéo en direct</a>
+          <a id="issLiveExt" href="https://www.youtube.com/results?search_query=ISS+live+stream+NASA&sp=EgJAAQ%253D%253D" target="_blank" rel="noopener">↗ autres flux</a></div></div>
       <button id="issClose" title="Fermer">✕</button>`;
     document.body.appendChild(el);
     el.querySelector('#issClose').addEventListener('click', () => this.app.releaseHold());
+    // vidéo en direct de la NASA dans le panneau (flux en cours de la chaîne NASA) ; un toucher revient à la carte
+    el.querySelector('#issLiveBtn').addEventListener('click', (e) => { e.preventDefault(); this.video(!this.videoOn); });
     // les gestes sur les cartes ne doivent pas atteindre le ciel
     for (const ev of ['pointerdown', 'touchstart', 'wheel', 'mousedown', 'click', 'dblclick']) el.addEventListener(ev, (e) => e.stopPropagation());
     this.el = el;
@@ -52,6 +58,17 @@ export class IssPanel {
     this.nightL = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', { maxNativeZoom: 8, maxZoom: 12 });
     this.dayL.addTo(this.mapV);
     this.night = false;
+  }
+
+  video(on) {
+    this.videoOn = on;
+    const f = this.el.querySelector('#issVideo');
+    if (on) f.src = `https://www.youtube-nocookie.com/embed/live_stream?channel=${NASA_YT}&autoplay=1&mute=1&playsinline=1`;
+    else f.removeAttribute('src');
+    f.style.display = on ? 'block' : 'none';
+    this.el.querySelector('#issCapMap').textContent = on ? '📺 Direct NASA (si diffusé)' : '';
+    if (!on) { this.el.querySelector('#issCapMap').innerHTML = `🛰 Sous l'ISS <span id="issView"></span>`; }
+    this.el.querySelector('#issLiveBtn').textContent = on ? '🗺 Carte' : '📺 Vidéo en direct';
   }
 
   iss() {
@@ -75,6 +92,7 @@ export class IssPanel {
     this.on = on;
     if (on && !this.el) this.create();
     if (this.el) this.el.style.display = on ? 'flex' : 'none';
+    if (!on && this.el && this.videoOn) this.video(false);
     if (on) { this.t = 1e9; this.trackT = 1e9; }
   }
 
@@ -106,7 +124,7 @@ export class IssPanel {
       this.night = night;
       if (night) { this.mapV.removeLayer(this.dayL); this.nightL.addTo(this.mapV); } else { this.mapV.removeLayer(this.nightL); this.dayL.addTo(this.mapV); }
     }
-    document.getElementById('issView').textContent = night ? '(nuit : lumières des villes)' : '(jour : images satellite de la veille)';
+    if (document.getElementById('issView')) document.getElementById('issView').textContent = night ? '(nuit : lumières des villes)' : '(jour : images satellite de la veille)';
     // trace au sol ±45 min
     if (this.trackT > 20 && s.rec) {
       this.trackT = 0;

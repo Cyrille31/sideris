@@ -114,37 +114,53 @@ export class IssModel {
     fwd.addScaledVector(rW, -fwd.dot(rW)).normalize();
     const star = new THREE.Vector3().crossVectors(nadir, fwd).normalize(); // Y = Z × X
     const range = sat.range * 1000;
-    const pos = sat.world.clone().normalize().multiplyScalar(range);
-    const m = new THREE.Matrix4().makeBasis(fwd, star, nadir);
-    m.setPosition(pos);
-    this.root.matrix.copy(m);
-    this.root.matrixWorldNeedsUpdate = true;
-    // Soleil : direction dans le repère du lieu, puis dans celui de la maquette
     const sunW = toW(sunEcef).normalize();
-    this.sun.position.copy(pos).addScaledVector(sunW, 1000);
-    this.sun.target.position.copy(pos);
-    this.sun.target.updateMatrixWorld();
+    this.basis = { fwd, star, nadir, sunW, dir: sat.world.clone().normalize() };
     this.sun.intensity = sat.lit ? 3.2 : 0;
     this.amb.intensity = sat.lit ? 0.12 : 0.05;
     // les ailes tournent autour de la poutre (axe Y) : leur normale (X local) vers le Soleil projeté
     const sb = new THREE.Vector3(sunW.dot(fwd), sunW.dot(star), sunW.dot(nadir));
     const th = Math.atan2(-sb.z, sb.x);
     for (const a of this.arrays) a.rotation.y = th;
+    this.range = range;
     return range;
   }
 
-  // rendu après le ciel, avec la même caméra (orientation et champ), plage de profondeur autour de la station
+  // Rendu après le ciel. La carte graphique calcule en simple précision : une maquette de 100 m vue à
+  // 400 à 10 000 km avec une perspective normale « tremble » (pièces qui sautent d'une image à l'autre).
+  // À cette distance la perspective est négligeable : on dessine la maquette en projection orthographique,
+  // dans le repère de la caméra, placée exactement là où la caméra du ciel montre la station.
   render(r, skyCam, range) {
-    const c = this.cam;
-    c.position.set(0, 0, 0);
-    c.quaternion.copy(skyCam.quaternion);
-    c.updateMatrixWorld();
-    c.projectionMatrix.copy(skyCam.projectionMatrix);
-    const n = Math.max(1, range - 200), f = range + 200, e = c.projectionMatrix.elements;
-    e[10] = -(f + n) / (f - n); e[14] = (-2 * f * n) / (f - n);
-    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const b = this.basis;
+    if (!b) return;
+    const qi = skyCam.quaternion.clone().invert();
+    const v = (w) => w.clone().applyQuaternion(qi);
+    const Z0 = 500;
+    const m = new THREE.Matrix4().makeBasis(v(b.fwd), v(b.star), v(b.nadir));
+    m.setPosition(0, 0, -Z0);
+    this.root.matrix.copy(m);
+    this.root.matrixWorldNeedsUpdate = true;
+    const sv = v(b.sunW);
+    this.sun.position.set(0, 0, -Z0).addScaledVector(sv, 50);
+    this.sun.target.position.set(0, 0, -Z0);
+    this.sun.target.updateMatrixWorld();
+    // centre de la station à l'écran (NDC) et échelle : mètres -> NDC à la distance réelle
+    skyCam.updateMatrixWorld();
+    const c = b.dir.clone().multiplyScalar(100).project(skyCam);
+    if (c.z > 1 || c.z < -1) return;
+    const pe = skyCam.projectionMatrix.elements;
+    const ax = pe[0] / range, ay = pe[5] / range;
+    const cam = this.cam;
+    cam.position.set(0, 0, 0); cam.quaternion.identity(); cam.updateMatrixWorld();
+    // x_ndc = c.x + ax·x ; y_ndc = c.y + ay·y ; profondeur : ±150 m autour de la station
+    cam.projectionMatrix.set(
+      ax, 0, 0, c.x,
+      0, ay, 0, c.y,
+      0, 0, -1 / 150, -Z0 / 150,
+      0, 0, 0, 1);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     r.clearDepth();
-    r.render(this.scene, c);
+    r.render(this.scene, cam);
   }
 }
 

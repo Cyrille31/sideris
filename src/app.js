@@ -317,7 +317,7 @@ export class App {
     this.issModel = new IssModel();
     this.issPanel = new IssPanel(this);
     this.skyRoot.add(this.sats.group);
-    this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); if (this.voice) this.voice._index = null; });
+    this.sats.load().then(() => { this.sats.ready && this.skyRoot.add(this.sats.group); this.menu && this.menu.build(); if (this.voice) this.voice._index = null; if (this.allTargets && !this.allTargets.some((t) => t.kind === 'sat')) this.allTargets.push(...this.searchList('planets').filter((t) => t.kind === 'sat')); });
 
     // --- scène du monde ---
     this.earthGround = new EarthGround();
@@ -606,7 +606,8 @@ export class App {
       const d = (id, label) => { const t = dso.find((x) => x.name.split(' ')[0] === id); return t && Object.assign({}, t, { label }); };
       return [b(moon ? 'Earth' : 'Moon'), Object.assign(this.bodyTarget('Jupiter', true), { label: 'Système Jupiter' }), b('Saturn', 'Saturne\net ses anneaux'), b('Mars'), b('Venus'),
         d('M31', "Galaxie\nd'Andromède"), d('M57', 'Anneau\nde la Lyre'), d('M42', "Nébuleuse\nd'Orion"), d('M45', 'Pléiades'), d('M51', 'Galaxie du\nTourbillon'),
-        d('M13', "Amas d'Hercule"), d('M1', 'Nébuleuse\ndu Crabe'), d('M27', 'Nébuleuse\nde l\'Haltère'), d('M104', 'Galaxie\ndu Sombrero'), b('Sun')].filter(Boolean);
+        d('M13', "Amas d'Hercule"), d('M1', 'Nébuleuse\ndu Crabe'), d('M27', 'Nébuleuse\nde l\'Haltère'), d('M104', 'Galaxie\ndu Sombrero'), b('Sun'),
+        ...(moon ? [] : this.searchList('planets').filter((t) => t.kind === 'sat' && t.isIss).map((t) => ({ ...t, label: 'Station\nspatiale ISS' })))].filter(Boolean);
     }
     if (cat === 'planets') {
       const names = ['Sun', moon ? 'Earth' : 'Moon', ...PLANETS, ...SATS];
@@ -615,7 +616,7 @@ export class App {
       if (!moon && this.sats.ready) {
         for (const nm of ['ISS', 'Tiangong', 'Hubble']) {
           const s = this.sats.find(nm);
-          if (s) l.push({ ...this.satTarget(s), label: nm === 'ISS' ? 'Station spatiale ISS' : nm });
+          if (s) l.push({ ...this.satTarget(s), label: nm === 'ISS' ? 'Station spatiale ISS' : nm, alias: nm === 'ISS' ? 'Station spatiale internationale, International Space Station' : nm === 'Hubble' ? 'Télescope spatial Hubble' : 'Station spatiale chinoise' });
         }
       }
       return l;
