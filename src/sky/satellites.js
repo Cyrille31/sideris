@@ -188,7 +188,7 @@ export class Satellites {
             const lit = !(d < 0 && perp < 6371);
             s.lit = lit;
             const c = s.isIss ? [1, 1, 0.55] : s.label ? [0.6, 1, 0.65] : s.extra ? [0.85, 0.8, 1] : [0.55, 0.85, 1];
-            const kk = lit ? 1 : 0.35;
+            const kk = lit ? 1 : s.isIss ? 0.65 : 0.35;
             this.col[i * 3] = c[0] * kk; this.col[i * 3 + 1] = c[1] * kk; this.col[i * 3 + 2] = c[2] * kk;
             this.size[i] = s.isIss ? (this.hideIss ? 0 : 11) : s.label ? 8 : s.extra ? (lit ? 5 : 3) : lit ? 7 : 5;
             if (!s.isIss && la.elevation > -0.02) { this.nUp++; if (lit) this.nLit++; }

@@ -39,11 +39,14 @@ export class LabelSet {
     geo.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.5, 0, 1, -0.5, 0, 1, 0.5, 0, 0, 0.5, 0], 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     this.pos = new Float32Array(n * 3);
+    // positions exactes (double précision) ; this.pos = position − origine (voir recenter)
+    this.p64 = new Float64Array(n * 3);
+    this.origin = new THREE.Vector3();
     const uvr = new Float32Array(n * 4), size = new Float32Array(n * 2), off = new Float32Array(n * 2);
     const cat = new Float32Array(n), mag = new Float32Array(n);
     this.visible = new Float32Array(n).fill(1);
     items.forEach((it, i) => {
-      if (it.pos) it.pos.toArray(this.pos, i * 3);
+      if (it.pos) { it.pos.toArray(this.pos, i * 3); it.pos.toArray(this.p64, i * 3); }
       const [rx, ry, rw, rh] = rects[i];
       uvr.set([rx / W, 1 - (ry + rh) / H, rw / W, rh / H], i * 4);
       const s = it.size || 1;
@@ -98,7 +101,42 @@ export class LabelSet {
     this.mesh.renderOrder = renderOrder;
     this.dynamic = dynamic;
   }
-  setPos(i, v) { v.toArray(this.pos, i * 3); this.geometry.attributes.aPos.needsUpdate = true; }
+  setPos(i, v) { this.setPosRaw(i, v); this.geometry.attributes.aPos.needsUpdate = true; }
+  setPosRaw(i, v) {
+    const k = i * 3, o = this.origin;
+    this.p64[k] = v.x; this.p64[k + 1] = v.y; this.p64[k + 2] = v.z;
+    this.pos[k] = v.x - o.x; this.pos[k + 1] = v.y - o.y; this.pos[k + 2] = v.z - o.z;
+  }
+  // Très forts zooms : la carte graphique calcule en simple précision, et une étiquette à ~1000 unités
+  // « tremble » de quelques pixels (nom d'Europe au centre de l'image). On exprime alors les positions
+  // par rapport à un point proche du centre de la vue (petits nombres), le décalage étant porté par
+  // la position de l'objet (matrice calculée en double précision).
+  recenter(viewDirWorld, on, fovRad = 0.01) {
+    const m = this.mesh;
+    let o;
+    if (!on || !m.parent) o = new THREE.Vector3();
+    else {
+      const inv = new THREE.Matrix4().copy(m.parent.matrixWorld).invert();
+      const dl = viewDirWorld.clone().transformDirection(inv);
+      // origine : sur l'axe de la vue, à la distance de l'étiquette la plus proche de cet axe
+      const p = this.p64;
+      let R = 1000, best = -2;
+      for (let k = 0; k < p.length; k += 3) {
+        const r = Math.hypot(p[k], p[k + 1], p[k + 2]); if (!r) continue;
+        const c = (p[k] * dl.x + p[k + 1] * dl.y + p[k + 2] * dl.z) / r;
+        if (c > best) { best = c; R = r; }
+      }
+      o = viewDirWorld.clone().multiplyScalar(R).applyMatrix4(inv);
+    }
+    const R0 = Math.max(1, o.length(), this.origin.length());
+    if (this.origin.distanceTo(o) < Math.min(0.002, fovRad * 0.1) * R0 && (on || this.origin.lengthSq() === 0)) return;
+    this.origin.copy(o);
+    const p = this.p64, q = this.pos;
+    for (let k = 0; k < q.length; k += 3) { q[k] = p[k] - o.x; q[k + 1] = p[k + 1] - o.y; q[k + 2] = p[k + 2] - o.z; }
+    this.geometry.attributes.aPos.needsUpdate = true;
+    m.position.copy(o);
+    m.updateMatrix(); m.matrixWorldNeedsUpdate = true;
+  }
   setVisible(i, on) { this.visible[i] = on ? 1 : 0; this.geometry.attributes.aVis.needsUpdate = true; }
   setViewport(w, h) { this.uniforms.uViewport.value.set(w, h); }
 }

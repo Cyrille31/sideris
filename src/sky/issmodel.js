@@ -117,7 +117,8 @@ export class IssModel {
     const sunW = toW(sunEcef).normalize();
     this.basis = { fwd, star, nadir, sunW, dir: sat.world.clone().normalize() };
     this.sun.intensity = sat.lit ? 3.2 : 0;
-    this.amb.intensity = sat.lit ? 0.12 : 0.05;
+    // dans l'ombre de la Terre : éclairée faiblement (clair de Terre, lumières de la ville) pour rester visible
+    this.amb.intensity = sat.lit ? 0.12 : 0.6;
     // les ailes tournent autour de la poutre (axe Y) : leur normale (X local) vers le Soleil projeté
     const sb = new THREE.Vector3(sunW.dot(fwd), sunW.dot(star), sunW.dot(nadir));
     const th = Math.atan2(-sb.z, sb.x);

@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import * as sat from 'satellite.js';
 import { state } from '../state.js';
+import { A } from '../astro.js';
 
 const D = 180 / Math.PI;
 // chaîne YouTube de la NASA (son direct en cours : souvent la vue de l'ISS)
@@ -11,6 +12,15 @@ const NASA_YT = 'UCLA_DiR1FfKNvjuUpBHmylQ';
 const ymd = (d) => d.toISOString().slice(0, 10);
 const pad = (n) => String(n).padStart(2, '0');
 const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}h${pad(d.getMinutes())}`; };
+
+const dm = (t) => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${hm(t)}`; };
+const CARD = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+const card = (az) => CARD[Math.round(((az * D) % 360 + 360) % 360 / 45) % 8];
+// direction du Soleil dans le repère terrestre à une date donnée (pour les jours à venir)
+function sunEcefAt(d) {
+  const v = A.GeoVector(A.Body.Sun, d, true), g = sat.gstime(d);
+  return { x: Math.cos(g) * v.x + Math.sin(g) * v.y, y: -Math.sin(g) * v.x + Math.cos(g) * v.y, z: v.z };
+}
 
 // ombre de la Terre (modèle cylindrique, comme pour les points des satellites)
 function inShadow(e, sun) {
@@ -54,7 +64,8 @@ export class IssPanel {
     const el = document.createElement('div');
     el.id = 'issPanel';
     el.innerHTML = `
-      <div class="issBox"><div class="issMap" id="issMapEarth"></div><div class="issCap">🌍 Position de l'ISS <span id="issPos"></span><br><span id="issShadow" class="issSh"></span></div></div>
+      <div class="issBox"><div class="issMap" id="issMapEarth"></div><div class="issCap">🌍 Position de l'ISS <span id="issPos"></span><br><span id="issShadow" class="issSh"></span><br><span id="issPass" class="issSh"></span></div>
+        <button id="issRecenter" title="Recentrer sur l'ISS">⌖</button></div>
       <div class="issBox"><div class="issMap" id="issMapView"></div><div class="issCross"></div>
         <div id="issSim"><div id="issSimMap"></div><div class="issSimHaze"></div></div>
         <iframe id="issVideo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -72,6 +83,9 @@ export class IssPanel {
     const osm = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' });
     this.mapE = L.map('issMapEarth', { worldCopyJump: true, zoomControl: false, attributionControl: false }).setView([0, 0], 1);
     osm().addTo(this.mapE);
+    // la carte déplacée ou zoomée à la main reste où on l'a laissée (⌖ pour revenir sur l'ISS)
+    this.mapE.on('dragstart zoomstart', () => { if (!this.auto) { this.userMoved = true; el.querySelector('#issRecenter').style.display = 'block'; } });
+    el.querySelector('#issRecenter').addEventListener('click', () => { this.userMoved = false; el.querySelector('#issRecenter').style.display = 'none'; this.centered = false; this.t = 1e9; });
     // côté nuit de la Terre, plus foncé
     this.nightZone = L.polygon([], { stroke: false, fillColor: '#00061a', fillOpacity: 0.5, interactive: false }).addTo(this.mapE);
     // trace au sol : jaune quand l'ISS est au soleil, gris-bleu dans l'ombre de la Terre
@@ -83,11 +97,15 @@ export class IssPanel {
     this.foot = L.circle([0, 0], { radius: 2200e3, color: '#ffd54a', weight: 1, fill: false, opacity: 0.5 }).addTo(this.mapE);
     // vue sous l'ISS : couleurs vraies de la veille (VIIRS) le jour, lumières de la Terre la nuit (Black Marble)
     const day = ymd(new Date(Date.now() - 86400e3));
-    this.mapV = L.map('issMapView', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView([0, 0], 6);
+    // (zoom possible avec deux doigts ou la molette, toujours centré sur l'ISS)
+    this.mapV = L.map('issMapView', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: 'center', doubleClickZoom: 'center', touchZoom: 'center', keyboard: false, minZoom: 3, maxZoom: 11 }).setView([0, 0], 6);
     osm().addTo(this.mapV);
     this.dayL = L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${day}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, { maxNativeZoom: 9, maxZoom: 12 });
     this.nightL = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', { maxNativeZoom: 8, maxZoom: 12 });
     this.dayL.addTo(this.mapV);
+    // noms des villes et frontières par-dessus les images satellite
+    this.mapV.createPane('names').style.zIndex = 450;
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 13, maxZoom: 18, pane: 'names' }).addTo(this.mapV);
     this.night = false;
   }
 
@@ -112,6 +130,8 @@ export class IssPanel {
       if (!this.mapS) {
         this.mapS = L.map('issSimMap', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false, zoomSnap: 0 }).setView([0, 0], 6.3);
         this.esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 18 }).addTo(this.mapS);
+        this.mapS.createPane('names').style.zIndex = 450;
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 13, maxZoom: 18, pane: 'names' }).addTo(this.mapS);
         this.esriNight = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', { maxNativeZoom: 8, maxZoom: 12 });
         this.simNight = false;
       }
@@ -122,6 +142,55 @@ export class IssPanel {
     else cap.textContent = live ? '📺 Direct NASA (si diffusé)' : '🌍 Vue simulée (Esri)';
     this.el.querySelector('#issLiveBtn').textContent = on ? '🗺 Carte' : this.realTime() ? '📺 Vidéo en direct' : '🌍 Vue depuis l\'ISS';
     this.t = 1e9;
+  }
+
+  // prochain passage visible du lieu choisi : ISS à plus de 10° de hauteur, éclairée par le Soleil,
+  // pendant que le ciel est sombre ici (Soleil à plus de 6° sous l'horizon) — recherche sur 5 jours
+  updatePass(s) {
+    const t0 = (this.app.simDate || new Date()).getTime();
+    const key = `${state.lat},${state.lon}`;
+    if (this.pass && this.passKey === key && t0 >= this.passT0 && t0 < (this.pass.end || this.passT0 + 600e3) && t0 - this.passT0 < 600e3) { this.showPass(t0); return; }
+    this.passKey = key; this.passT0 = t0;
+    const la = state.lat / D, lo = state.lon / D;
+    const obs = { latitude: la, longitude: lo, height: 0.1 };
+    const up = { x: Math.cos(la) * Math.cos(lo), y: Math.cos(la) * Math.sin(lo), z: Math.sin(la) };
+    const look = (t) => {
+      const d = new Date(t);
+      const pv = sat.propagate(s.rec, d);
+      if (!pv || !pv.position || typeof pv.position === 'boolean') return null;
+      const e = sat.eciToEcf(pv.position, sat.gstime(d));
+      const l = sat.ecfToLookAngles(obs, e);
+      return { el: l.elevation, az: l.azimuth, e };
+    };
+    const ok = (t, l) => {
+      if (!l || l.el < 10 / D) return false;
+      const sun = sunEcefAt(new Date(t)), n = Math.hypot(sun.x, sun.y, sun.z);
+      return (up.x * sun.x + up.y * sun.y + up.z * sun.z) / n < Math.sin(-6 / D) && !inShadow(l.e, sun);
+    };
+    let pass = null;
+    // (on commence un peu avant : un passage déjà commencé est montré aussi)
+    for (let t = t0 - 600e3; t < t0 + 5 * 86400e3; t += 20e3) {
+      const l = look(t);
+      if (!l || l.el < 10 / D) continue;
+      if (!ok(t, l)) continue;
+      // début et fin de la partie visible, hauteur maximale
+      let a = t; while (a > t - 900e3 && ok(a - 5e3, look(a - 5e3))) a -= 5e3;
+      let b = t, max = l; for (;;) { const lb = look(b + 5e3); if (!ok(b + 5e3, lb)) break; b += 5e3; if (lb.el > max.el) max = lb; }
+      if (b < t0) { t = b; continue; }
+      pass = { start: a, end: b, max: max.el, az0: look(a).az, az1: look(b).az };
+      break;
+    }
+    this.pass = pass;
+    this.showPass(t0);
+  }
+  showPass(t0) {
+    const el = document.getElementById('issPass');
+    if (!el) return;
+    const p = this.pass;
+    if (!p) { el.textContent = '👁 Pas de passage visible d\'ici dans les 5 jours'; return; }
+    const dur = Math.max(1, Math.round((p.end - p.start) / 60e3));
+    const now = t0 >= p.start && t0 <= p.end;
+    el.textContent = `👁 ${now ? 'Visible d\'ici maintenant' : 'Visible d\'ici le ' + dm(p.start)} · ${dur} min · ${card(p.az0)} → ${card(p.az1)} · max ${Math.round(p.max * D)}°`;
   }
 
   iss() {
@@ -165,8 +234,11 @@ export class IssPanel {
     // horizon vu de l'ISS : rayon au sol du cercle de visibilité
     this.foot.setRadius(6371e3 * Math.acos(6371 / (6371 + h)));
     this.mkMe.setLatLng([state.lat, state.lon]);
-    if (!this.centered) { this.mapE.setView([lat, lon], 2); this.centered = true; } else this.mapE.panTo([lat, lon], { animate: false });
+    this.auto = true;
+    if (!this.userMoved) { if (!this.centered) { this.mapE.setView([lat, lon], 2); this.centered = true; } else this.mapE.panTo([lat, lon], { animate: false }); }
     this.mapV.setView([lat, lon], this.mapV.getZoom(), { animate: false });
+    this.auto = false;
+    this.updatePass(s);
     const v = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
     document.getElementById('issPos').textContent = `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? 'E' : 'O'} · ${Math.round(h)} km · ${(v * 3600).toFixed(0)} km/h`;
     // jour ou nuit sous l'ISS

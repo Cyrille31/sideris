@@ -182,3 +182,4 @@ details.blk[open] { padding-bottom: 12px; }
 #issPanel .issSimHaze { position: absolute; left: 0; right: 0; top: 0; height: 45%; pointer-events: none; background: linear-gradient(#000 0%, rgba(0,0,0,0.9) 35%, rgba(90,150,230,0.55) 62%, rgba(140,190,255,0) 100%); }
 .tbSearchHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 38px; }
 .tbSearchHead .tbZoomChk { font-size: 13px; font-weight: normal; margin: 0; white-space: nowrap; }
+#issRecenter { position: absolute; top: 6px; left: 6px; z-index: 600; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(0,0,0,0.7); color: #ffd54a; font-size: 18px; display: none; }

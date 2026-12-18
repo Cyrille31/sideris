@@ -297,7 +297,7 @@ export class App {
     this.stars.onRelief = () => {
       prevRelief && prevRelief();
       const p = new THREE.Vector3();
-      for (const [li, si] of this.starLabelIdx) { this.stars.pos(si, p); p.toArray(this.celLabels.pos, li * 3); }
+      for (const [li, si] of this.starLabelIdx) { this.stars.pos(si, p); this.celLabels.setPosRaw(li, p); }
       this.celLabels.geometry.attributes.aPos.needsUpdate = true;
     };
 
@@ -961,6 +961,15 @@ export class App {
     const pr = this.renderer.getPixelRatio();
     skyUniforms.uPx.value = pr;
 
+    // objet verrouillé à l'écran puis passage en mode capteurs : le verrouillage devient une recherche,
+    // la flèche indique où se trouve l'objet (il a en général quitté l'écran)
+    if (!state.stereo && state.sensors2d && (this.track || (this.fly && this.fly.lockAfter))) {
+      const o = this.track || this.fly.target;
+      this.prevSensors = undefined;
+      this.releaseHold(true);
+      this.search(o);
+      this.showToast(`${(o.label || o.name).replace('\n', ' ')} : suivez la flèche.`, 2500);
+    }
     // satellite verrouillé : position calculée pour cette image avant d'orienter la vue
     {
       const ho = this.heldObject();
@@ -1109,11 +1118,13 @@ export class App {
     this.updateHud(dt, qHead);
 
     // labels : viewport
+    const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
     for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
       if (ls) {
         if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
         ls.uniforms.uScale.value = (xrT ? xrScale : pr) * (state.labelSize ?? 1);
         if (ls.uniforms.uRot) ls.uniforms.uRot.value = rotS;
+        if (ls.recenter) ls.recenter(viewFwd, this.zoom > 30, fov * D2R);
       }
     }
 

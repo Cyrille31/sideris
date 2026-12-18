@@ -26,6 +26,9 @@ const UNITS = { minute: 60e3, minutes: 60e3, heure: 3600e3, heures: 3600e3, jour
   mois: 30.44 * 86400e3, an: 365.25 * 86400e3, ans: 365.25 * 86400e3, annee: 365.25 * 86400e3, annees: 365.25 * 86400e3, siecle: 36525 * 86400e3, siecles: 36525 * 86400e3 };
 const FILLERS = /\b(s il te plait|s il vous plait|stp|svp|merci|est ce que tu peux|est ce que vous pouvez|pourrais tu|pourriez vous|peux tu|pouvez vous|tu peux|vous pouvez|veuillez|est ce que|sideris|ok|alors|euh|bon|dis moi|dites moi)\b/g;
 
+// mots ignorés et mots génériques pour la recherche d'un objet mot à mot
+const STOPW = new Set(['la', 'le', 'les', 'l', 'de', 'du', 'des', 'd', 'et', 'en', 'a', 'au', 'aux', 'sur', 'un', 'une']);
+const GENERICW = new Set(['nebuleuse', 'nebuleuses', 'galaxie', 'amas', 'etoile', 'constellation', 'systeme', 'nuage', 'stellaire', 'planetaire', 'satellite', 'globulaire', 'ouvert', 'region', 'zoom', 'cherche', 'montre', 'va', 'verrouille', 'bloque']);
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -258,12 +261,13 @@ export class Voice {
       let [id, ...rest] = t.name.split(' ');
       // objet connu seulement par sa photo (« Nébuleuse de la Calebasse ») : pas d'identifiant de catalogue en tête
       if (!/\d/.test(id) && !/^(m|ngc|ic|sh2?|b|cr|mel|abell|ugc|pgc|lbn|ldn|vdb|ced|rcw|gum|lbn)$/i.test(id)) { rest = [id, ...rest]; id = ''; }
-      let nm = rest.join(' ');
+      // « Sh2-129 — Nébuleuse du Calmar volant (Sh2-129) » : sans le tiret ni la parenthèse
+      let nm = rest.join(' ').replace(/^[—–-]\s*/, '').replace(/\s*\([^)]*\)\s*$/, '');
       if (DSO_ALIAS[id]) add(t, DSO_ALIAS[id]);
       if (t.alias) { add(t, [t.alias]); }
       if (/^\d/.test(nm)) nm = nm.replace(/^\d+\s*/, ''); // « IC 434 … » : le numéro fait partie de l'identifiant
       if (/^\d/.test(rest[0] || '')) add(t, [`${id} ${rest[0]}`]);
-      add(t, [t.name, id, nm].filter(Boolean));
+      add(t, [t.name, id, nm, id && nm ? `${id} ${nm}` : ''].filter(Boolean));
       // forme courte (« Tourbillon », « Orion »…) : priorité plus faible que les constellations/étoiles
       const short = nm.replace(/^(galaxie|nebuleuse|nébuleuse|amas|nuage stellaire) (du |de la |de l'|des |d'|de )?/i, '');
       if (short && short !== nm) {
@@ -282,6 +286,7 @@ export class Voice {
     }
     // les noms les plus longs d'abord
     out.sort((a, b) => b.k.length - a.k.length || b.pr - a.pr);
+    for (const e of out) e.toks = e.k.split(' ').filter((w) => w && !STOPW.has(w));
     this._index = out;
     return out;
   }
@@ -290,19 +295,44 @@ export class Voice {
   findTarget(p) {
     const P = ' ' + p + ' ';
     for (const e of this.index()) if (P.includes(' ' + e.k + ' ')) return { ...e, span: e.k };
-    // approximatif (erreurs de reconnaissance) : fenêtres de 1 à 4 mots
+    // Sinon, mot à mot, dans l'ordre : chaque mot du nom est cherché dans la phrase (à une faute de
+    // reconnaissance près pour les mots longs). Les mots génériques (« nébuleuse », « galaxie »…) comptent
+    // peu : « nébuleuse du calmar » ne doit pas donner la nébuleuse du Collier.
     const words = p.split(' ');
-    let best = null, bestScore = 0;
-    for (let n = 1; n <= 4; n++) for (let i = 0; i + n <= words.length; i++) {
-      const w = words.slice(i, i + n).join(' ');
-      if (w.length < 4) continue;
-      for (const e of this.index()) {
-        if (Math.abs(e.k.length - w.length) > 3) continue;
-        const sc = 1 - lev(w, e.k) / Math.max(w.length, e.k.length);
-        if (sc > bestScore) { bestScore = sc; best = { ...e, span: w }; }
+    const pw = words.map((w, i) => [w, i]).filter(([w]) => w && !STOPW.has(w));
+    if (!pw.length) return null;
+    const memo = new Map();
+    const hits = (tok) => {
+      let r = memo.get(tok);
+      if (r) return r;
+      r = [];
+      for (const [w, i] of pw) {
+        if (w === tok) r.push(i);
+        else if (tok.length >= 5 && w.length >= 5 && Math.abs(w.length - tok.length) <= 2 && 1 - lev(w, tok) / Math.max(w.length, tok.length) >= 0.8) r.push(i);
+      }
+      memo.set(tok, r);
+      return r;
+    };
+    const wt = (tok) => (GENERICW.has(tok) ? 0.3 : /^\d+$/.test(tok) ? 0.7 : 1);
+    let best = null, bs = null;
+    for (const e of this.index()) {
+      const toks = e.toks;
+      if (!toks || !toks.length) continue;
+      let last = -1, mw = 0, mn = 0, tw = 0, i0 = -1, i1 = -1;
+      for (const tok of toks) {
+        const w = wt(tok); tw += w;
+        const h = hits(tok).find((i) => i > last);
+        if (h === undefined) continue;
+        last = h; mw += w; if (w >= 0.7) mn += w;
+        if (i0 < 0) i0 = h; i1 = h;
+      }
+      if (mn < 1 || mw / tw < 0.5) continue;
+      const sc = [mw, mw / tw, e.pr];
+      if (!bs || sc[0] > bs[0] + 1e-9 || (Math.abs(sc[0] - bs[0]) < 1e-9 && (sc[1] > bs[1] + 1e-9 || (Math.abs(sc[1] - bs[1]) < 1e-9 && sc[2] > bs[2])))) {
+        bs = sc; best = { ...e, span: words.slice(i0, i1 + 1).join(' ') };
       }
     }
-    return bestScore >= 0.78 ? best : null;
+    return best;
   }
 
   // ---------- analyse d'une phrase ----------
