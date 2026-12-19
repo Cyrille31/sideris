@@ -75,8 +75,9 @@ const DEFAULTS = {
 const KEY = 'sideris.settings.v1';
 const listeners = new Set();
 
-// étalonnage mesuré sur Samsung S23 dans un casque : il fallait régler 46 mm pour un écart réel d'environ 60 mm
-export const IPD_GAIN = 46 / 60;
+// écart réglé = écart mesuré entre les deux images d'une même étoile (vérifié sur S23 : 80 mm réglés donnaient
+// 61 mm avec l'ancienne correction 46/60, qui est donc retirée)
+export const IPD_GAIN = 1;
 
 function load() {
   try {

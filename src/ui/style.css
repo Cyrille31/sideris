@@ -81,6 +81,8 @@ button.primary:disabled { opacity: 0.6; }
 .placeRes button { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #13214a; color: var(--text); font-size: 0.9rem; }
 
 /* bouton ☰ actif, panneau Temps compact posé en bas (il recouvre les boutons) */
+#xrOverlay { position: fixed; inset: 0; pointer-events: none; background: transparent; z-index: 6; }
+#xrOverlay #exitBtn { pointer-events: auto; display: block; }
 #exitBtn.on { background: #3f8cff; border-color: #3f8cff; }
 #tbPanel.atBottom { position: absolute; left: 0; bottom: 0; z-index: 2; background: rgba(8,14,30,0.86); padding: 8px 10px; }
 #tbPanel.atBottom .row { margin: 6px 0; }

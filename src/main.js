@@ -52,7 +52,7 @@ function setupForm() {
   dbtn.forEach((b) => { b.onclick = () => { setState({ stereo: b.dataset.v === 'vr' }); drefresh(); }; });
   drefresh();
   ARTracker.supported().then((ok) => {
-    arSupported = ok;
+    arSupported = ok; app.arSupported = ok; app.ARTrackerClass = ARTracker;
     $('arRow').style.display = ok ? '' : 'none';
   });
   $('arTracking').checked = state.arTracking;
@@ -118,7 +118,9 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(); });
 
+let launchT = -1e9;
 async function launch() {
+  launchT = performance.now();
   // le suivi par la caméra doit démarrer pendant le geste de l'utilisateur (avant toute attente)
   let arStarted = false;
   if (state.stereo && state.arTracking && arSupported) {
@@ -138,7 +140,8 @@ async function launch() {
   if (!state.stereo) { try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { /* ignore */ } }
   if (state.stereo) {
     try { if (!installed && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ }
-    try { await screen.orientation.lock('landscape'); } catch (e) { /* refusé : l'image sera tournée (voir app.resize) */ }
+    // la promesse peut ne jamais se résoudre sur certains téléphones : on n'attend pas plus d'1,5 s
+    try { await Promise.race([screen.orientation.lock('landscape'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* refusé : l'image sera tournée (voir app.resize) */ }
   }
   keepAwake();
   await HeadTracker.requestPermission();
@@ -152,6 +155,7 @@ async function launch() {
   await app.enterMode(state.mode);
   app.resize();
   if (!running) { if (!arStarted) app.start(); running = true; }
+  launchT = performance.now();
   if (arStarted) toast('Suivi par la caméra actif : déplacez-vous et accroupissez-vous réellement.', 5000);
 }
 
@@ -191,10 +195,11 @@ function showLauncher(reuse = false) {
 // ☰ : en 2D, menu général (mode, voix, clé Claude, accès à l'écran d'accueil) ; en casque, écran d'accueil
 $('exitBtn').onclick = () => {
   if (toolbar && !state.stereo && !toolbar.root.classList.contains('hidden')) return toolbar.toggleMenu();
+  if (app.xr && app.xr.active) app.xr.stop();
   if (document.fullscreenElement) document.exitFullscreen();
   showLauncher();
 };
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && running && matchMedia('(pointer: coarse)').matches) showLauncher(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && running && performance.now() - launchT > 4000 && $('launcher').classList.contains('hidden') && matchMedia('(pointer: coarse)').matches) showLauncher(); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launcher').classList.contains('hidden')) showLauncher(); });
 
 $('version').textContent = $('version2').textContent = __APP_VERSION__;

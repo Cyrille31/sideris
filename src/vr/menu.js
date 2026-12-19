@@ -141,7 +141,18 @@ export class VRMenu {
       tg('hoverDetails', 760, 'ℹ️ Détails\nde l\'objet', 'hoverDetails');
       tg('crouchOn', 1000, '🧎 Suivre\nl\'accroupi', 'crouchOn');
       const tg2 = (id, x, label, key) => items.push({ id, x, y: 760, w: 228, h: 72, label, size: 23, active: !!state[key], onClick: () => { setState({ [key]: !state[key] }); this.build(); } });
-      tg2('autoZoom', 40, '🔍 Zoom auto\nsur l\'objet', 'autoZoom');
+      // suivi par la caméra (ARCore) : à couper quand la caméra se perd (pièce encombrée, peu de lumière)
+      items.push({ id: 'arTracking', x: 40, y: 760, w: 228, h: 72, size: 21, active: !!(app.xr && app.xr.active), disabled: !app.arSupported,
+        label: app.xr && app.xr.active ? '📷 Caméra ARCore\n(active)' : '📷 Caméra ARCore\n(coupée)',
+        onClick: async () => {
+          if (app.xr && app.xr.active) { setState({ arTracking: false }); app.xr.stop(); app.showToast('Suivi par la caméra coupé : capteurs du téléphone seulement.', 4000); }
+          else {
+            setState({ arTracking: true });
+            try { app.arTracker = app.arTracker || new app.ARTrackerClass(app); await app.arTracker.start(); app.showToast('Suivi par la caméra actif.', 3000); }
+            catch (e) { app.showToast('Caméra ARCore : sera activée au prochain lancement (☰ ▸ Lancer).', 5000); }
+          }
+          this.build();
+        } });
       tg2('crewVoice', 280, '🧑‍🚀 Voix de\nl\'équipage', 'crewVoice');
       const ped = app.moon && app.moon.pedometer;
       items.push({ kind: 'text', x: 40, y: 845, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });

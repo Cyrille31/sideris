@@ -23,7 +23,15 @@ export class ARTracker {
   // à appeler pendant un geste de l'utilisateur (bouton « Lancer »)
   async start() {
     const app = this.app, r = app.renderer, gl = r.getContext();
-    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['local-floor'] });
+    // couche HTML par-dessus l'image (dom-overlay) : seul le bouton ☰ y est placé, pour pouvoir sortir du casque
+    let ov = document.getElementById('xrOverlay');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'xrOverlay'; document.body.appendChild(ov); }
+    const btn = document.getElementById('exitBtn');
+    this.btnHome = btn && btn.parentNode;
+    if (btn) ov.appendChild(btn);
+    let session;
+    try { session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['local-floor', 'dom-overlay'], domOverlay: { root: ov } }); }
+    catch (e) { if (btn && this.btnHome) this.btnHome.appendChild(btn); throw e; }
     await gl.makeXRCompatible();
     const layer = new XRWebGLLayer(session, gl, { framebufferScaleFactor: 0.85, antialias: true, alpha: false });
     session.updateRenderState({ baseLayer: layer, depthNear: 0.01, depthFar: 6000 });
@@ -55,6 +63,8 @@ export class ARTracker {
     session.requestAnimationFrame(loop);
     session.addEventListener('end', () => {
       this.active = false;
+      const b = document.getElementById('exitBtn');
+      if (b && this.btnHome && b.parentNode !== this.btnHome) this.btnHome.appendChild(b);
       app.xr = null;
       app.head.externalQ = null;
       r.setRenderTarget(null);
