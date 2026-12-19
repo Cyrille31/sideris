@@ -112,7 +112,7 @@ export class Constellations {
   }
 }
 
-function solveAffine(P) {
+export function solveAffine(P) {
   // résout u = a*px + b*py + c pour 3 points (idem v)
   const m = P.map((p) => [p.px, p.py, 1]);
   const det = (A) => A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);

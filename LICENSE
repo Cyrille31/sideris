@@ -62,6 +62,13 @@ suivantes, incorporées à l'application, restent sous leur propre licence :
   « modern » (https://stellarium.org), licence GPL v2 ou ultérieure.
 · Dessins des constellations — Johan Meuris, pour Stellarium, Licence Art
   Libre (Free Art License).
+· Constellations d'autres cultures (balades sidérales) — dépôt Stellarium
+  « stellarium-skycultures » (https://github.com/Stellarium/stellarium-skycultures),
+  fichiers public/data/cultures/ générés par tools/build-cultures.py :
+  chinoise, navajo, égyptienne, inuit, aztèque : GPL v2 ; nordique (Jonas Persson,
+  S. M. Hoffmann), pieds-noirs, boorong (John Morieson, Alex Cherney, données et
+  dessins) : CC BY-SA ; dessins inuits : Johan Meuris, Licence Art Libre.
+  Les textes des balades sont originaux.
 · Textures de la Lune et des planètes — Stellarium, licence GPL v2 ou
   ultérieure ; textures de la Terre — exemples three.js, d'après la NASA.
 · Photos de galaxies et nébuleuses — collection « nebulae/default » de Stellarium

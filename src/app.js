@@ -5,6 +5,7 @@ import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight, A } from './as
 import { skyUniforms, bortleToNl } from './sky/common.js';
 import { Stars, SKY_R } from './sky/stars.js';
 import { Constellations } from './sky/constellations.js';
+import { CultureSky } from './sky/cultures.js';
 import { LabelSet } from './sky/labels.js';
 import { eclipticLine } from './sky/grids.js';
 import { AdaptiveGrid } from './sky/gridlines.js';
@@ -291,6 +292,7 @@ export class App {
     }
     for (const c of this.cons.data) items.push({ text: c.fr, color: '#7fb0ff', cat: 1, pos: c.local.clone().multiplyScalar(SKY_R * 0.97), offset: [-40, 0], size: 1.15 });
     for (const o of this.dso.list) (o.li = items.length), items.push({ text: o.name ? `${o.id} ${o.name}` : o.id, color: o.kind === 'galaxy' ? '#ffb0e0' : '#a0ffd8', cat: o.kind === 'galaxy' ? 2 : 3, pos: o.local.clone().multiplyScalar(SKY_R * 0.97), offset: [12, -12] });
+    this.cultures = new CultureSky(this);
     this.celLabels = new LabelSet(items, { renderOrder: 9 });
     this.celestial.add(this.celLabels.mesh);
     const prevRelief = this.stars.onRelief;
@@ -452,6 +454,7 @@ export class App {
     // les tracés et dessins des constellations s'estompent entre les zooms ×20 et ×40
     const zc = 1 - THREE.MathUtils.smoothstep(this.zoom || 1, 20, 40);
     setGroup(this.cons.lines, ease(F.constLines) * zc);
+    if (this.cultures) this.cultures.update(zc);
     this.cons.art.visible = F.constArt > 0 && zc > 0; this.cons.art.material.uniforms.uOpacity.value = ease(F.constArt) * 1.6 * zc;
     setGroup(this.gridEq, ease(F.gridEq)); setGroup(this.gridAz, ease(F.gridAz)); setGroup(this.ecl, ease(F.ecliptic));
     this.milky.visible = F.milkyWay > 0; this.milky.material.uniforms.uGain.value = ease(F.milkyWay);
@@ -1137,7 +1140,7 @@ export class App {
 
     // labels : viewport
     const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
-    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels]) {
+    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
       if (ls) {
         if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
         ls.uniforms.uScale.value = (xrT ? xrScale : pr) * (state.labelSize ?? 1);

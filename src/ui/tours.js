@@ -56,6 +56,125 @@ export const TOURS = [
       { t: 'Altair', k: 'star', z: 60, text: 'En Chine et au Japon, Véga est la Tisserande et Altaïr le Bouvier, deux amoureux séparés par la rivière d\'argent, la Voie lactée. Une seule nuit par an, le septième jour du septième mois, des pies forment un pont pour qu\'ils se retrouvent : c\'est la fête de Qixi, ou Tanabata.' },
     ],
   },
+  {
+    id: 'planetes', title: 'Les planètes du système solaire', icon: '🪐', show: { ecliptic: true, planets: true },
+    sub: 'La Lune, Mercure, Vénus, Mars, Jupiter et ses lunes, Saturne, Uranus, Neptune',
+    steps: [
+      { t: 'Lune', k: 'body', text: 'Commençons par la Lune, à 384 000 kilomètres. Elle tourne sur elle-même dans le même temps qu\'elle fait le tour de la Terre, 27 jours et un tiers : elle nous montre donc toujours la même face. Ses phases viennent de la part de sa moitié éclairée par le Soleil que nous voyons depuis la Terre.' },
+      { t: 'Mercure', k: 'body', text: 'Mercure, la plus proche du Soleil, en fait le tour en 88 jours. Dans notre ciel, elle ne s\'en éloigne jamais beaucoup : on ne la voit que bas sur l\'horizon, juste après le coucher du Soleil ou juste avant son lever. Les Romains lui ont donné le nom du messager des dieux, rapide comme elle.' },
+      { t: 'Vénus', k: 'body', text: 'Vénus est l\'astre le plus brillant après le Soleil et la Lune : c\'est l\'« étoile du berger », visible le soir ou le matin. Ses épais nuages renvoient la lumière du Soleil et emprisonnent sa chaleur : 465 degrés au sol, plus que sur Mercure. Elle porte le nom de la déesse romaine de l\'amour.' },
+      { t: 'Mars', k: 'body', text: 'Mars, la planète rouge, doit sa couleur à la rouille de ses poussières, de l\'oxyde de fer. Elle abrite Olympus Mons, le plus grand volcan connu du système solaire, haut d\'environ 22 kilomètres. Sa couleur de sang lui a valu le nom du dieu de la guerre, et ses deux petites lunes s\'appellent Phobos et Deimos : la peur et la terreur.' },
+      { t: 'Système Jupiter', k: 'body', text: 'Jupiter, la géante, pèse plus de deux fois toutes les autres planètes réunies. Les points qui l\'accompagnent sont ses quatre grandes lunes, découvertes par Galilée en 1610 : Io, Europe, Ganymède et Callisto. Les voir tourner autour d\'une autre planète a montré que tout ne tourne pas autour de la Terre.' },
+      { t: 'Jupiter', k: 'body', text: 'De plus près, on voit ses bandes de nuages et la Grande Tache rouge, une tempête plus large que la Terre, observée depuis près de deux siècles. Jupiter tourne sur elle-même en moins de dix heures, la journée la plus courte du système solaire.' },
+      { t: 'Saturne', k: 'body', text: 'Saturne et ses anneaux, faits de milliards de morceaux de glace, de la taille d\'un grain de poussière à celle d\'une maison. Ils s\'étendent sur plus de 270 000 kilomètres mais ne font souvent que quelques dizaines de mètres d\'épaisseur. Saturne est si peu dense qu\'elle flotterait sur l\'eau.' },
+      { t: 'Uranus', k: 'body', text: 'Uranus fut la première planète découverte au télescope, par William Herschel en 1781 : les Anciens ne la connaissaient pas. Elle tourne couchée sur le côté, son axe presque dans le plan de son orbite, peut-être à la suite d\'une collision géante dans sa jeunesse.' },
+      { t: 'Neptune', k: 'body', text: 'Neptune, à 4,5 milliards de kilomètres, a été trouvée par le calcul avant d\'être vue. En 1846, le Français Urbain Le Verrier calcula sa position d\'après les perturbations de l\'orbite d\'Uranus ; l\'Allemand Johann Galle la trouva le soir même où il reçut sa lettre. On y mesure les vents les plus rapides du système solaire.' },
+    ],
+  },
+  {
+    id: 'zodiaque', title: 'Le tour du zodiaque', icon: '♈', show: { ecliptic: true },
+    sub: 'Les treize constellations que traverse le Soleil, et leurs légendes',
+    steps: [
+      { t: 'Bélier', k: 'const', text: 'Le zodiaque est la bande du ciel où le Soleil, la Lune et les planètes semblent se déplacer ; la ligne de l\'écliptique, affichée pendant cette balade, en marque le milieu. Voici le Bélier, le bélier à la toison d\'or que Jason et les Argonautes partirent chercher. Il y a deux mille ans, le Soleil s\'y trouvait à l\'équinoxe de printemps.' },
+      { t: 'Taureau', k: 'const', text: 'Le Taureau, avec Aldébaran, son œil rouge, et les Pléiades sur son épaule. Zeus prit la forme d\'un taureau blanc pour enlever la princesse Europe et l\'emmener jusqu\'en Crète.' },
+      { t: 'Gémeaux', k: 'const', text: 'Les Gémeaux, Castor et Pollux, les frères d\'Hélène de Troie. Quand Castor, mortel, fut tué, Pollux, immortel, refusa de vivre sans lui. Zeus leur permit de rester ensemble, un jour sur l\'Olympe, un jour aux Enfers.' },
+      { t: 'Cancer', k: 'const', text: 'Le Cancer, le crabe envoyé par Héra pour gêner Héraclès pendant son combat contre l\'Hydre ; le héros l\'écrasa du pied. Peu brillant, il abrite l\'amas de la Ruche, M44 : une tache floue faite de centaines d\'étoiles.' },
+      { t: 'Lion', k: 'const', text: 'Le Lion de Némée, à la peau impénétrable, étouffé par Héraclès lors du premier de ses douze travaux. Sa crinière dessine un point d\'interrogation à l\'envers, terminé par Régulus, « le petit roi ».' },
+      { t: 'Vierge', k: 'const', text: 'La Vierge, la plus grande constellation du zodiaque, souvent associée à Déméter, déesse des moissons, ou à sa fille Perséphone. Elle tient un épi de blé : c\'est son étoile Spica, « l\'épi ». Dans sa direction se trouve l\'amas de galaxies de la Vierge, plus d\'un millier de galaxies.' },
+      { t: 'Balance', k: 'const', text: 'La Balance est le seul signe qui ne soit pas un être vivant. Ses étoiles formaient autrefois les pinces du Scorpion, comme le rappellent leurs noms arabes, Zubenelgenubi et Zubeneschamali : la pince du sud et la pince du nord.' },
+      { t: 'Scorpion', k: 'const', text: 'Le Scorpion fut envoyé pour tuer Orion, le chasseur trop vantard. Les dieux les placèrent aux deux bouts du ciel : quand le Scorpion se lève, Orion se couche. Son cœur est Antarès, « la rivale de Mars », une supergéante rouge.' },
+      { t: 'Ophiuchus', k: 'const', text: 'Entre le Scorpion et le Sagittaire, le Soleil traverse aussi Ophiuchus, le Serpentaire : le guérisseur Asclépios tenant un serpent. C\'est le treizième signe oublié de l\'astrologie ; le Soleil y passe environ 18 jours, de fin novembre à mi-décembre.' },
+      { t: 'Sagittaire', k: 'const', text: 'Le Sagittaire, un centaure archer. Ses étoiles les plus brillantes dessinent une théière. Dans sa direction, à 26 000 années-lumière, se trouve le centre de notre Galaxie et son trou noir géant, Sagittarius A étoile.' },
+      { t: 'Capricorne', k: 'const', text: 'Le Capricorne, une chèvre à queue de poisson : le dieu Pan, surpris par le monstre Typhon, sauta dans le Nil et sa moitié immergée devint poisson. Il y a deux mille ans, le Soleil y était au solstice d\'hiver, d\'où le nom du tropique du Capricorne.' },
+      { t: 'Verseau', k: 'const', text: 'Le Verseau, l\'échanson Ganymède qui verse l\'eau de sa cruche. Il règne sur une région du ciel pleine de constellations aquatiques : Poissons, Baleine, Capricorne… Le flot de sa cruche coule jusqu\'à Fomalhaut, la bouche du Poisson austral.' },
+      { t: 'Poissons', k: 'const', text: 'Les Poissons : Aphrodite et son fils Éros, changés en poissons pour fuir Typhon, et attachés par une corde pour ne pas se perdre. C\'est aujourd\'hui dans les Poissons que le Soleil se trouve à l\'équinoxe de printemps : avec la lente précession de l\'axe de la Terre, ce point glisse vers le Verseau, où il entrera vers l\'an 2600.' },
+    ],
+  },
+  {
+    id: 'chine', group: 'monde', title: 'Le ciel chinois', icon: '🐉', cultures: ['chinese'],
+    sub: 'Le Boisseau du Nord, la Cité pourpre, la Tisserande et le Bouvier, Shēn et Shāng, le Loup céleste',
+    steps: [
+      { t: 'chinese:039', k: 'cul', text: 'Bienvenue dans le ciel chinois, l\'un des plus anciens et des plus riches : plus de 300 petits groupes d\'étoiles, qui reproduisent l\'empire, sa cour et ses fonctionnaires. Voici Běidǒu, le Boisseau du Nord, notre Grande Casserole : le char de l\'Empereur céleste. Au crépuscule, son manche indique la saison : vers l\'est le printemps, vers le sud l\'été, vers l\'ouest l\'automne, vers le nord l\'hiver.' },
+      { t: 'chinese:032', k: 'cul', text: 'Autour du pôle, deux murailles d\'étoiles enferment l\'Enceinte pourpre interdite, Zǐwēi, le palais de l\'Empereur céleste. Il y siège immobile pendant que tout le ciel tourne autour de lui. Le palais des empereurs à Pékin en a pris le nom : la Cité pourpre interdite.' },
+      { t: 'chinese:304', k: 'cul', text: 'Voici Zhīnǚ, la Tisserande, avec Véga : la fille de l\'Empereur céleste, qui tissait les nuages. Elle tomba amoureuse de Niúláng, un jeune bouvier, et délaissa son métier. Furieux, son père les sépara par le Fleuve d\'argent, la Voie lactée.' },
+      { t: 'chinese:093', k: 'cul', text: 'De l\'autre côté du fleuve, Hégǔ, le Tambour de la rivière, avec Altaïr : c\'est le Bouvier, entouré de leurs deux enfants. Une seule nuit par an, le septième jour du septième mois lunaire, toutes les pies du monde forment un pont pour réunir la famille : c\'est la fête de Qīxī.' },
+      { t: 'chinese:003', k: 'cul', text: 'Shēn, les Trois Étoiles : le baudrier et le corps d\'Orion. C\'est l\'une des 28 loges lunaires, les étapes où la Lune fait halte chaque nuit dans son tour du ciel. La légende raconte que deux frères, Shíchén et Èbó, se disputaient sans cesse ; leur père, l\'empereur, envoya l\'un garder l\'étoile Shēn et l\'autre l\'étoile Shāng.' },
+      { t: 'chinese:026', k: 'cul', text: 'Shāng, c\'est Antarès, au milieu de Xīn, le Cœur du Dragon azur, l\'animal qui garde l\'est du ciel. Orion et le Scorpion sont à l\'opposé l\'un de l\'autre : quand l\'un se lève, l\'autre se couche, et on ne les voit jamais ensemble. Le poète Du Fu en a fait l\'image des amis qui ne se revoient plus : « comme Shēn et Shāng ».' },
+      { t: 'chinese:097', k: 'cul', text: 'Sirius est Tiānláng, le Loup céleste, présage de pillages et d\'invasions. Juste en dessous, l\'Arc et la Flèche, Húshǐ, pointe sa flèche vers lui pour protéger l\'empire. Le poète Su Shi écrivait : « Je bandrai mon arc comme la pleine lune, je viserai au nord-ouest, et je tirerai sur le Loup céleste. »' },
+    ],
+  },
+  {
+    id: 'vikings', group: 'monde', title: 'Le ciel des Vikings', icon: '⚔', cultures: ['norse'],
+    sub: 'Les chariots, l\'orteil d\'Aurvandil, la gueule du loup, les yeux du géant Thjazi',
+    steps: [
+      { t: 'norse:005', k: 'cul', text: 'Les Vikings ont laissé peu de traces de leur ciel : quelques noms seulement nous sont parvenus, par les poèmes et les calendriers islandais du Moyen Âge. Voici Karlvagn, le Chariot de l\'Homme : notre Grande Casserole, parfois appelée aussi le char d\'Odin.' },
+      { t: 'norse:004', k: 'cul', text: 'Tout près, Kvennavagn, le Chariot de la Femme : notre Petite Ourse. Son étoile du bout, la Polaire, était Leiðarstjarna, « l\'étoile qui guide » : elle aidait les marins à garder le cap en haute mer.' },
+      { t: 'norse:001', k: 'cul', text: 'Une histoire de l\'Edda de Snorri : Thor revenait du pays des géants en portant le héros Aurvandil dans un panier sur son dos, à travers des fleuves glacés. Un orteil d\'Aurvandil dépassait et gela. Thor le cassa et le lança dans le ciel, où il devint une étoile. On ne sait pas laquelle : on la place ici sur la Couronne boréale.' },
+      { t: 'norse:002', k: 'cul', text: 'Úlfs kjaftr, la Gueule du Loup : les Hyades, en forme de V autour d\'Aldébaran, comme une mâchoire ouverte. Elle fait penser à Fenrir, le loup géant enchaîné par les dieux, qui doit se libérer à la fin du monde, le Ragnarök.' },
+      { t: 'norse:003', k: 'cul', text: 'Fiskikarlar, les Pêcheurs : les trois étoiles du baudrier d\'Orion, peut-être des pêcheurs alignés dans leur barque.' },
+      { t: 'norse:006', k: 'cul', text: 'Ásar bardagi, le Champ de bataille des Ases, les dieux d\'Odin, autour de Capella, dans le Cocher. Non loin, selon l\'Edda, Odin lança dans le ciel les yeux du géant Thjazi, tué par les dieux, pour en faire deux étoiles ; on y voit souvent Castor et Pollux.' },
+    ],
+  },
+  {
+    id: 'ameriques', group: 'monde', title: 'Ciels amérindiens : Pieds-Noirs et Navajos', icon: '🪶', cultures: ['blackfoot', 'navajo'],
+    sub: 'Les sept frères, l\'Homme-Araignée, l\'Homme et la Femme qui tournent, Dilyéhé',
+    steps: [
+      { t: 'blackfoot:001', k: 'cul', text: 'Chez les Pieds-Noirs, peuple des grandes plaines d\'Amérique du Nord, la Grande Casserole, ce sont les Sept Frères et leur Sœur. Poursuivis par un ours, les enfants montèrent au ciel pour lui échapper. La petite sœur est Alcor, la petite étoile collée à Mizar.' },
+      { t: 'blackfoot:004', k: 'cul', text: 'La Couronne boréale est la Hutte de l\'Homme-Araignée : le cercle de pierres posées pour tenir le bord d\'un tipi.' },
+      { t: 'blackfoot:003', k: 'cul', text: 'Juste à côté, des étoiles d\'Hercule sont les doigts de l\'Homme-Araignée, qui tissent un fil pour faire redescendre du ciel la Femme-Plume, Só-at-sa-ki. Pour les Pieds-Noirs, les âmes des morts montent au ciel et deviennent des étoiles : leur nombre ne cesse de grandir.' },
+      { t: 'blackfoot:002', k: 'cul', text: 'Castor et Pollux sont deux jumeaux, Chef-des-Cendres et Resté-Derrière : leur histoire explique l\'origine d\'un motif peint sur les tipis.' },
+      { t: 'navajo:001', k: 'cul', text: 'Chez les Navajos, dans le sud-ouest des États-Unis, la Grande Ourse est Náhookǫs Bikąʼ, l\'Homme qui tourne. Avec la Femme qui tourne, il fait le tour de la Polaire, le feu central, comme une famille autour du foyer du hogan, la maison traditionnelle.' },
+      { t: 'navajo:002', k: 'cul', text: 'La Femme qui tourne, Náhookǫs Baʼáadii, c\'est Cassiopée, toujours de l\'autre côté du feu. Ensemble, ils enseignent qu\'un seul couple doit vivre autour d\'un même foyer.' },
+      { t: 'navajo:005', k: 'cul', text: 'Dilyéhé, les Pléiades, servait de calendrier : il fallait avoir semé avant qu\'elles ne disparaissent le soir à l\'ouest, au printemps. Selon la légende, le Dieu Noir plaçait soigneusement chaque étoile ; Coyote, impatient, secoua la couverture et éparpilla les dernières au hasard dans le ciel.' },
+    ],
+  },
+  {
+    id: 'egypte', group: 'monde', title: 'Le ciel de l\'Égypte ancienne', icon: '🏺', cultures: ['egyptian'],
+    sub: 'Sah et Osiris, Sopdet et la crue du Nil, la Cuisse de Seth, le zodiaque de Dendérah',
+    steps: [
+      { t: 'egyptian:005', k: 'cul', text: 'Pour les anciens Égyptiens, Orion était Sah, une forme d\'Osiris, le dieu des morts et de la renaissance. Les textes des pyramides disent que le roi défunt monte au ciel pour rejoindre Sah.' },
+      { t: 'egyptian:008', k: 'cul', text: 'Sirius était Sopdet, liée à Isis, l\'épouse d\'Osiris. Après 70 jours d\'absence, sa réapparition à l\'aube, juste avant le lever du Soleil, annonçait la crue du Nil, qui fertilisait les champs : c\'était le début de l\'année.' },
+      { t: 'egyptian:001', k: 'cul', text: 'La Grande Casserole était Meskhetiu, la patte du taureau, arrachée au dieu Seth, meurtrier d\'Osiris. Ses étoiles ne se couchent jamais : elles faisaient partie des « Impérissables », que le roi espérait rejoindre après sa mort. On s\'en servait pour orienter les temples vers le nord.' },
+      { t: 'egyptian:017', k: 'cul', text: 'Près d\'elle, l\'Hippopotame, une déesse protectrice proche de Taouret, celle des naissances, qui tient Seth enchaîné pour l\'empêcher de nuire.' },
+      { t: 'egyptian:003', k: 'cul', text: 'Au temps des Ptolémées, l\'Égypte adopte le zodiaque des Babyloniens et des Grecs, mais le dessine à sa façon : le plafond du temple de Dendérah, aujourd\'hui au Louvre, montre ce Lion, et un scarabée à la place du Cancer. Les planètes y étaient les « étoiles qui ne connaissent pas le repos ».' },
+    ],
+  },
+  {
+    id: 'inuit', group: 'monde', title: 'Le ciel des Inuits', icon: '❄', cultures: ['inuit'],
+    sub: 'Les caribous, le retour du Soleil, les chasseurs, les chiens et l\'ours',
+    steps: [
+      { t: 'inuit:006', k: 'cul', text: 'Dans l\'Arctique canadien, la nuit d\'hiver dure des semaines, et les Inuits lisaient l\'heure et la saison dans les étoiles. La Grande Casserole est Tukturjuit, les Caribous, le gibier qui faisait vivre les familles.' },
+      { t: 'inuit:001', k: 'cul', text: 'Altaïr et Tarazed forment Aagjuuk, les Deux Rayons de soleil. Quand ils réapparaissaient à l\'aube, en plein hiver, ils annonçaient le retour prochain du Soleil après la longue nuit polaire ; pour beaucoup de communautés, c\'était le début d\'une nouvelle année.' },
+      { t: 'inuit:009', k: 'cul', text: 'Les trois étoiles du baudrier d\'Orion sont Ullaktut, les Coureurs : des chasseurs lancés à la poursuite d\'un ours polaire, qui se sont perdus et sont montés au ciel.' },
+      { t: 'inuit:003', k: 'cul', text: 'Devant eux, les Hyades sont Qimmiit, les Chiens de traîneau, qui encerclent l\'ours Nanurjuk : l\'étoile rouge Aldébaran.' },
+      { t: 'inuit:008', k: 'cul', text: 'Les Pléiades sont Sakiattiak, le Sternum, un groupe serré comme les os de la poitrine.' },
+      { t: 'inuit:004', k: 'cul', text: 'Capella et Menkalinan d\'un côté, Castor et Pollux de l\'autre, forment Quturjuuk, les Clavicules. Ces repères servaient aussi de boussole aux chasseurs sur la banquise, quand le Soleil restait sous l\'horizon.' },
+    ],
+  },
+  {
+    id: 'azteques', group: 'monde', title: 'Le ciel des Aztèques', icon: '🌞', cultures: ['aztec'],
+    sub: 'Le Feu nouveau tous les 52 ans, le Marché, le jeu de balle, le Scorpion',
+    steps: [
+      { t: 'aztec:001', k: 'cul', text: 'Pour les Aztèques, au Mexique, le baudrier d\'Orion était Mamalhuaztli, les bâtons à feu, que l\'on fait tourner l\'un contre l\'autre pour allumer une flamme.' },
+      { t: 'aztec:002', k: 'cul', text: 'Les Pléiades étaient Tianquiztli, le Marché, peut-être pour leur foule d\'étoiles. Tous les 52 ans, à la fin d\'un « siècle » aztèque, on éteignait tous les feux. Sur le mont de l\'Étoile, les prêtres guettaient le passage des Pléiades au sommet du ciel à minuit : le monde continuerait, et l\'on rallumait le Feu nouveau.' },
+      { t: 'aztec:003', k: 'cul', text: 'Les Gémeaux étaient Citlaltlachtli, le jeu de balle des étoiles. Ce jeu sacré, joué avec une balle de caoutchouc, évoquait la course du Soleil et de la Lune.' },
+      { t: 'aztec:004', k: 'cul', text: 'La Petite Ourse était Xonecuilli, du nom d\'un objet tordu en forme de S, porté par certains dieux.' },
+      { t: 'aztec:005', k: 'cul', text: 'Le Scorpion était déjà un scorpion pour les Aztèques : Colotlixayac, la Face du scorpion. Une coïncidence étonnante avec les Babyloniens, à l\'autre bout du monde.' },
+    ],
+  },
+  {
+    id: 'boorong', group: 'monde', title: 'Le ciel des Aborigènes Boorong', icon: '🦘', cultures: ['boorong'],
+    sub: 'Le leipoa, le kangourou et ses chasseurs, l\'aigle, le corbeau, l\'émeu',
+    steps: [
+      { t: 'boorong:Nln', k: 'cul', text: 'Les Boorong vivaient près du lac Tyrrell, dans le Victoria, en Australie, et se disaient les meilleurs astronomes de toutes les tribus. Véga et la Lyre sont Neilloan, le Leipoa, un oiseau qui couve ses œufs sous un grand tas de feuilles : son apparition indiquait la saison de la ponte.' },
+      { t: 'boorong:Pur', k: 'cul', text: 'Capella est Purra, le Kangourou roux. Deux chasseurs le poursuivent et le tuent au début des grandes chaleurs : la fumée du feu où ils le font cuire, c\'est le mirage qui tremble au-dessus du sol en été.' },
+      { t: 'boorong:Yur', k: 'cul', text: 'Ces deux chasseurs sont Yurree, le Cacatoès, c\'est Castor, et Wanjel, la Tortue à long cou, c\'est Pollux.' },
+      { t: 'boorong:Wpl', k: 'cul', text: 'Sirius est Warepil, l\'Aigle à queue en coin, l\'un des plus grands rapaces du monde.' },
+      { t: 'boorong:War', k: 'cul', text: 'Canopus, la deuxième étoile la plus brillante du ciel, est War, le Corbeau : c\'est lui qui aurait apporté le feu aux Aborigènes.' },
+      { t: 'boorong:Tch', k: 'cul', text: 'Tchingal, l\'Émeu, est une tache sombre près de la Croix du Sud, le Sac à Charbon : un nuage de poussière qui cache les étoiles. Beaucoup de peuples d\'Australie voient tout un émeu dans les nuages sombres de la Voie lactée.' },
+    ],
+  },
+
 ];
 
 const DSO_ID = (n) => n.split(' ')[0];
@@ -72,6 +191,7 @@ export class Tours {
 
   find(step) {
     const app = this.app, all = app.allTargets || [];
+    if (step.k === 'cul') { const c = app.cultures && app.cultures.get(step.t); return c ? app.cultures.target(c) : null; }
     if (step.k === 'dso') return all.find((x) => x.kind === 'dso' && DSO_ID(x.name) === step.t) || null;
     const t = all.find((x) => x.kind === step.k && x.name === step.t);
     if (t) return t;
@@ -110,14 +230,19 @@ export class Tours {
     const app = this.app;
     this.tour = tour;
     // tracés, noms et dessins des constellations pendant la balade (rétablis à la fin)
-    this.saved = { constLines: state.constLines, constNames: state.constNames, constArt: state.constArt, ground: state.ground };
-    setState({ constLines: true, constNames: true, constArt: true });
+    const west = !tour.cultures;
+    const set = { constLines: west, constNames: west, constArt: west, ...(tour.show || {}) };
+    this.saved = {}; for (const k in set) this.saved[k] = state[k];
+    setState(set);
     app.lockZoom0 = null;
     this.zoom0 = app.manualZoom;
     this.ui().style.display = 'block';
     this.el.querySelector('#tourTitle').textContent = `${tour.icon} ${tour.title}`;
     this.setPlaying(true, true);
-    this.go(0);
+    if (tour.cultures && app.cultures) {
+      this.el.querySelector('#tourText').textContent = 'Chargement du ciel…';
+      app.cultures.show(tour.cultures, tour.steps.filter((x) => x.k === 'cul').map((x) => x.t)).then(() => { if (this.tour === tour) this.go(0); }).catch(() => { if (this.tour === tour) this.go(0); });
+    } else this.go(0);
     return true;
   }
 
@@ -131,6 +256,7 @@ export class Tours {
     const t = this.find(step);
     clearTimeout(this.timer);
     let note = '';
+    if (app.cultures) app.cultures.focus(step.k === 'cul' ? app.cultures.get(step.t) : null);
     if (t) {
       app.setTarget && app.setTarget(null);
       const z0 = app.lockZoom0;
@@ -210,6 +336,7 @@ export class Tours {
     this.tour = null;
     if (this.el) this.el.style.display = 'none';
     if (this.saved) { setState(this.saved); this.saved = null; }
+    if (this.app.cultures) this.app.cultures.hide();
     this.app.releaseHold();
     if (!silent && this.app.showToast) this.app.showToast('Fin de la balade', 2000);
   }

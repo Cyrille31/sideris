@@ -440,9 +440,12 @@ export class Voice {
         if (tr.tour && /\b(precedent|precedente|avant|retour)\b/.test(n)) { tr.go(tr.i - 1); return true; }
         if (tr.tour && /\bpause\b/.test(n)) { tr.setPlaying(false); this.say('Balade en pause.'); return true; }
         if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.setPlaying(true); return true; }
-        const pick = /ourse|polaire/.test(n) ? 'ourses' : /orion|chasseur|hiver/.test(n) ? 'orion' : /ete|triangle|lyre|cygne|aigle|tisserande/.test(n) ? 'ete' : /andromede|persee|cassiopee|monstre|automne|constellation/.test(n) ? 'andromede' : null;
+        const pick = /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
+          : /amerindien|indien|navajo|pieds? noirs?/.test(n) ? 'ameriques' : /egypt/.test(n) ? 'egypte' : /inuit|esquimau|arctique/.test(n) ? 'inuit' : /azteque|mexi/.test(n) ? 'azteques'
+          : /aborigene|australi|boorong/.test(n) ? 'boorong'
+          : /ourse|polaire/.test(n) ? 'ourses' : /orion|chasseur|hiver/.test(n) ? 'orion' : /ete|triangle|lyre|cygne|aigle|tisserande/.test(n) ? 'ete' : /andromede|persee|cassiopee|monstre|automne|constellation/.test(n) ? 'andromede' : null;
         if (pick) { tr.start(pick); return true; }
-        if (!tr.tour) { this.say('Balades : Andromède et Persée, les deux Ourses, Orion le chasseur, le triangle d\'été.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
+        if (!tr.tour) { this.say('Balades : Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
       }
     }
     // fin de recherche (« fin cherche », « arrête de rechercher »…)
