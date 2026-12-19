@@ -28,7 +28,9 @@ const UNITS = { minute: 60e3, minutes: 60e3, heure: 3600e3, heures: 3600e3, jour
 const FILLERS = /\b(s il te plait|s il vous plait|stp|svp|merci|est ce que tu peux|est ce que vous pouvez|pourrais tu|pourriez vous|peux tu|pouvez vous|tu peux|vous pouvez|veuillez|est ce que|sideris|ok|alors|euh|bon|dis moi|dites moi)\b/g;
 
 // mots ignorés et mots génériques pour la recherche d'un objet mot à mot
-const STOPW = new Set(['la', 'le', 'les', 'l', 'de', 'du', 'des', 'd', 'et', 'en', 'a', 'au', 'aux', 'sur', 'un', 'une']);
+const STOPW = new Set(['la', 'le', 'les', 'l', 'de', 'du', 'des', 'd', 'et', 'en', 'a', 'au', 'aux', 'sur', 'un', 'une',
+  // mots de commande : jamais pris pour un nom d'objet (« cache le sol » ≠ Galaxie cachée, « coucher » ≠ Cocher)
+  'cache', 'caches', 'masque', 'mode', 'menu', 'ecran', 'plein', 'coucher', 'lever', 'heure', 'heures', 'quoi', 'passe', 'mets', 'affiche', 'enleve', 'retire', 'montre', 'active', 'desactive', 'temps', 'casque', 'manuel', 'capteurs', 'capteur', 'est', 'c']);
 const GENERICW = new Set(['nebuleuse', 'nebuleuses', 'galaxie', 'amas', 'etoile', 'constellation', 'systeme', 'nuage', 'stellaire', 'planetaire', 'satellite', 'globulaire', 'ouvert', 'region', 'zoom', 'cherche', 'montre', 'va', 'verrouille', 'bloque']);
 function lev(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -376,6 +378,60 @@ export class Voice {
     const n = norm(String(raw).replace(/%/g, ' pourcent ')).replace(/\bpour cent\b/g, 'pourcent').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
     const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
+    // ---- commandes de base (avant toute recherche d'objet) ----
+    const fmtHM = (d) => `${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`;
+    // casque VR
+    const VRW = /\b(mode casque|casque( vr)?|vr|realite virtuelle|mode stereo|stereo|lunettes)\b/;
+    if (VRW.test(n) && !/\bthor\b|\b(zoom\w*|cherch\w*|trouv\w*|ou est)\b/.test(n) && n.split(' ').length <= 6) {
+      if (/\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|arret\w*|coupe\w*|sans|fin)\b/.test(n)) {
+        if (!state.stereo) { this.say('Le mode casque n\'est pas actif.'); return true; }
+        if (app.xr && app.xr.active) app.xr.stop();
+        setState({ stereo: false }); this.say('Mode casque quitté.'); return true;
+      }
+      if (state.stereo) { this.say('Le mode casque est déjà actif.'); return true; }
+      setState({ stereo: true });
+      try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* l'image sera tournée */ }
+      this.say('Mode casque : placez le téléphone dans le casque.'); return true;
+    }
+    if (/\b(mode (2d|ecran|normal|telephone)|ecran normal|affichage normal)\b/.test(n) && state.stereo) {
+      if (app.xr && app.xr.active) app.xr.stop();
+      setState({ stereo: false }); this.say('Mode casque quitté.'); return true;
+    }
+    // plein écran (le navigateur ne l'accorde qu'après un toucher : il est demandé au prochain)
+    if (/\bplein ecran\b/.test(n)) {
+      if (/\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|arret\w*|coupe\w*|sans|fin|pas)\b/.test(n)) {
+        setState({ fullscreen2d: false }); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        this.say('Plein écran quitté.'); return true;
+      }
+      setState({ fullscreen2d: true });
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => this.say('Plein écran.')).catch(() => this.say('Plein écran : touchez l\'écran pour l\'activer.'));
+      return true;
+    }
+    // menu
+    if (/^(ouvr\w*|affiche\w*|montr\w*|ferm\w*|cach\w*|enleve\w*)? ?(le )?menu( principal| general)?$/.test(n)) {
+      const close = /^(ferm|cach|enleve)/.test(n);
+      if (state.stereo) { if (close) app.closeMenu && app.closeMenu(); else app.menuOpen = true; }
+      else if (app.toolbar) { if (close) app.toolbar.close && app.toolbar.close(); else if (app.toolbar.open !== 'mode') app.toolbar.toggleMenu(); }
+      this.say(close ? 'Menu fermé.' : 'Menu ouvert.'); return true;
+    }
+    // heure, date, lieu
+    if (/\b(quelle heure|il est quelle heure|l heure qu il est|donne moi l heure)\b/.test(n)) { const d = new Date(app.simTime); this.say(`Il est ${fmtHM(d)}, le ${d.toLocaleDateString('fr-FR')}.`); return true; }
+    if (/^(quelle date|quel jour( sommes nous| on est| est on)?|on est quel jour|la date)$/.test(n)) { const d = new Date(app.simTime); this.say(`Nous sommes le ${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`); return true; }
+    if (/^(ou suis je|ou je suis|ou sommes nous|ou est ce que je suis|quel (est le )?lieu|c est ou ici|on est ou)$/.test(n)) {
+      this.say(state.mode === 'moon' ? `Vous êtes sur la Lune : ${app.siteName()}.` : `Vous êtes à ${state.placeName || 'cet endroit'} (${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°).`); return true;
+    }
+    // « c'est quoi », « qu'est-ce que c'est » : l'objet sous le pointeur
+    if (/^(c est quoi|qu est ce que c est|qu est ce que c est que ca|c est quoi ca|quoi|quel est cet (objet|astre)|qu est ce|identifie|identifie (ca|le)|c est qui)$/.test(n)) { this.run('what', this.parse(raw)); return true; }
+    // lever / coucher du Soleil, nuit, dits seuls
+    if (/^(le |au |va au |passe au )?(coucher|couche)( du soleil)?$/.test(n)) { this.say(app.goTime('set')); return true; }
+    if (/^(le |au |va au |passe au )?(lever|leve)( du soleil)?$/.test(n)) { this.say(app.goTime('rise')); return true; }
+    // le nord seul
+    if (/^(le )?nord$|^ou est le nord$/.test(n)) { app.head.alignYawTo(0); this.say('Le nord est maintenant devant vous.'); return true; }
+    // ISS affichée ou masquée
+    {
+      const m = n.match(/^(affiche\w*|montr\w*|activ\w*|mets|met|remets|cach\w*|masqu\w*|enleve\w*|retir\w*|desactiv\w*|supprim\w*)( moi)? (l |la )?(iss|station spatiale( internationale)?)$/);
+      if (m) { const on = /^(affich|montr|activ|met|remet)/.test(m[1]); setState({ iss: on }); this.say(on ? 'J\'affiche la station spatiale.' : 'Je masque la station spatiale.'); return true; }
+    }
     // élément pointé / bloqué
     const objW = /\b(element|objet|astre|etoile|planete|galaxie|nebuleuse|truc|ca|cela|ceci|cet|cette)\b/;
     const nm = (t) => (t.label || t.name).replace('\n', ' ');
@@ -419,11 +475,13 @@ export class Voice {
       setState({ timeSpeed: 1, paused: false }); app.timeAnim = null; this.say('Temps réel : le temps passe à vitesse normale.'); return true;
     }
     // mode capteurs / mode manuel (2D)
-    if (!state.stereo && (/\b(mode|passe|active|utilise|avec)\b.*\bcapteurs?\b/.test(n) || /^capteurs?$/.test(n)) && !/\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b/.test(n)) {
+    const SENS = /\bcapteurs?\b|\bgyro(scope)?\b|\bsuis (le|mon) (telephone|portable)\b|\bmode (mouvement|orientation)\b/;
+    const OFF = /\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins|quitt\w*|sors|sort|enleve\w*)\b/;
+    if (!state.stereo && (/\b(mode|passe|passer|active|utilise|avec|mets|met)\b/.test(n) && SENS.test(n) || /^(les )?(capteurs?|gyroscope)$/.test(n) || /\bsuis (le|mon) (telephone|portable)\b/.test(n)) && !OFF.test(n)) {
       app.releaseHold(true); app.prevSensors = undefined;
       setState({ sensors2d: true }); this.say('Mode capteurs : la vue suit le téléphone.'); return true;
     }
-    if (!state.stereo && (/\bmode manuel\b|\bpasse en manuel\b|^manuel$/.test(n) || /\b(desactiv\w*|coupe\w*|sans|arret\w*|eteins)\b.*\bcapteurs?\b/.test(n))) {
+    if (!state.stereo && (/\bmanuel(le)?\b|\bmode (doigts?|tactile)\b|\bau doigt\b|\ba la main\b/.test(n) || OFF.test(n) && SENS.test(n))) {
       app.prevSensors = undefined;
       setState({ sensors2d: false }); this.say('Mode manuel : faites glisser le ciel avec le doigt.'); return true;
     }
@@ -626,7 +684,7 @@ export class Voice {
     const ok = (msg) => { this.say(msg); app.menu && app.menu.build(); };
     const p = sl.p;
     switch (name) {
-      case 'help': return ok('Dites par exemple : où est Jupiter, zoom sur Saturne, montre la galaxie du Tourbillon, affiche les constellations, c\'est quoi, accélère le temps, va sur la Lune.');
+      case 'help': return ok('Dites par exemple : où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.');
       case 'silence': setState({ voiceReply: false }); return ok('Réponses parlées coupées.');
       case 'speak': setState({ voiceReply: true }); return ok('Réponses parlées activées.');
       case 'moon': if (moon) return ok('Vous êtes déjà sur la Lune.'); app.switchMode('moon'); return ok('Direction la Lune.');
