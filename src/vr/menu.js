@@ -1,5 +1,6 @@
 // Menu VR situé sous l'horizon.
 import { Panel } from './panel.js';
+import { TOURS } from '../ui/tours.js';
 import { state, setState, STAR_NAME_MAGS, MAX_STARS_STEPS } from '../state.js';
 
 const W = 1280, H = 960;
@@ -106,7 +107,8 @@ export class VRMenu {
 
       const y3 = y2 + 104;
       const nb = (id, x, w, label, onClick, extra) => items.push({ id, x, y: y3, w, h: 90, label, onClick: () => { onClick(); this.build(); }, size: 30, ...extra });
-      nb('search', 40, 250, '🔍 Rechercher', () => { this.page = 'search'; this.searchPage = 0; }, { size: 28 });
+      nb('search', 40, 125, '🔍\nChercher', () => { this.page = 'search'; this.searchPage = 0; }, { size: 24 });
+      nb('tours', 175, 115, '✨\nBalades', () => { this.page = 'tours'; }, { size: 24, active: !!(app.tours && app.tours.tour) });
       nb('untarget', 300, 220, 'Annuler\nla recherche', () => app.setTarget(null), { disabled: !app.target, size: 26 });
       nb('headset', 530, 190, '👓 Réglages\ncasque', () => { this.page = 'headset'; }, { size: 26 });
       // quitter le casque : retour à l'affichage normal sur l'écran du téléphone
@@ -144,6 +146,25 @@ export class VRMenu {
       const ped = app.moon && app.moon.pedometer;
       items.push({ kind: 'text', x: 40, y: 845, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
       if (ped) items.push({ kind: 'text', x: 40, y: 885, h: 36, label: ped.enabled ? `Pas : ${ped.steps} (${ped.cadence.toFixed(1)}/s) — hauteur ${ped.height.toFixed(2)} m${ped.lastMove ? ` — dernier mouvement ${ped.lastMove.h > 0 ? '+' : ''}${ped.lastMove.h.toFixed(2)} m ${ped.lastMove.ok ? '✔' : '✘'}` : ''}` : 'Podomètre : accéléromètre non disponible', size: 22, color: '#9fb8e8' });
+      items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
+    } else if (this.page === 'tours') {
+      const tr = app.tours, cur = tr && tr.tour;
+      items.push({ kind: 'text', x: 40, y: 100, h: 60, label: cur ? `En cours : ${cur.icon} ${cur.title} (${tr.i + 1}/${cur.steps.length})` : 'Balades sidérales : choisissez une visite racontée', size: 28, color: '#ffd166', bold: true });
+      const list = TOURS.filter((t) => !t.moon);
+      const cols = 3, bw = (W - 80 - 2 * 14) / cols, bh = 74;
+      list.forEach((t, i) => {
+        const c = i % cols, r = Math.floor(i / cols);
+        items.push({ id: 'tour_' + t.id, x: 40 + c * (bw + 14), y: 170 + r * (bh + 10), w: bw, h: bh, label: `${t.icon} ${t.title.length > 30 ? t.title.slice(0, 29) + '…' : t.title}`, size: 21, active: cur === t,
+          onClick: () => { tr.start(t.id); app.closeMenu && app.closeMenu(); this.page = 'main'; this.build(); } });
+      });
+      const yb = 170 + Math.ceil(list.length / cols) * (bh + 10) + 10;
+      const cb = (id, x, w, label, fn, extra = {}) => items.push({ id, x, y: yb, w, h: 80, label, size: 28, disabled: !cur, onClick: () => { fn(); this.build(); }, ...extra });
+      cb('tprev', 40, 150, '◀', () => tr.go(tr.i - 1));
+      cb('tplay', 200, 150, tr && tr.playing ? '⏸' : '▶', () => tr.setPlaying(!tr.playing));
+      cb('tnext', 360, 150, '▶▶', () => tr.next());
+      cb('tstop', 520, 300, '✖ Arrêter', () => tr.stop());
+      items.push({ id: 'tvoice', x: 840, y: yb, w: 400, h: 80, label: state.tourVoice !== false ? '🔊 Lecture à voix haute' : '🔇 Sans lecture', size: 26, active: state.tourVoice !== false,
+        onClick: () => { setState({ tourVoice: state.tourVoice === false }); if (state.tourVoice === false) tr && tr.hush(); this.build(); } });
       items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
       // en haut : annuler la recherche en cours, retour

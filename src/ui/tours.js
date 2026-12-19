@@ -246,7 +246,7 @@ export class Tours {
       if (app.showToast) app.showToast(`Balade de nuit : on avance au ${d.toLocaleDateString('fr-FR')} à ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`, 4000);
     } else this.nightMsg = null;
     this.zoom0 = app.manualZoom;
-    this.ui().style.display = 'block';
+    this.ui(); this.syncBox();
     this.el.querySelector('#tourTitle').textContent = `${tour.icon} ${tour.title}`;
     this.setPlaying(true, true);
     if (tour.cultures && app.cultures) {
@@ -281,9 +281,15 @@ export class Tours {
     this.el.querySelector('#tourText').textContent = step.text + note;
     this.el.querySelector('#tourPrev').disabled = i === 0;
     this.el.querySelector('#tourNext').textContent = i === tour.steps.length - 1 ? '✔' : '▶';
+    this.syncBox();
+    // casque : le panneau HTML n'est pas visible dans les deux yeux, le texte s'affiche dans le ciel
+    if (state.stereo && app.showToast) app.showToast(`${tour.icon} ${i + 1}/${tour.steps.length} · ${step.text}`, Math.max(9000, step.text.length * 70));
     this.speak(step.text);
     this.schedule();
   }
+
+  // panneau HTML : caché en mode casque
+  syncBox() { if (this.el) this.el.style.display = this.tour && !state.stereo ? 'block' : 'none'; }
 
   next() {
     if (!this.tour) return;

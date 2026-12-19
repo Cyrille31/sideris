@@ -135,6 +135,7 @@ async function launch() {
   window.addEventListener('pointerup', () => {
     if (state.fullscreen2d && !state.stereo && !installed && !document.fullscreenElement && document.fullscreenEnabled) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   });
+  if (!state.stereo) { try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { /* ignore */ } }
   if (state.stereo) {
     try { if (!installed && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* non supporté */ }
     try { await screen.orientation.lock('landscape'); } catch (e) { /* refusé : l'image sera tournée (voir app.resize) */ }
@@ -159,6 +160,13 @@ let arSupported = false;
 onState((patch) => {
   if ('stereo' in patch && toolbar && running) toolbar.show(!state.stereo && $('launcher').classList.contains('hidden'));
   if ('stereo' in patch && app.renderer) app.resize();
+  if ('stereo' in patch && app.tours) app.tours.syncBox();
+  // sortie du mode casque : l'écran peut de nouveau tourner (portrait), et on quitte le plein écran s'il n'est pas demandé
+  if ('stereo' in patch && !state.stereo) {
+    try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { /* ignore */ }
+    const inst = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+    if (!state.fullscreen2d && !inst && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
 });
 
 // bouton « retour » du téléphone sur l'écran d'accueil ouvert depuis le ciel : on revient au ciel
