@@ -752,17 +752,13 @@ export class App {
     // « zoom sur l'ISS » (écran du téléphone ou du PC) : écran partagé avec deux cartes
     this.issSplit = !!(zoomFit && !state.stereo && this.isIssObj(o));
     if (this.issSplit) { const lay = IssPanel.layout(); if (zFit) zFit *= lay.scale; this.trackGoal = lay.ndc; } else this.trackGoal = null;
-    if (state.stereo) {
-      this.holdObj = o; this.track = null;
+    // casque ou capteurs : l'objet vient devant le regard, puis la tête garde la main (voir updateZoomAndView)
+    if (state.stereo || state.sensors2d) {
+      // casque : champ plus étroit qu'un écran, on cadre un peu plus large
+      if (zFit && state.stereo) zFit = Math.max(0.35, zFit * 0.7);
+      this.holdObj = o; this.track = null; this.holdOff = null; this.fly = null;
       if (zFit) this.manualZoom = this.zoomTarget = zFit;
       return true;
-    }
-    if (state.sensors2d) {
-      if (this.prevSensors === undefined) this.prevSensors = true;
-      // la vue manuelle part de l'orientation actuelle (pas de saut)
-      const e = new THREE.Euler().setFromQuaternion(this.qView, 'YXZ');
-      this.head.mouse.yaw = e.y; this.head.mouse.pitch = e.x;
-      setState({ sensors2d: false });
     }
     this.holdObj = null; this.selected = o; this.fly = null;
     // déjà à l'écran : il glisse jusqu'au centre ; sinon la vue tourne jusqu'à lui
@@ -787,7 +783,7 @@ export class App {
   }
   releaseHold(quiet = false) {
     const had = !!(this.holdObj || this.track || (this.fly && this.fly.lockAfter));
-    this.holdObj = null; this.track = null; this.trackNdc = null; this.trackCenter = false; this.lockFromSearch = false;
+    this.holdObj = null; this.holdOff = null; this.track = null; this.trackNdc = null; this.trackCenter = false; this.lockFromSearch = false;
     this.issSplit = false; this.trackGoal = null;
     if (had) this.returnBlend = 1.5;
     if (this.fly && this.fly.lockAfter) this.fly = null;
@@ -1315,7 +1311,7 @@ export class App {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(qHead);
     let tdir = this.target ? this.target.dir() : null;
     // capteurs : élément bloqué à la voix -> reste au centre, au zoom choisi
-    if (this.holdObj && (this.manual2d || this.target)) this.holdObj = null;
+    if (this.holdObj && (this.manual2d || this.target)) { this.holdObj = null; this.holdOff = null; }
     if (this.holdObj) {
       const hd = this.holdObj.dir && this.holdObj.dir();
       if (hd) {
@@ -1323,12 +1319,27 @@ export class App {
         this.zoomTarget = this.manualZoom;
         const k = 1 - Math.exp(-dt * 1.6);
         this.zoom = Math.exp(Math.log(this.zoom) + (Math.log(this.zoomTarget) - Math.log(this.zoom)) * k);
-        const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), hd, new THREE.Vector3(0, 1, 0)));
-        this.qView.slerp(q, 1 - Math.exp(-dt * 6));
+        // la vue = décalage × tête : la tête garde la main (on regarde autour, le pointeur reste au centre),
+        // et le décalage suit l'objet dans le ciel à chaque image (sans retard, même quand le temps passe vite)
+        const qLook = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), hd, new THREE.Vector3(0, 1, 0)));
+        let H = this.holdOff;
+        if (!H || H.obj !== this.holdObj) {
+          const inv = qHead.clone().invert();
+          H = this.holdOff = { obj: this.holdObj, q: qLook.clone().multiply(inv), cur: this.qView.clone().multiply(inv), prev: hd.clone(), qs: qHead.clone() };
+        } else {
+          const dq = new THREE.Quaternion().setFromUnitVectors(H.prev, hd);
+          H.q.premultiply(dq); H.cur.premultiply(dq); H.prev.copy(hd);
+        }
+        // mouvements de la tête lissés au fort zoom (tremblement des capteurs grossi)
+        const tau = Math.min(0.5, 0.02 * Math.sqrt(this.zoom));
+        H.qs.slerp(qHead, 1 - Math.exp(-dt / Math.max(tau, 1e-3)));
+        H.cur.slerp(H.q, 1 - Math.exp(-dt * 4)); // arrivée en douceur sur l'objet
+        this.qView.copy(H.cur).multiply(H.qs);
         return;
       }
       this.holdObj = null;
     }
+    this.holdOff = null;
     const fit = this.targetFit();
     const pitch = headPitch(qHead);
     const m2d = this.manual2d;

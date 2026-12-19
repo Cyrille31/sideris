@@ -9,7 +9,7 @@
 //     sur des mots, paires de mots et trigrammes de lettres pondérés TF-IDF) ;
 //  3. exécute l'intention la plus proche dont les éléments requis sont présents.
 // Tout fonctionne dans le téléphone, sans service externe (hormis la transcription elle-même).
-import { bestVoice } from '../ui/narrator.js';
+import { bestVoice, appVolume } from '../ui/narrator.js';
 import { state, setState } from '../state.js';
 import { MOON_OF } from '../sky/bodies.js';
 import { CREW_NAMES } from '../moon/crewchat.js';
@@ -190,6 +190,12 @@ export class Voice {
         const res = e.results[i];
         if (!res.isFinal) { this.onText('🎤 ' + res[0].transcript + '…', 1500, true); continue; }
         const alts = Array.from(res).map((a) => a.transcript);
+        // pendant la lecture d'une balade, le micro entend aussi le conteur : on ne garde que les ordres courts
+        const tr = this.app.tours, nar = tr && tr.tour && tr.narrator;
+        if (nar && nar.speaking) {
+          const n0 = norm(alts[0] || '');
+          if (!(n0.split(' ').length <= 6 && /\b(stop|arret\w*|pause|suivant\w*|precedent\w*|balade|fin|termine\w*|silence|tais|chut|reprends|continue|quitte\w*|son|volume|plus fort|moins fort)\b/.test(n0))) continue;
+        }
         this.handle(alts);
       }
     };
@@ -231,7 +237,7 @@ export class Voice {
     if (!state.voiceReply || !window.speechSynthesis) return;
     try {
       const u = new SpeechSynthesisUtterance(text.replace(/[🎤🔭✔️]/g, ''));
-      u.lang = 'fr-FR'; u.rate = 1.05;
+      u.lang = 'fr-FR'; u.rate = 1.05; u.volume = appVolume();
       const bv = bestVoice(); if (bv) { u.voice = bv; u.lang = bv.lang; }
       // on coupe l'écoute pendant la réponse pour ne pas s'entendre soi-même
       this.speaking = true;
@@ -379,6 +385,27 @@ export class Voice {
     const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
     // ---- commandes de base (avant toute recherche d'objet) ----
+    // son : volume des voix de l'application (le volume du téléphone, lui, se règle avec ses boutons)
+    if (/\b(son|volume|sons)\b|\bplus fort\b|\bmoins fort\b|\bmute\b/.test(n) && n.split(' ').length <= 7) {
+      const pct = () => `${Math.round((state.volume ?? 1) * 100)} %`;
+      const nb = num(n);
+      if (/\b(coup\w*|enleve\w*|arret\w*|desactiv\w*|sans|mute|eteins|supprim\w*)\b/.test(n)) {
+        setState({ muted: true }); if (app.tours && app.tours.narrator) app.tours.narrator.stop(); if (window.speechSynthesis) speechSynthesis.cancel();
+        this.onText('🔇 Son coupé', 2500); return true;
+      }
+      if (/\b(mont\w*|augment\w*|plus fort|monter|hausse|plus de son|plus de volume|fort)\b/.test(n) && !/\bmoins\b/.test(n)) {
+        const v = Math.min(1, (state.muted ? 0 : (state.volume ?? 1)) + 0.25);
+        setState({ muted: false, volume: v }); this.say(v >= 1 ? 'Volume au maximum. Pour plus fort, utilisez les boutons du téléphone.' : `Volume ${pct()}.`); return true;
+      }
+      if (/\b(baiss\w*|diminu\w*|moins fort|reduis|reduire|moins de son|moins de volume|doucement|bas)\b/.test(n)) {
+        const v = Math.max(0.1, (state.volume ?? 1) - 0.25);
+        setState({ muted: false, volume: v }); this.say(`Volume ${pct()}.`); return true;
+      }
+      if (nb != null && /\b(volume|son)\b/.test(n)) { const v = Math.max(0, Math.min(1, nb > 1 ? nb / 100 : nb)); setState({ muted: v === 0, volume: v || state.volume }); this.say(`Volume ${pct()}.`); return true; }
+      if (/\b(met\w*|remet\w*|activ\w*|allum\w*|rallum\w*|rend\w*|avec|remettre|retabli\w*)\b/.test(n) || /^(le )?son$/.test(n)) {
+        setState({ muted: false, voiceReply: true }); this.say(`Son remis : volume ${pct()}.`); return true;
+      }
+    }
     const fmtHM = (d) => `${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`;
     // casque VR
     const VRW = /\b(mode casque|casque( vr)?|vr|realite virtuelle|mode stereo|stereo|lunettes)\b/;
@@ -492,10 +519,12 @@ export class Voice {
       if (off || on) { setState({ hills: !off }); app.applyState && app.applyState(); this.say(off ? 'Relief à l\'horizon masqué.' : 'Relief à l\'horizon affiché.'); return true; }
     }
     // balades sidérales : « balade des constellations », « balade des ourses », « étape suivante », « arrête la balade »
+    // balade en cours : « stop », « arrête », « fin », « ça suffit »… arrêtent la balade
+    if (app.tours && app.tours.tour && /^(stop|stoppe|arrete|arretez|arrete tout|arrete ca|fin|termine|c est fini|ca suffit|quitte|sors|annule)$/.test(n)) { app.tours.stop(); this.say('Fin de la balade.'); return true; }
     if (/\b(balade|ballade|promenade|visite guidee)s?\b/.test(n) || (app.tours && app.tours.tour && /\b(etape|suivant|suivante|precedent|precedente|pause|reprends|continue)\b/.test(n))) {
       const tr = app.tours;
       if (tr) {
-        if (tr.tour && /\b(arrete|stop|fin|termine|quitte)\b/.test(n)) { tr.stop(); this.say('Fin de la balade.'); return true; }
+        if (tr.tour && /\b(arret\w*|stop\w*|fin|finis|termine\w*|quitte\w*|sors|annule\w*)\b/.test(n)) { tr.stop(); this.say('Fin de la balade.'); return true; }
         if (tr.tour && /\b(suivant|suivante|apres)\b/.test(n)) { tr.next(); return true; }
         if (tr.tour && /\b(precedent|precedente|avant|retour)\b/.test(n)) { tr.go(tr.i - 1); return true; }
         if (tr.tour && /\bpause\b/.test(n)) { tr.setPlaying(false); this.say('Balade en pause.'); return true; }
@@ -685,7 +714,7 @@ export class Voice {
     const p = sl.p;
     switch (name) {
       case 'help': return ok('Dites par exemple : où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.');
-      case 'silence': setState({ voiceReply: false }); return ok('Réponses parlées coupées.');
+      case 'silence': setState({ voiceReply: false }); if (app.tours && app.tours.tour) { app.tours.hush(); setState({ tourVoice: false }); } return ok('Réponses parlées coupées.');
       case 'speak': setState({ voiceReply: true }); return ok('Réponses parlées activées.');
       case 'moon': if (moon) return ok('Vous êtes déjà sur la Lune.'); app.switchMode('moon'); return ok('Direction la Lune.');
       case 'earth': if (!moon) return ok('Vous êtes déjà sur Terre.'); app.switchMode('earth'); return ok('Retour sur Terre.');

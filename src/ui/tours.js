@@ -271,7 +271,7 @@ export class Tours {
       app.setTarget && app.setTarget(null);
       const z0 = app.lockZoom0;
       app.holdObject(t, !step.z);
-      if (step.z) { const z = app.zoomUnit() * step.z / 100; if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z; }
+      if (step.z) { const z = app.zoomUnit() * step.z / 100 * (state.stereo ? 0.7 : 1); if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z; }
       // zoom à retrouver en fin de balade : celui d'avant la première étape
       app.lockZoom0 = z0 ?? this.zoom0;
       const d = t.dir && t.dir();

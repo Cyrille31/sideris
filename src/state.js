@@ -54,6 +54,8 @@ const DEFAULTS = {
   fullscreen2d: false,      // plein écran en 2D (sans la barre du navigateur)
   voice: true,              // commandes vocales
   voiceReply: false,        // réponses parlées
+  volume: 1,                // volume des voix de l'application (conteur, réponses, équipage), 0 à 1
+  muted: false,             // son coupé
   maxStars: 200,            // nombre maximum d'étoiles à l'écran, 0 = pas de limite
   maxStarsV: 2,
   cursorDist: 2,            // distance du pointeur (m), 0 = à l'infini

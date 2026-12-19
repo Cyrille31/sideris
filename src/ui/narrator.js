@@ -7,6 +7,9 @@ import { state } from '../state.js';
 
 const GOOD = /natural|neural|online|premium|enhanced|wavenet|google|siri|amélie|amelie|thomas|denise|henri|vivienne|remy|eloise/i;
 
+// volume des voix de l'application
+export function appVolume() { return state.muted ? 0 : Math.max(0, Math.min(1, state.volume ?? 1)); }
+
 export function frVoices() {
   if (!window.speechSynthesis) return [];
   const rk = (v) => (/fr[-_]FR/i.test(v.lang) ? 0 : /fr[-_]CA/i.test(v.lang) ? 2 : 1);
@@ -89,6 +92,7 @@ export class Narrator {
       this.cloudUrl(text).then((url) => {
         if (tok !== this.tok) return;
         const a = (this.audio = new Audio(url));
+        a.volume = appVolume();
         a.onended = () => done(true);
         a.onerror = () => done(false);
         a.play().catch(() => done(false));
@@ -109,7 +113,7 @@ export class Narrator {
       const p = ps[i++];
       const u = new SpeechSynthesisUtterance(p.s);
       u.lang = (v && v.lang) || 'fr-FR'; if (v) u.voice = v;
-      u.rate = p.rate * (state.tourRate || 1); u.pitch = p.pitch;
+      u.rate = p.rate * (state.tourRate || 1); u.pitch = p.pitch; u.volume = appVolume();
       u.onend = () => setTimeout(next, p.pause);
       u.onerror = () => done(false);
       speechSynthesis.speak(u);

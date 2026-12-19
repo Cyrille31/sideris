@@ -1,7 +1,7 @@
 // Dialogue avec l'équipage de la base lunaire, animé par Claude (API Anthropic).
 // La clé API est saisie par l'utilisateur (menu ☰ / écran de lancement) et reste sur l'appareil :
 // les requêtes partent directement du navigateur vers api.anthropic.com.
-import { bestVoice } from '../ui/narrator.js';
+import { bestVoice, appVolume } from '../ui/narrator.js';
 import { state } from '../state.js';
 
 const MODEL = 'claude-opus-5-5';
@@ -94,7 +94,7 @@ export class CrewChat {
     const voice = this.app.voice;
     try {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'fr-FR'; u.pitch = v.pitch; u.rate = v.rate;
+      u.lang = 'fr-FR'; u.pitch = v.pitch; u.rate = v.rate; u.volume = appVolume();
       const bv = bestVoice(); if (bv) { u.voice = bv; u.lang = bv.lang; }
       if (voice) { voice.speaking = true; try { voice.rec && voice.rec.abort(); } catch (e) { /* ignore */ } }
       u.onend = u.onerror = () => { if (voice) { voice.speaking = false; setTimeout(() => voice.restart(), 200); } };
