@@ -2,6 +2,18 @@
 import * as THREE from 'three';
 import * as sat from 'satellite.js';
 import { LabelSet } from './labels.js';
+import { makeStarMaterial, limMagAt, extinctionAt } from './common.js';
+
+// magnitude « standard » (à 1 000 km, à demi éclairé) : valeurs typiques
+function stdMag(s) {
+  if (s.isIss) return -1.3;
+  if (s.label === 'Tiangong') return -0.5;
+  if (s.label === 'Hubble') return 2.2;
+  if (s.extra) return 6.0;                       // Starlink
+  if (/SL-16|SL-8 R\/B/.test(s.name)) return 2.2;   // grands étages de fusée
+  if (/R\/B/.test(s.name)) return 3.2;
+  return 3.5;                                   // satellites de la liste « brillants »
+}
 
 const GROUPS = { stations: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle',
   visual: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=tle' };
@@ -81,16 +93,13 @@ export class Satellites {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1));
+    this.mag = new Float32Array(n).fill(99);
+    g.setAttribute('aMag', new THREE.BufferAttribute(this.mag, 1));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3));
     this.geo = g;
     this.uPx = { value: 1 };
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: { uPx: this.uPx },
-      vertexShader: `attribute float aSize; attribute vec3 color; varying vec3 vC; uniform float uPx;
-        void main(){ vC = color; gl_PointSize = aSize * uPx; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); if (aSize <= 0.0) gl_Position = vec4(2.0,2.0,2.0,1.0); }`,
-      fragmentShader: `varying vec3 vC; void main(){ vec2 p = gl_PointCoord*2.0-1.0; float r = length(p);
-        float a = (1.0 - smoothstep(0.75,1.0,r)) * (0.35 + 0.65*step(r,0.45)); if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }`,
-      transparent: true, depthTest: false, depthWrite: false,
-    }));
+    this.points = new THREE.Points(g, makeStarMaterial());
+    this.uMagCap = this.points.material.uniforms.uMagCap;
     this.points.renderOrder = 8; this.points.frustumCulled = false;
     this.group.add(this.points);
     // une étiquette par satellite : ISS, Tiangong, Hubble toujours ; les autres avec « Noms des satellites »
@@ -155,7 +164,8 @@ export class Satellites {
     };
     const ecf = { x: 0, y: 0, z: 0 };
     let last = -1;
-    this.nUp = 0; this.nLit = 0;
+    this.nUp = 0; this.nLit = 0; this.nVis = 0;
+    const obsE = sat.geodeticToEcf(obs);
     for (let k = 0; k < n; k++) {
       const i = big ? (this.rr + k) % n : k;
       const s = this.list[i];
@@ -187,27 +197,40 @@ export class Satellites {
             const perp = Math.sqrt(Math.max(0, ecf.x * ecf.x + ecf.y * ecf.y + ecf.z * ecf.z - d * d));
             const lit = !(d < 0 && perp < 6371);
             s.lit = lit;
+            // magnitude : distance et phase (angle Soleil–satellite–observateur, sphère diffusante)
+            const ox = obsE.x - ecf.x, oy = obsE.y - ecf.y, oz = obsE.z - ecf.z, on = Math.hypot(ox, oy, oz);
+            const ph = Math.acos(Math.max(-1, Math.min(1, (ox * sunDirEcef.x + oy * sunDirEcef.y + oz * sunDirEcef.z) / on)));
+            const F = Math.max(1e-3, Math.sin(ph) + (Math.PI - ph) * Math.cos(ph));
+            let m = lit ? stdMag(s) + 5 * Math.log10(la.rangeSat / 1000) - 2.5 * Math.log10(F) : 99;
+            if (!lit && s.isIss) m = 3.5;                  // l'ISS reste discernable dans l'ombre
+            if (forced) m = Math.min(m, 1.5);              // satellite visé ou verrouillé : toujours visible
+            if (s.isIss && this.hideIss) m = 99;           // maquette 3D affichée à la place
+            s.mag = m;
+            s.lim = limMagAt(s.world) - extinctionAt(s.world);
+            s.vis = m < 50 && m < s.lim && m < this.uMagCap.value;
+            this.mag[i] = m;
             const c = s.isIss ? [1, 1, 0.55] : s.label ? [0.6, 1, 0.65] : s.extra ? [0.85, 0.8, 1] : [0.55, 0.85, 1];
             const kk = lit ? 1 : s.isIss ? 0.65 : 0.35;
             this.col[i * 3] = c[0] * kk; this.col[i * 3 + 1] = c[1] * kk; this.col[i * 3 + 2] = c[2] * kk;
             this.size[i] = s.isIss ? (this.hideIss ? 0 : 11) : s.label ? 8 : s.extra ? (lit ? 5 : 3) : lit ? 7 : 5;
-            if (!s.isIss && la.elevation > -0.02) { this.nUp++; if (lit) this.nLit++; }
+            if (!s.isIss && la.elevation > -0.02) { this.nUp++; if (lit) this.nLit++; if (s.vis) this.nVis++; }
           }
         }
       }
-      if (!ok) { this.size[i] = 0; s.world = null; }
+      if (!ok) { this.size[i] = 0; this.mag[i] = 99; s.world = null; s.vis = false; }
     }
     // satellites recalculés à tour de rôle : on avance pour l'image suivante
     if (big && last >= 0) this.rr = (last + 1) % n;
     this.labelIdx.forEach((idx, j) => {
       const s = this.list[idx];
-      const vis = this.size[idx] > 0 && (!!s.label || (names && s.lit) || (this.forceName && s.name === this.forceName));
+      const vis = this.size[idx] > 0 && ((!!s.label && s.vis) || (names && s.vis) || (this.forceName && s.name === this.forceName));
       this.labels.setVisible(j, vis);
       if (vis) this.labels.setPos(j, v.fromArray(this.pos, idx * 3));
     });
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
     this.geo.attributes.aSize.needsUpdate = true;
+    this.geo.attributes.aMag.needsUpdate = true;
   }
 
   // position exacte d'un satellite à cette date (satellite verrouillé : la vue le suit sans retard d'une image)

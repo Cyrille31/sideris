@@ -198,7 +198,7 @@ export class App {
     if (!f) return;
     if (!this.manual2d || !f.target.dir()) { this.fly = null; return; }
     f.t += dt;
-    const k = Math.min(1, f.t / f.dur), e = k * k * (3 - 2 * k);
+    const k = Math.min(1, Math.max(0, f.t - (f.wide ? f.wide.pre : 0)) / f.dur), e = k * k * (3 - 2 * k);
     const d = f.target.dir();
     const yaw = Math.atan2(-d.x, -d.z), pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
     const m = this.head.mouse;
@@ -209,7 +209,8 @@ export class App {
       // « bloque Vénus » : arrivé, l'objet reste au centre de l'écran
       if (f.lockAfter) {
         this.track = f.target; this.trackNdc = { obj: f.target, x: 0, y: 0 }; this.trackCenter = !!this.trackGoal;
-        if (f.zoomTo) this.manualZoom = this.zoomTarget = f.zoomTo;
+        const zt = f.zoomTo || (f.wide && f.wide.z1);
+        if (zt) this.manualZoom = this.zoomTarget = zt;
         return;
       }
       // arrivé : zoom automatique (option) sur les objets « grossissables », puis main libre
@@ -775,6 +776,12 @@ export class App {
       const m = this.head.mouse, d = o.dir();
       const ang = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView).angleTo(d);
       this.fly = { t: 0, dur: THREE.MathUtils.clamp(0.7 + ang * 0.9, 0.8, 3), from: { yaw: m.yaw, pitch: m.pitch }, target: o, lockAfter: true, zoomTo: zFit };
+      // objet éloigné : on dézoome d'abord (les deux régions visibles), on traverse, puis on rezoome à l'arrivée
+      const zw = THREE.MathUtils.clamp((this.baseFov() * D2R * 0.9) / Math.max(ang, 0.05), 0.3, 1.2);
+      if (zw < this.manualZoom * 0.7) {
+        this.fly.wide = { pre: THREE.MathUtils.clamp(0.4 * Math.log(this.manualZoom / zw), 0.5, 1.6), z1: zFit || this.manualZoom };
+        this.manualZoom = this.zoomTarget = zw;
+      }
     }
     return true;
   }
@@ -812,10 +819,10 @@ export class App {
     if (!this.sats.ready) return `Satellites : ${this.sats.status}`;
     if (this.satHide === 'date') return 'Masqués : seulement à moins d’un mois de la date actuelle (bouton Maintenant).';
     if (this.satHide === 'fast') return 'Masqués pendant que le temps défile vite.';
-    const up = this.sats.nUp ?? 0, lit = this.sats.nLit ?? 0;
+    const up = this.sats.nUp ?? 0, lit = this.sats.nLit ?? 0, vis = this.sats.nVis ?? 0;
     const sl = this.sats.groups.starlink;
     const slTxt = !state.starlink ? '' : sl === 'loading' || sl === undefined ? ' Starlink : chargement…' : sl === 'error' ? ' Starlink : données indisponibles.' : '';
-    return `${this.sats.list.length - (typeof sl === 'number' ? sl : 0)} satellites brillants${typeof sl === 'number' && state.starlink ? ` + ${sl} Starlink` : ''} (CelesTrak) : ${up} au-dessus de l'horizon, dont ${lit} éclairés par le Soleil (les autres, dans l'ombre de la Terre, sont invisibles à l'œil : points ternes). Le soir et le matin, peu après le coucher ou avant le lever du Soleil, il y en a le plus.${slTxt}`;
+    return `${this.sats.list.length - (typeof sl === 'number' ? sl : 0)} satellites brillants${typeof sl === 'number' && state.starlink ? ` + ${sl} Starlink` : ''} (CelesTrak) : ${up} au-dessus de l'horizon, ${lit} éclairés par le Soleil, ${vis} visibles à l'œil nu en ce moment (assez brillants pour la magnitude limite du ciel : pollution, Lune, crépuscule, comme les étoiles). Le soir et le matin, peu après le coucher ou avant le lever du Soleil, il y en a le plus.${slTxt}`;
   }
   planesNote() {
     if (!this.planes.live) return 'Masqués : seulement à l’heure actuelle (bouton Maintenant).';
@@ -1104,6 +1111,7 @@ export class App {
       if (!fast) this._fastSatMsg = null;
       const so = this.heldObject() || this.target;
       this.sats.forceName = so && so.kind === 'sat' && !fast ? so.name : null;
+      if (this.sats.uMagCap) this.sats.uMagCap.value = this.stars.points.material.uniforms.uMagCap.value;
       this.sats.update(date, site, sunEcef, { showIss: state.iss && !fast, showAll: state.satellites && !fast, sunAlt: 0, names: !!state.satNames, starlink: !!state.starlink && !fast });
       if (state.starlink && this.sats.ready && !this.sats.groups.starlink) this.sats.loadGroup('starlink').then(() => { this.toolbar && this.toolbar.open === 'view' && this.toolbar.refresh(); });
       if (this.sats.uPx) this.sats.uPx.value = pr;
@@ -1670,8 +1678,9 @@ export class App {
     if (state.mode === 'earth' && this.sats.ready && (state.iss || state.satellites || state.starlink)) {
       for (const sat of this.sats.list) {
         if (!sat.world || !(sat.isIss ? state.iss : sat.extra ? state.starlink : state.satellites)) continue;
+        if (!sat.vis && !(sat.isIss && this.sats.hideIss) && sat.name !== this.sats.forceName) continue;
         consider({ kind: 'sat', isIss: !!sat.isIss, fit: () => this.satFit(sat), name: sat.label || sat.name, dir: () => sat.world, radius: () => 0.004,
-          details: () => [`Satellite artificiel${sat.lit ? ' éclairé' : " dans l'ombre de la Terre"}`, sat.range ? `À ${fmt(sat.range, 0)} km` : ''] }, sat.world, sat.isIss ? -2 : 4, 0);
+          details: () => [`Satellite artificiel${sat.lit ? ' éclairé' : " dans l'ombre de la Terre"}`, sat.lit && sat.mag < 50 ? `Magnitude ${fmt(sat.mag, 1)}` : '', sat.range ? `À ${fmt(sat.range, 0)} km` : ''].filter(Boolean) }, sat.world, sat.isIss ? -2 : (sat.mag < 50 ? sat.mag : 4), 0);
       }
     }
     if (state.mode === 'earth' && state.aircraft && this.planes.group.visible) {

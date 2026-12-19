@@ -1,6 +1,7 @@
 // Balades sidérales : visites guidées et racontées du ciel. À chaque étape, la vue va sur une
 // constellation, une étoile ou un objet, le cadre, et le texte s'affiche (et peut être lu à voix haute).
 import { state, setState } from '../state.js';
+import { Narrator } from './narrator.js';
 
 // step : { t: nom de l'objet, k: 'const' | 'star' | 'dso' | 'body', z: zoom en % (sinon cadrage auto), text }
 export const TOURS = [
@@ -187,6 +188,7 @@ export class Tours {
     this.playing = false;
     this.timer = null;
     this.el = null;
+    this.narrator = new Narrator();
   }
 
   find(step) {
@@ -261,7 +263,7 @@ export class Tours {
       app.setTarget && app.setTarget(null);
       const z0 = app.lockZoom0;
       app.holdObject(t, !step.z);
-      if (step.z) app.manualZoom = app.zoomTarget = app.zoomUnit() * step.z / 100;
+      if (step.z) { const z = app.zoomUnit() * step.z / 100; if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z; }
       // zoom à retrouver en fin de balade : celui d'avant la première étape
       app.lockZoom0 = z0 ?? this.zoom0;
       const d = t.dir && t.dir();
@@ -291,9 +293,10 @@ export class Tours {
   schedule(afterSpeech) {
     clearTimeout(this.timer);
     if (!this.playing || !this.tour) return;
-    if (this.speaking && !afterSpeech) return;
     const text = this.tour.steps[this.i].text;
-    const ms = afterSpeech ? 3000 : (this.voiceOn() && window.speechSynthesis ? 9000 + text.length * 70 : 5000 + text.length * 55);
+    // (sécurité si la lecture ne se termine jamais)
+    if (this.speaking && !afterSpeech) { this.timer = setTimeout(() => this.next(), 30000 + text.length * 120); return; }
+    const ms = afterSpeech ? 3000 : (this.voiceOn() ? 15000 + text.length * 80 : 5000 + text.length * 55);
     this.timer = setTimeout(() => this.next(), ms);
   }
 
@@ -301,30 +304,22 @@ export class Tours {
 
   speak(text) {
     this.hush();
-    if (!this.voiceOn() || !window.speechSynthesis) return;
-    try {
-      const v = this.app.voice;
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'fr-FR'; u.rate = 0.98;
-      const fr = speechSynthesis.getVoices().find((x) => /^fr/i.test(x.lang));
-      if (fr) u.voice = fr;
-      this.speaking = true;
-      // micro coupé pendant la lecture (pour ne pas s'entendre soi-même)
-      if (v) { v.speaking = true; try { v.rec && v.rec.abort(); } catch (e) { /* ignore */ } }
-      const tok = (this.tok = (this.tok || 0) + 1);
-      u.onend = u.onerror = () => {
-        if (tok !== this.tok) return;
-        this.speaking = false;
-        if (v) { v.speaking = false; setTimeout(() => v.restart && v.restart(), 200); }
-        this.schedule(true);
-      };
-      speechSynthesis.speak(u);
-    } catch (e) { this.speaking = false; }
+    if (!this.voiceOn()) return;
+    const v = this.app.voice;
+    // micro coupé pendant la lecture (pour ne pas s'entendre soi-même)
+    if (v) { v.speaking = true; try { v.rec && v.rec.abort(); } catch (e) { /* ignore */ } }
+    this.speaking = true;
+    const nxt = this.tour && this.tour.steps[this.i + 1];
+    this.narrator.prefetch(nxt && nxt.text);
+    this.narrator.speak(text, () => {
+      this.speaking = false;
+      if (v) { v.speaking = false; setTimeout(() => v.restart && v.restart(), 200); }
+      this.schedule(true);
+    }, (msg) => { this.app.showToast && this.app.showToast(`Voix du conteur indisponible (${msg}) : voix du téléphone`, 4000); });
   }
 
   hush() {
-    this.tok = (this.tok || 0) + 1;
-    if (this.speaking && window.speechSynthesis) speechSynthesis.cancel();
+    this.narrator.stop();
     if (this.speaking && this.app.voice) { this.app.voice.speaking = false; }
     this.speaking = false;
   }

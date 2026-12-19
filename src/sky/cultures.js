@@ -105,15 +105,16 @@ export class CultureSky {
 
 function artMesh(st, img, tex) {
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const an = img.anchors.map(([px, py, hip]) => ({ px, py, i: st.hipIndex.get(hip) })).filter((x) => x.i !== undefined);
+  // ancre : [px, py, hip] (étoile) ou [px, py, null, x, y, z] (direction dans le ciel)
+  const an = img.anchors.map(([px, py, hip, x, y, z]) => ({ px, py, d: hip ? (st.hipIndex.has(hip) ? st.dir(st.hipIndex.get(hip)).clone() : null) : new THREE.Vector3(x, y, z) })).filter((a) => a.d);
   if (an.length < 3) return null;
   const cen = new THREE.Vector3();
-  an.forEach((x) => cen.add(st.dir(x.i))); cen.normalize();
+  an.forEach((x) => cen.add(x.d)); cen.normalize();
   const up0 = Math.abs(cen.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
   const e = new THREE.Vector3().crossVectors(up0, cen).normalize();
   const nn = new THREE.Vector3().crossVectors(cen, e).normalize();
   const proj = (v) => { const k = v.dot(cen); return [v.dot(e) / k, v.dot(nn) / k]; };
-  const M = solveAffine(an.slice(0, 3).map((x) => ({ px: x.px, py: x.py, uv: proj(st.dir(x.i)) })));
+  const M = solveAffine(an.slice(0, 3).map((x) => ({ px: x.px, py: x.py, uv: proj(x.d) })));
   if (!M) return null;
   const N = 8, [w, h] = img.size, pos = [], uv = [], idx = [];
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {

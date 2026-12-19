@@ -39,6 +39,11 @@ const DEFAULTS = {
   satNames: false,
   zoomStop: 100,
   searchZoom: false,
+  tourTts: 'browser',
+  tourVoiceName: '',
+  ttsVoice: 'fable',
+  ttsKey: '',
+  tourRate: 1,
   starlink: false,
   aircraft: false, planeProxy: '', planeKey: '', // relais personnel pour les avions ; clé airplanes.live          // avions en vol (ADS-B, temps réel)
   dso: true,                // galaxies, nébuleuses et amas

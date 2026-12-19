@@ -146,3 +146,40 @@ export function makeStarMaterial() {
     blending: THREE.AdditiveBlending,
   });
 }
+
+// Même calcul que SKY_GLSL, côté JavaScript (satellites : magnitude limite à leur position)
+const NAT_B_JS = 54;
+const airmassJs = (s) => { s = Math.max(s, 0); return Math.min(1 / (s + 0.025 * Math.exp(-11 * s)), 40); };
+const ksJs = (rho) => { const c = Math.cos(rho * Math.PI / 180); return 229086.8 * (1.06 + c * c) + Math.pow(10, 6.15 - rho / 40); };
+export function skyBAt(d) {
+  const U = skyUniforms;
+  if (U.uAtmo.value < 0.5) return 0;
+  const k = 0.172, sAlt = U.uNoGround.value > 0.5 ? Math.abs(d.y) : d.y;
+  const X = airmassJs(sAlt), scat = 1 - Math.pow(10, -0.4 * k * X);
+  let B = NAT_B_JS + Math.max(U.uSkyB.value - NAT_B_JS, 0) * (1 + 2 * Math.pow(1 - Math.max(sAlt, 0), 4));
+  const md = U.uMoonDir.value, sd = U.uSunDir.value;
+  if (md.y > -0.03) {
+    const rho = Math.acos(Math.max(-1, Math.min(1, d.dot(md)))) * 180 / Math.PI, a = U.uMoonPhase.value;
+    const I = Math.pow(10, -0.4 * (3.84 + 0.026 * a + 4e-9 * a ** 4));
+    const sm = Math.min(1, Math.max(0, (md.y + 0.03) / 0.05));
+    B += ksJs(Math.max(rho, 1)) * I * Math.pow(10, -0.4 * k * airmassJs(md.y)) * scat * sm * sm * (3 - 2 * sm);
+  }
+  const sunAlt = Math.asin(Math.max(-1, Math.min(1, sd.y))) * 180 / Math.PI;
+  const rhoS = Math.acos(Math.max(-1, Math.min(1, d.dot(sd)))) * 180 / Math.PI;
+  if (sunAlt > -1) { const t = Math.min(1, Math.max(0, (sunAlt + 1) / 3)); B += ksJs(Math.max(rhoS, 1)) * 11694.8 * Math.pow(10, -0.4 * k * airmassJs(sd.y)) * scat * t * t * (3 - 2 * t); }
+  if (sunAlt < 4 && sunAlt > -19) {
+    const L = Math.pow(10, 2.5 + 0.45 * Math.min(sunAlt, 0)) / 3.183e-6, t = Math.min(1, Math.max(0, sunAlt / 4));
+    B += L * (1 + 3 * Math.exp(-rhoS / 35)) * (1 + 1.5 * Math.pow(1 - Math.max(sAlt, 0), 3)) * (1 - t * t * (3 - 2 * t));
+  }
+  return B * U.uSkyDim.value;
+}
+export function limMagAt(d) {
+  const B = skyBAt(d);
+  const c1 = B < 1500 ? 1.585e-10 : 4.467e-9, c2 = B < 1500 ? 0.012589 : 1.2589e-6;
+  const s = 1 + Math.sqrt(c2 * B);
+  return -16.57 - 2.5 * Math.log10(c1 * s * s) + 0.6 + skyUniforms.uMagGain.value;
+}
+export function extinctionAt(d) {
+  if (skyUniforms.uAtmo.value < 0.5) return 0;
+  return 0.2 * (airmassJs(skyUniforms.uNoGround.value > 0.5 ? Math.abs(d.y) : d.y) - 1);
+}

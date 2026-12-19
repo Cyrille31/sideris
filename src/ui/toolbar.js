@@ -4,6 +4,7 @@ import L from 'leaflet';
 import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
 import { installApp, isStandalone } from './install.js';
 import { TOURS } from './tours.js';
+import { frVoices, bestVoice } from './narrator.js';
 import 'leaflet/dist/leaflet.css';
 import { loadRoom, clearRoom } from '../vr/roomscan.js';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
@@ -459,6 +460,22 @@ export class Toolbar {
     const app = this.app;
     p.append(h('h3', {}, '✨ Balades sidérales'));
     p.append(h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Visites racontées du ciel : la vue va d\'étape en étape, le texte s\'affiche et peut être lu à voix haute. ◀ ⏸ ▶ pour naviguer, ✕ pour arrêter.'));
+    // voix du conteur
+    const nar = app.tours && app.tours.narrator;
+    const vs = frVoices(), bv = bestVoice();
+    const sel = h('select', { onchange: (e) => { setState({ tourTts: e.target.value === 'openai' ? 'openai' : 'browser', tourVoiceName: e.target.value === 'openai' ? state.tourVoiceName : e.target.value }); this.refresh(); } },
+      ...vs.map((v) => h('option', { value: v.name, ...(state.tourTts !== 'openai' && bv && v.name === bv.name ? { selected: '' } : {}) }, `${v.name}${v.localService ? '' : ' (en ligne)'}`)),
+      h('option', { value: 'openai', ...(state.tourTts === 'openai' ? { selected: '' } : {}) }, '✨ Conteur expressif (OpenAI, clé personnelle)'));
+    const test = h('button', { onclick: () => nar && nar.speak('Il était une fois, dans le ciel d\'hiver, un chasseur nommé Orion… Écoutez bien : chaque étoile a son histoire !', null, (m) => this.toast('Conteur indisponible : ' + m)) }, '▶ Écouter');
+    p.append(h('div', { class: 'row' }, h('span', {}, '🎙 Voix'), sel, test));
+    if (state.tourTts === 'openai') {
+      const key = h('input', { type: 'password', placeholder: 'Clé API OpenAI (sk-…)', value: state.ttsKey || '', onchange: (e) => setState({ ttsKey: e.target.value.trim() }) });
+      const voice = h('select', { onchange: (e) => setState({ ttsVoice: e.target.value }) }, ...[['fable', 'Fable (conteur)'], ['ballad', 'Ballad (douce)'], ['sage', 'Sage (posée)'], ['coral', 'Coral (chaleureuse)'], ['onyx', 'Onyx (grave)'], ['nova', 'Nova (vive)']]
+        .map(([v, l]) => h('option', { value: v, ...((state.ttsVoice || 'fable') === v ? { selected: '' } : {}) }, l)));
+      p.append(h('div', { class: 'row' }, key), h('div', { class: 'row' }, h('span', {}, 'Timbre'), voice));
+      p.append(h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Voix neuronale qui raconte avec des intonations de conteur. Chaque texte n\'est demandé qu\'une fois (quelques centimes pour toutes les balades) puis gardé sur l\'appareil. La clé reste sur cet appareil et n\'est jamais enregistrée dans les scénarios.'));
+    } else p.append(h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Voix de l\'appareil, lue phrase par phrase avec des pauses et des changements de ton. Les voix marquées « en ligne », « Natural » ou « Google » sont les plus naturelles.'));
+    p.append(h('div', { class: 'row' }, h('span', {}, 'Débit'), h('input', { type: 'range', min: 0.7, max: 1.2, step: 0.05, value: state.tourRate || 1, oninput: (e) => setState({ tourRate: +e.target.value }) })));
     let grp = null;
     for (const t of TOURS) {
       if (t.group === 'monde' && grp !== 'monde') { grp = 'monde'; p.append(h('h3', { style: 'margin-top:14px' }, '🌍 Le ciel des autres peuples'), h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Les constellations de chaque culture sont tracées en doré, avec leurs noms et, quand ils existent, leurs dessins.')); }
