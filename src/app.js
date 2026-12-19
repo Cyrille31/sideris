@@ -29,6 +29,7 @@ import { RoomScan } from './vr/roomscan.js';
 import { IssModel, ISS_SPAN } from './sky/issmodel.js';
 import { IssPanel } from './ui/isspanel.js';
 import { MoonFeatures } from './sky/moonfeatures.js';
+const MOON_R_KM = 1737.4;
 
 const BASE = import.meta.env.BASE_URL;
 const D2R = Math.PI / 180;
@@ -676,6 +677,34 @@ export class App {
   }
   // ---------- élément bloqué (voix : « bloque l'élément pointé », « zoome sur l'élément bloqué », « dézoome ») ----------
   // en 2D manuel : il reste à sa place sur l'écran (this.track) ; avec les capteurs : il reste au centre (this.holdObj)
+  // direction visée : le pointeur (souris, doigt) en 2D manuel, sinon le centre de la vue
+  aimDir() { return this.pointerDir() || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView); }
+  // constellation visée (limites officielles de l'UAI) : { fr, la }
+  pointedConstellation() {
+    const loc = this.aimDir().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert());
+    const x = loc.x, y = -loc.z, z = loc.y; // local céleste -> équatorial J2000
+    const ra = ((Math.atan2(y, x) / D2R + 360) % 360) / 15, dec = Math.asin(Math.max(-1, Math.min(1, z))) / D2R;
+    const c = A.Constellation(ra, dec);
+    const d = (this.cons && this.cons.data || []).find((k) => k.abbr === c.symbol);
+    return { fr: d ? d.fr : c.name, la: d ? d.la : c.name, below: this.groundHides() && this.aimDir().y < -0.02 };
+  }
+  // formation lunaire visée : rayon de visée -> point de la Lune affichée -> latitude, longitude
+  pointedLunarFeature() {
+    if (state.mode !== 'earth') return { err: 'Depuis la Lune, je ne peux pas nommer les cratères.' };
+    const mf = this.moonFeat, mesh = this.bodies && this.bodies.meshes.Moon, b = this.sky.bodies.Moon;
+    if (!mf || !mf.ready) { mf && mf.load(); return { err: 'La liste des cratères se charge, redemandez dans un instant.' }; }
+    if (!mesh || !b) return { err: 'La Lune n\'est pas affichée.' };
+    const d = this.aimDir().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert()).normalize();
+    const C = new THREE.Vector3().setFromMatrixPosition(mesh.matrix), R = new THREE.Vector3().setFromMatrixScale(mesh.matrix).x;
+    const tc = C.dot(d), h2 = R * R - (C.lengthSq() - tc * tc);
+    if (h2 < 0 || tc < 0) return { err: 'Le pointeur n\'est pas sur la Lune.' };
+    const P = d.multiplyScalar(tc - Math.sqrt(h2)).applyMatrix4(mesh.matrix.clone().invert()).normalize();
+    const lat = Math.asin(P.y) / D2R, lon = Math.atan2(-P.z, P.x) / D2R;
+    // taille minimale selon le champ visible (km) : on nomme ce qui se voit à ce zoom
+    const fieldKm = (this.baseFov() * D2R / this.zoom) / b.angRadius * MOON_R_KM;
+    const hit = mf.at(lat, lon, Math.min(60, fieldKm / 25));
+    return hit ? { ...hit, t: mf.target(hit.f), lat, lon } : { err: 'Je ne trouve pas de formation nommée ici.' };
+  }
   pointedObject() { return this.hoverObj || this.selected || this.pickHover(null, 4); }
   // cadrage d'un objet pour « zoom sur… » : celui de la recherche ; pour un objet pointé ou verrouillé
   // (qui n'en a pas toujours), on retrouve l'objet de la recherche au même endroit du ciel

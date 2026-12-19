@@ -443,6 +443,19 @@ export class Voice {
     }
     const fmtHM = (d) => `${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`;
     // casque VR
+    // « quelle est la constellation pointée ? », « dans quelle constellation suis-je ? »
+    const askW = /\b(quel|quelle|quels|quelles|lequel|laquelle|c est quoi|comment s appelle|nom|dans quoi|dis moi|identifie)\b/;
+    if (/\bconstellations?\b/.test(n) && askW.test(n) && !/\b(zoom\w*|cherch\w*|trouv\w*|verrouill\w*|bloqu\w*|affich\w*|cache\w*|masqu\w*)\b/.test(n)) {
+      const c = app.pointedConstellation();
+      this.say(`${c.below ? 'Sous l\'horizon, ' : ''}${c.below ? 'vous' : 'Vous'} visez ${c.fr === c.la ? c.fr : `${c.fr} (${c.la})`}.`); return true;
+    }
+    // « quel est le cratère pointé ? » (sur la Lune vue depuis la Terre)
+    if (/\b(crateres?|formation|mers?|monts?|montagne|vallee|rainure|lac|golfe)\b/.test(n) && askW.test(n) && !/\b(zoom\w*|cherch\w*|trouv\w*|verrouill\w*|bloqu\w*)\b/.test(n)) {
+      const r = app.pointedLunarFeature();
+      if (r.err) { this.say(r.err); return true; }
+      const nm0 = r.t.name, sz = r.f.size ? ` (${Math.round(r.f.size).toLocaleString('fr-FR')} km)` : '';
+      this.say(r.inside ? `Vous visez ${nm0}${sz}.` : `Près de ${nm0}${sz}, à ${Math.max(1, Math.round(r.km)).toLocaleString('fr-FR')} km de son bord.`); return true;
+    }
     // quitter l'application
     if (/\b(quitt\w*|ferm\w*|sors|sortir|eteins|arrete)\b/.test(n) && /\b(application|appli|sideris|logiciel|programme|planetarium)\b/.test(n) && n.split(' ').length <= 6) {
       this.say('Au revoir !'); setTimeout(() => app.quitApp && app.quitApp(), 900); return true;

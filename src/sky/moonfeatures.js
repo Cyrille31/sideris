@@ -65,6 +65,25 @@ export class MoonFeatures {
     return best;
   }
 
+  // formation sous un point (lat, lon en degrés) : la plus petite qui le contient, d'au moins minKm
+  // (pour ne pas nommer un minuscule cratère satellite quand on regarde la Lune entière) ; sinon la plus proche
+  at(lat, lon, minKm = 0) {
+    if (!this.list) return null;
+    const B = lat * D2R, L = lon * D2R;
+    let inBest = null, inSize = Infinity, near = null, nd = Infinity;
+    for (const f of this.list) {
+      if (f.size < minKm || f.type === 'LF' || f.type === 'AL') continue;
+      const b = f.lat * D2R, dl = (f.lon - lon) * D2R;
+      const c = Math.sin(B) * Math.sin(b) + Math.cos(B) * Math.cos(b) * Math.cos(dl);
+      const dKm = Math.acos(Math.min(1, Math.max(-1, c))) * MOON_KM;
+      const r = Math.max(f.size, 1) / 2;
+      if (dKm <= r && f.size < inSize) { inBest = f; inSize = f.size; }
+      const e = dKm - r;
+      if (e < nd) { nd = e; near = f; }
+    }
+    return inBest ? { f: inBest, inside: true } : near ? { f: near, inside: false, km: nd } : null;
+  }
+
   // recherche tapée (menu Chercher) : formations dont le nom contient tous les mots
   search(text, max = 6) {
     if (!this.list) return [];
