@@ -201,3 +201,9 @@ details.blk[open] { padding-bottom: 12px; }
 #tourBox .tourBtns label { margin-left: auto; font-size: 13px; }
 #tbPanel .tourItem { display: block; width: 100%; text-align: left; margin: 6px 0; }
 #tbPanel .tourItem small { display: block; color: #9fb0d8; font-size: 0.8em; margin-top: 2px; }
+
+#quitBtn { margin: 6px auto 0; display: block; padding: 7px 12px; border-radius: 10px; border: 1px solid #6a7aa8; background: #1a1f33; color: #e4ecff; font-size: 0.9rem; }
+#quitBtn.hidden { display: none; }
+#closedScreen { position: fixed; inset: 0; z-index: 50; background: #02040a; color: #cfd8ff; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font: 16px/1.4 system-ui, sans-serif; }
+#closedScreen > div { max-width: 420px; }
+#closedScreen button { margin-top: 12px; font-size: 16px; padding: 10px 16px; }

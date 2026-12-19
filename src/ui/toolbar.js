@@ -523,7 +523,8 @@ export class Toolbar {
       h('button', { onclick: () => this.toggle('moon') }, '🌙 Lune (sites, station, jeep)'),
       h('button', { onclick: () => this.toggle('scen') }, '📁 Scénarios'),
       h('button', { onclick: () => this.toggle('tours') }, '✨ Balades sidérales'),
-      ...(isStandalone() ? [] : [h('button', { onclick: () => installApp((m) => this.toast(m)) }, '📲 Installer l\'application')])));
+      ...(isStandalone() ? [] : [h('button', { onclick: () => installApp((m) => this.toast(m)) }, '📲 Installer l\'application')]),
+      h('button', { onclick: () => { this.close(true); this.onQuit && this.onQuit(); } }, '⏻ Quitter Sideris')));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));
     p.append(h('div', { class: 'row wrap' },

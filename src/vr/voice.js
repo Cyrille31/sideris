@@ -431,6 +431,10 @@ export class Voice {
     }
     const fmtHM = (d) => `${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`;
     // casque VR
+    // quitter l'application
+    if (/\b(quitt\w*|ferm\w*|sors|sortir|eteins|arrete)\b/.test(n) && /\b(application|appli|sideris|logiciel|programme|planetarium)\b/.test(n) && n.split(' ').length <= 6) {
+      this.say('Au revoir !'); setTimeout(() => app.quitApp && app.quitApp(), 900); return true;
+    }
     const VRW = /\b(mode casque|casque( vr)?|vr|realite virtuelle|mode stereo|stereo|lunettes)\b/;
     if (VRW.test(n) && !/\bthor\b|\b(zoom\w*|cherch\w*|trouv\w*|ou est)\b/.test(n) && n.split(' ').length <= 6) {
       if (/\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|arret\w*|coupe\w*|sans|fin)\b/.test(n)) {

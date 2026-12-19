@@ -98,6 +98,29 @@ function fillSearch() {
 }
 
 // --- écran toujours allumé dans le casque ---
+// ⏻ Quitter : on arrête tout (micro, voix, capteurs, caméra, maintien de l'écran), puis on ferme la fenêtre.
+// Une page web ne peut se fermer elle-même que si le navigateur l'y autorise (application installée en général) ;
+// sinon un écran « Sideris est fermé » reste, à fermer avec le bouton des applications récentes ou l'onglet.
+function quitApp() {
+  try { app.voice && app.voice.stop(); } catch (e) { /* ignore */ }
+  try { app.tours && app.tours.tour && app.tours.stop(); } catch (e) { /* ignore */ }
+  try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+  try { app.xr && app.xr.active && app.xr.stop(); } catch (e) { /* ignore */ }
+  try { wakeLock && wakeLock.release(); wakeLock = null; noSleepVideo && noSleepVideo.pause(); } catch (e) { /* ignore */ }
+  try { app.renderer && app.renderer.setAnimationLoop(null); } catch (e) { /* ignore */ }
+  quitting = true;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  window.close();
+  setTimeout(() => {
+    if (document.hidden) return;
+    const d = document.createElement('div');
+    d.id = 'closedScreen';
+    d.innerHTML = '<div><h2>Sideris est fermé</h2><p>Le navigateur ne laisse pas une page se fermer toute seule : fermez l\'onglet, ou balayez l\'application depuis le bouton des applications récentes d\'Android.</p><p>Installée sur l\'écran d\'accueil (📲), Sideris peut souvent se fermer directement.</p><button type="button">↺ Rouvrir Sideris</button></div>';
+    d.querySelector('button').onclick = () => location.reload();
+    document.body.append(d);
+  }, 400);
+}
+let quitting = false;
 let wakeLock = null, noSleepVideo = null;
 async function keepAwake() {
   try {
@@ -116,7 +139,7 @@ async function keepAwake() {
   }
   noSleepVideo.play().catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running && !quitting) keepAwake(); });
 
 let launchT = -1e9;
 async function launch() {
@@ -230,6 +253,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launche
 
 $('version').textContent = $('version2').textContent = __APP_VERSION__;
 // bouton d'installation (si l'application n'est pas déjà installée)
+$('quitBtn').classList.remove('hidden'); $('quitBtn').onclick = quitApp;
 if (!isStandalone()) { $('installBtn').classList.remove('hidden'); $('installBtn').onclick = () => installApp((m) => toast(m, 7000)); }
 // au lancement : nouvelle version arrivée depuis la dernière fois ?
 try {
@@ -257,6 +281,8 @@ app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'
   toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
   app.toolbar = toolbar;
   app.tours = new Tours(app);
+  toolbar.onQuit = quitApp;
+  app.quitApp = quitApp;
   toolbar.onHome = (had) => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(had); };
   fillBlocks();
   $('go').disabled = false;
