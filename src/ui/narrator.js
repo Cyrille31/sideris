@@ -85,6 +85,7 @@ export class Narrator {
   // lit le texte ; onEnd(ok) à la fin ; onError(message) si la voix « conteur » échoue (on bascule alors sur le navigateur)
   speak(text, onEnd, onError) {
     this.stop();
+    this.text = text; // (le micro s'en sert pour ne pas prendre le récit pour un ordre)
     const tok = ++this.tok;
     this.speaking = true;
     const done = (ok) => { if (tok !== this.tok) return; this.speaking = false; onEnd && onEnd(ok); };

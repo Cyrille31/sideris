@@ -171,6 +171,9 @@ class Classifier {
   }
 }
 
+// ordres acceptés pendant que le téléphone parle : courts, prononcés seuls
+const ECHO_OK = /^(stop|stoppe|stopper|arrete|arretez|arreter|arrete tout|arrete ca|arrete (la|cette) balade|arrete de parler|fin|fin de (la )?balade|termine|c est fini|ca suffit|quitte la balade|pause|mets en pause|mets pause|reprends|reprend|continue|suivant|suivante|etape suivante|passe|precedent|precedente|etape precedente|reviens|silence|tais toi|chut|coupe le son|mute|moins fort|plus fort|baisse le son|monte le son|baisse le volume|monte le volume)$/;
+
 export class Voice {
   constructor(app, { onText }) {
     this.app = app;
@@ -190,13 +193,19 @@ export class Voice {
       this.lastEv = performance.now();
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
-        if (!res.isFinal) { this.onText('🎤 ' + res[0].transcript + '…', 1500, true); continue; }
+        // Le téléphone parle (conteur, réponse) : le micro l'entend aussi (pas d'annulation d'écho possible entre
+        // la synthèse vocale et la reconnaissance d'Android). Pendant ce temps et juste après, on n'affiche rien de
+        // ce qui est entendu et on ne garde qu'un ordre court prononcé seul (« stop », « étape suivante »…),
+        // et jamais un morceau du texte en cours de lecture.
+        const echo = this.talkBusy() || performance.now() - (this.talkEnd || 0) < 1500;
+        if (!res.isFinal) { if (!echo) this.onText('🎤 ' + res[0].transcript + '…', 1500, true); continue; }
         const alts = Array.from(res).map((a) => a.transcript);
-        // pendant la lecture d'une balade, le micro entend aussi le conteur : on ne garde que les ordres courts
-        const tr = this.app.tours, nar = tr && tr.tour && tr.narrator;
-        if (nar && nar.speaking) {
-          const n0 = norm(alts[0] || '');
-          if (!(n0.split(' ').length <= 6 && /\b(stop|arret\w*|pause|suivant\w*|precedent\w*|balade|fin|termine\w*|silence|tais|chut|reprends|continue|quitte\w*|son|volume|plus fort|moins fort)\b/.test(n0))) continue;
+        if (echo) {
+          const said = this.saidText();
+          const cmd = alts.map((a) => norm(a).replace(/^(ok|okay|sideris|dis|alors|euh)\s+/, '').trim()).find((n0) => ECHO_OK.test(n0) && !(n0.includes(' ') && said.includes(n0)));
+          if (!cmd) continue;
+          this.handle([cmd]);
+          continue;
         }
         this.handle(alts);
       }
@@ -246,8 +255,10 @@ export class Voice {
     window.addEventListener('focus', back);
   }
 
+  // texte que le téléphone est en train de lire (normalisé), pour reconnaître l'écho
+  saidText() { const tr = this.app.tours, nar = tr && tr.narrator; return ' ' + norm(((nar && nar.speaking && nar.text) || '') + ' ' + (this.sayText || '')) + ' '; }
   // le téléphone parle-t-il (conteur d'une balade, réponse) ?
-  talkBusy() { const tr = this.app.tours; return !!((tr && tr.narrator && tr.narrator.speaking) || this.speaking || (window.speechSynthesis && speechSynthesis.speaking)); }
+  talkBusy() { const tr = this.app.tours; const b = !!((tr && tr.narrator && tr.narrator.speaking) || this.speaking || (window.speechSynthesis && speechSynthesis.speaking)); if (b) this.talkEnd = performance.now(); return b; }
   restart() {
     if (!this.enabled || this.listening || this.speaking) return;
     try { this.lastStart = performance.now(); this.lastEv = this.lastStart; this.rec.start(); } catch (e) { /* déjà démarrée */ }
@@ -259,6 +270,7 @@ export class Voice {
     this.onText(text, 3500);
     if (!state.voiceReply || !window.speechSynthesis) return;
     try {
+      this.sayText = text;
       const u = new SpeechSynthesisUtterance(text.replace(/[🎤🔭✔️]/g, ''));
       u.lang = 'fr-FR'; u.rate = 1.05; u.volume = appVolume();
       const bv = bestVoice(); if (bv) { u.voice = bv; u.lang = bv.lang; }
