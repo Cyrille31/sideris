@@ -1539,6 +1539,15 @@ export class App {
       hitObj = h.object;
       if (h.object === mp) menuUv = h.uv;
     }
+    // casque : pendant la lecture d'une balade, un toucher (écran, bouton du casque, manette) met en pause.
+    // Le conteur se tait, le micro revient : on peut alors dire « reprends », « étape suivante », « arrête la balade ».
+    const trs = this.tours;
+    if (this.tap && state.stereo && trs && trs.tour && !mp.visible && !menuUv && !(this.menuTab.visible && hitObj === this.menuTab)) {
+      this.tap = false;
+      if (trs.speaking) { trs.pause(); this.showToast('Balade en pause. Dites « reprends », « étape suivante » ou « arrête la balade » (ou touchez pour reprendre).', 6000); }
+      else if (trs.paused) { trs.resume(); this.showToast('Reprise de la balade', 1500); }
+      else this.tap = true;
+    }
     if (mp.visible) {
       this.menu.panel.dwell = state.dwell;
       const it = this.menu.panel.update(dt, menuUv, this.tap && !!menuUv);

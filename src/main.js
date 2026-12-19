@@ -113,9 +113,19 @@ function quitApp() {
   window.close();
   setTimeout(() => {
     if (document.hidden) return;
+    // Chrome refuse souvent window.close(), même pour l'application installée. On revient à la première page
+    // de l'historique de Sideris : un seul appui sur « ‹ » (retour) d'Android ferme alors l'application.
+    const inst = isStandalone();
+    if (inst) {
+      // (seulement nos propres entrées : menu ouvert, écran d'accueil)
+      const unwind = () => { if (history.state && history.state.sideris) { window.addEventListener('popstate', unwind, { once: true }); history.back(); } };
+      unwind();
+    }
     const d = document.createElement('div');
     d.id = 'closedScreen';
-    d.innerHTML = '<div><h2>Sideris est fermé</h2><p>Le navigateur ne laisse pas une page se fermer toute seule : fermez l\'onglet, ou balayez l\'application depuis le bouton des applications récentes d\'Android.</p><p>Installée sur l\'écran d\'accueil (📲), Sideris peut souvent se fermer directement.</p><button type="button">↺ Rouvrir Sideris</button></div>';
+    d.innerHTML = inst
+      ? '<div><h2>Sideris est arrêté</h2><p style="font-size:1.3em">Appuyez sur <b>‹</b> (retour) en bas de l\'écran pour fermer l\'application.</p><p>Android ne laisse pas une application web se fermer toute seule.</p><button type="button">↺ Rouvrir Sideris</button></div>'
+      : '<div><h2>Sideris est arrêté</h2><p>Le navigateur ne laisse pas une page se fermer toute seule : fermez l\'onglet, ou balayez Chrome depuis le bouton des applications récentes d\'Android.</p><button type="button">↺ Rouvrir Sideris</button></div>';
     d.querySelector('button').onclick = () => location.reload();
     document.body.append(d);
   }, 400);

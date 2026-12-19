@@ -217,7 +217,7 @@ export class Tours {
     el.querySelector('#tourX').onclick = () => this.stop();
     el.querySelector('#tourPrev').onclick = () => this.go(this.i - 1);
     el.querySelector('#tourNext').onclick = () => this.next();
-    el.querySelector('#tourPlay').onclick = () => this.setPlaying(!this.playing);
+    el.querySelector('#tourPlay').onclick = () => (this.playing ? this.pause() : this.resume());
     const v = el.querySelector('#tourVoice');
     v.checked = state.tourVoice !== false;
     v.onchange = () => { setState({ tourVoice: v.checked }); if (!v.checked) this.hush(); else this.speak(this.tour.steps[this.i].text); };
@@ -260,7 +260,7 @@ export class Tours {
     const tour = this.tour;
     if (!tour) return;
     i = Math.max(0, Math.min(tour.steps.length - 1, i));
-    this.i = i;
+    this.i = i; this.paused = false;
     const step = tour.steps[i];
     const app = this.app;
     const t = this.find(step);
@@ -320,18 +320,21 @@ export class Tours {
     this.hush();
     if (!this.voiceOn()) return;
     const v = this.app.voice;
-    // micro coupé pendant la lecture (pour ne pas s'entendre soi-même)
-    if (v) { v.speaking = true; try { v.rec && v.rec.abort(); } catch (e) { /* ignore */ } }
+    // le micro reste ouvert pendant la lecture (pour « stop », « pause »…) : le filtre d'écho de voice.js
+    // écarte ce que dit le conteur
     this.speaking = true;
     const nxt = this.tour && this.tour.steps[this.i + 1];
     this.narrator.prefetch(nxt && nxt.text);
     this.narrator.speak(text, () => {
       this.speaking = false;
-      if (v) { v.speaking = false; setTimeout(() => v.restart && v.restart(), 200); }
+      if (v) setTimeout(() => v.restart && v.restart(), 200);
       this.schedule(true);
     }, (msg) => { this.app.showToast && this.app.showToast(`Voix du conteur indisponible (${msg}) : voix du téléphone`, 4000); });
   }
 
+  // pause : le conteur se tait (le micro du téléphone revient alors s'il était coupé) ; reprise : l'étape est relue
+  pause() { if (!this.tour) return; this.hush(); this.setPlaying(false); this.paused = true; }
+  resume() { if (!this.tour) return; this.paused = false; this.setPlaying(true, true); this.go(this.i); }
   hush() {
     this.narrator.stop();
     if (this.speaking && this.app.voice) { this.app.voice.speaking = false; }

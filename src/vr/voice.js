@@ -582,8 +582,8 @@ export class Voice {
         if (tr.tour && /\b(arret\w*|stop\w*|fin|finis|termine\w*|quitte\w*|sors|annule\w*)\b/.test(n)) { tr.stop(); this.say('Fin de la balade.'); return true; }
         if (tr.tour && /\b(suivant|suivante|apres)\b/.test(n)) { tr.next(); return true; }
         if (tr.tour && /\b(precedent|precedente|avant|retour)\b/.test(n)) { tr.go(tr.i - 1); return true; }
-        if (tr.tour && /\bpause\b/.test(n)) { tr.setPlaying(false); this.say('Balade en pause.'); return true; }
-        if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.setPlaying(true); return true; }
+        if (tr.tour && /\bpause\b/.test(n)) { tr.pause(); this.say('Balade en pause.'); return true; }
+        if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.resume(); return true; }
         const pick = /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
           : /amerindien|indien|navajo|pieds? noirs?/.test(n) ? 'ameriques' : /egypt/.test(n) ? 'egypte' : /inuit|esquimau|arctique/.test(n) ? 'inuit' : /azteque|mexi/.test(n) ? 'azteques'
           : /aborigene|australi|boorong/.test(n) ? 'boorong'
