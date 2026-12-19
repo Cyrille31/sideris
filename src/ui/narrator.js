@@ -9,14 +9,23 @@ const GOOD = /natural|neural|online|premium|enhanced|wavenet|google|siri|amélie
 
 export function frVoices() {
   if (!window.speechSynthesis) return [];
-  return speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang));
+  const rk = (v) => (/fr[-_]FR/i.test(v.lang) ? 0 : /fr[-_]CA/i.test(v.lang) ? 2 : 1);
+  return speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang)).sort((a, b) => rk(a) - rk(b));
+}
+
+// pays de la voix, pour la liste
+export function voiceRegion(v) {
+  const m = /^fr[-_](\w\w)/i.exec(v.lang || '');
+  const c = m ? m[1].toUpperCase() : '';
+  return ({ FR: '🇫🇷 France', CA: '🇨🇦 Canada', BE: '🇧🇪 Belgique', CH: '🇨🇭 Suisse', LU: '🇱🇺 Luxembourg' })[c] || (c || 'français');
 }
 
 export function bestVoice() {
   const vs = frVoices();
   if (!vs.length) return null;
   if (state.tourVoiceName) { const v = vs.find((x) => x.name === state.tourVoiceName); if (v) return v; }
-  const score = (v) => (GOOD.test(v.name) ? 10 : 0) + (/fr-FR/i.test(v.lang) ? 3 : 0) + (v.localService ? 0 : 2);
+  // français de France d'abord (les voix canadiennes, belges ou suisses seulement s'il n'y en a pas)
+  const score = (v) => (/fr[-_]FR/i.test(v.lang) ? 30 : /fr[-_]CA/i.test(v.lang) ? 0 : 10) + (GOOD.test(v.name) ? 10 : 0) + (v.localService ? 0 : 2);
   return vs.slice().sort((a, b) => score(b) - score(a))[0];
 }
 

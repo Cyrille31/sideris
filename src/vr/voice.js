@@ -9,6 +9,7 @@
 //     sur des mots, paires de mots et trigrammes de lettres pondérés TF-IDF) ;
 //  3. exécute l'intention la plus proche dont les éléments requis sont présents.
 // Tout fonctionne dans le téléphone, sans service externe (hormis la transcription elle-même).
+import { bestVoice } from '../ui/narrator.js';
 import { state, setState } from '../state.js';
 import { MOON_OF } from '../sky/bodies.js';
 import { CREW_NAMES } from '../moon/crewchat.js';
@@ -229,6 +230,7 @@ export class Voice {
     try {
       const u = new SpeechSynthesisUtterance(text.replace(/[🎤🔭✔️]/g, ''));
       u.lang = 'fr-FR'; u.rate = 1.05;
+      const bv = bestVoice(); if (bv) { u.voice = bv; u.lang = bv.lang; }
       // on coupe l'écoute pendant la réponse pour ne pas s'entendre soi-même
       this.speaking = true;
       try { this.rec && this.rec.abort(); } catch (e) { /* ignore */ }

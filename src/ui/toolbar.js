@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
 import { installApp, isStandalone } from './install.js';
 import { TOURS } from './tours.js';
-import { frVoices, bestVoice } from './narrator.js';
+import { frVoices, bestVoice, voiceRegion } from './narrator.js';
 import 'leaflet/dist/leaflet.css';
 import { loadRoom, clearRoom } from '../vr/roomscan.js';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
@@ -204,8 +204,8 @@ export class Toolbar {
     p.append(h('div', { class: 'row' }, step(-1, '−'), unit, step(1, '+')));
     p.append(h('div', { class: 'row tbGo' },
       h('button', { onclick: () => this.goTime('now') }, '⏱ Maintenant'),
-      h('button', { onclick: () => this.goTime('night') }, '🌙 Nuit'),
       h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher'),
+      h('button', { onclick: () => this.goTime('night') }, '🌙 Nuit'),
       h('button', { onclick: () => this.goTime('rise') }, '🌅 Lever')));
     const sel = h('select', { onchange: (e) => setState({ timeSpeed: +e.target.value, paused: false }) },
       SPEEDS.map((v) => h('option', { value: v, selected: Math.abs(v - state.timeSpeed) < 1e-6 }, fmtSpeed(v))));
@@ -464,7 +464,7 @@ export class Toolbar {
     const nar = app.tours && app.tours.narrator;
     const vs = frVoices(), bv = bestVoice();
     const sel = h('select', { onchange: (e) => { setState({ tourTts: e.target.value === 'openai' ? 'openai' : 'browser', tourVoiceName: e.target.value === 'openai' ? state.tourVoiceName : e.target.value }); this.refresh(); } },
-      ...vs.map((v) => h('option', { value: v.name, ...(state.tourTts !== 'openai' && bv && v.name === bv.name ? { selected: '' } : {}) }, `${v.name}${v.localService ? '' : ' (en ligne)'}`)),
+      ...vs.map((v) => h('option', { value: v.name, ...(state.tourTts !== 'openai' && bv && v.name === bv.name ? { selected: '' } : {}) }, `${voiceRegion(v)} · ${v.name}${v.localService ? '' : ' (en ligne)'}`)),
       h('option', { value: 'openai', ...(state.tourTts === 'openai' ? { selected: '' } : {}) }, '✨ Conteur expressif (OpenAI, clé personnelle)'));
     const test = h('button', { onclick: () => nar && nar.speak('Il était une fois, dans le ciel d\'hiver, un chasseur nommé Orion… Écoutez bien : chaque étoile a son histoire !', null, (m) => this.toast('Conteur indisponible : ' + m)) }, '▶ Écouter');
     p.append(h('div', { class: 'row' }, h('span', {}, '🎙 Voix'), sel, test));

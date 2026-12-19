@@ -237,6 +237,14 @@ export class Tours {
     this.saved = {}; for (const k in set) this.saved[k] = state[k];
     setState(set);
     app.lockZoom0 = null;
+    // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
+    if (state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
+      const msg = app.goTime('night');
+      if (app.timeAnim) { app.simTime = app.timeAnim.to; app.timeAnim = null; }
+      this.nightMsg = msg;
+      const d = new Date(app.simTime);
+      if (app.showToast) app.showToast(`Balade de nuit : on avance au ${d.toLocaleDateString('fr-FR')} à ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}`, 4000);
+    } else this.nightMsg = null;
     this.zoom0 = app.manualZoom;
     this.ui().style.display = 'block';
     this.el.querySelector('#tourTitle').textContent = `${tour.icon} ${tour.title}`;
