@@ -498,7 +498,8 @@ export class App {
     const minZ = state.stereo ? 1 : 0.35;
     const old = this.target ? this.zoom : this.manualZoom;
     let z = THREE.MathUtils.clamp(old * f, minZ, this.maxZoom());
-    const one = this.zoomUnit(); // 100 % (taille réelle)
+    // cran : 100 % (taille réelle) par défaut, réglable de 20 à 150 % (▸ Affichage)
+    const one = this.zoomUnit() * (state.zoomStop ?? 100) / 100;
     if (this.detentUntil && now < this.detentUntil) z = one;
     else if ((old > one * 1.0001 && z < one) || (old < one * 0.9999 && z > one)) { z = one; this.detentUntil = now + 600; }
     this.manualZoom = z;
@@ -656,7 +657,7 @@ export class App {
       return l;
     }
     return [...this.cons.data].sort((a, b) => a.fr.localeCompare(b.fr, 'fr')).map((c) => ({
-      name: c.fr, kind: 'const', dir: () => this.sky.localToWorldDir(c.local), fit: () => null, size: () => 0.15,
+      name: c.fr, kind: 'const', dir: () => this.sky.localToWorldDir(this.consFit(c) ? c._cen : c.local), fit: () => this.consFit(c), size: () => 0.15,
     }));
   }
 
@@ -671,7 +672,22 @@ export class App {
   pointedObject() { return this.hoverObj || this.selected || this.pickHover(null, 4); }
   // cadrage d'un objet pour « zoom sur… » : celui de la recherche ; pour un objet pointé ou verrouillé
   // (qui n'en a pas toujours), on retrouve l'objet de la recherche au même endroit du ciel
+  // constellation : taille angulaire de l'ensemble de ses tracés (pour la voir en entier)
+  consFit(c) {
+    if (c._fit) return c._fit;
+    const st = this.stars, ds = [];
+    for (const l of c.lines || []) for (const hp of l) { const i = st.hipIndex.get(hp); if (i !== undefined) ds.push(st.dir(i).clone()); }
+    if (!ds.length) return null;
+    // centre : milieu des extrêmes (cercle englobant approché), puis rayon
+    let cen = ds.reduce((a, d) => a.add(d), new THREE.Vector3()).normalize();
+    for (let it = 0; it < 30; it++) { let far = ds[0], fa = -1; for (const d of ds) { const a = d.angleTo(cen); if (a > fa) { fa = a; far = d; } } cen.lerp(far, 0.08 / (1 + it * 0.3)).normalize(); }
+    let r = 0; for (const d of ds) r = Math.max(r, d.angleTo(cen));
+    c._cen = cen;
+    c._fit = r * 2 * 1.08;
+    return c._fit;
+  }
   fitOf(o) {
+    if (o.kind === 'const' && !o.fit) { const t = (this.allTargets || []).find((x) => x.kind === 'const' && x.name === o.name); if (t) return t.fit(); }
     if (o.fit) { const f = o.fit(); if (f) return f; }
     const d = o.dir && o.dir(); if (!d) return null;
     let best = null, ba = 5e-5;
@@ -724,7 +740,9 @@ export class App {
     if (zoomFit) {
       const f = this.fitOf(o);
       const ang = f && f > 1e-7 ? f : 0;
-      zFit = ang ? THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / ang, 0.35, this.maxZoom()) : Math.min(this.maxZoom(), this.manualZoom * 8);
+      // (constellation : elle doit tenir aussi en largeur, écran en portrait)
+      const asp = o.kind === 'const' ? Math.min(1, window.innerWidth / Math.max(1, window.innerHeight)) : 1;
+      zFit = ang ? THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75 * asp) / ang, 0.35, this.maxZoom()) : Math.min(this.maxZoom(), this.manualZoom * 8);
       if (this.lockZoom0 == null) this.lockZoom0 = this.manualZoom;
     }
     // « zoom sur l'ISS » (écran du téléphone ou du PC) : écran partagé avec deux cartes

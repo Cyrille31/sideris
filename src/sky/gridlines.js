@@ -193,33 +193,55 @@ export class AdaptiveGrid {
     const below = (p) => hideGround && this._w.copy(p).applyMatrix4(wm).y < -0.5;
     let n = 0;
     const p = new THREE.Vector3();
-    const span = fovRad * 0.62;
-    const aspect = Math.max(1, vw / Math.max(1, vh));
-    // valeurs des parallèles, écrites le long du méridien principal le plus proche du centre
+    // Valeurs écrites là où les lignes rencontrent les bords de l'écran (en retrait des boutons)
     const latStep = P.maj * D, lonStep = L.maj * D;
-    const lonM = Math.round(lon0 / lonStep) * lonStep;
-    const showLon = Math.abs(lat0) < 1.45;
-    const latP = Math.round((lat0 - span * 0.45) / latStep) * latStep;
     const latTxt = (lat) => fmtDeg(lat / D, P.maj, this.kind === 'eq');
     const lonTxt = (lon) => (this.kind === 'eq' ? fmtHours(lon / D, L.maj) : fmtAz(lon / D, L.maj));
-    for (let k = Math.ceil((lat0 - span) / latStep); k * latStep <= lat0 + span && n < 14; k++) {
-      const lat = k * latStep;
-      if (Math.abs(lat) > Math.PI / 2 + 1e-6) continue;
-      toV(lonM, lat, p);
-      if (below(p)) continue;
-      // au croisement des deux lignes porteuses : les deux valeurs
-      lab.set(n++, showLon && Math.abs(lat - latP) < latStep * 0.5 ? `${lonTxt(lonM)}  ${latTxt(lat)}` : latTxt(lat), p);
-    }
-    // valeurs des méridiens, écrites le long d'un parallèle un peu sous le centre
-    if (showLon) {
-      const half = Math.min(Math.PI, (span * aspect) / Math.max(Math.cos(latP), 0.15));
-      for (let k = Math.ceil((lon0 - half) / lonStep); k * lonStep <= lon0 + half && n < lab.slots.length; k++) {
-        const lon = k * lonStep;
-        if (Math.abs(lon - lonM) < lonStep * 0.5) continue; // déjà au croisement
-        toV(lon, latP, p);
-        if (below(p)) continue;
-        lab.set(n++, lonTxt(lon), p);
+    const qi = qView.clone().invert();
+    const tanV = Math.tan(Math.min(fovRad, 3.1) / 2), asp = vw / Math.max(1, vh);
+    const q = new THREE.Vector3();
+    const proj = (lon, lat) => {
+      toV(lon, lat, p);
+      q.copy(p).applyMatrix4(wm).normalize().applyQuaternion(qi);
+      if (q.z > -1e-6) return null;
+      return [q.x / -q.z / (tanV * asp), q.y / -q.z / tanV];
+    };
+    const bottomPx = state.stereo ? 20 : 120, topPx = state.stereo ? 20 : 58;
+    const x0 = -1 + 16 / vw, x1 = 1 - 180 / vw, y0 = -1 + (2 * bottomPx) / vh, y1 = 1 - (2 * topPx) / vh;
+    const inside = (c) => !!c && c[0] >= x0 && c[0] <= x1 && c[1] >= y0 && c[1] <= y1;
+    const spanD = Math.min(Math.PI / 2, Math.atan(tanV * Math.sqrt(1 + asp * asp)) * 1.15);
+    // f(t) -> [lon, lat] ; une étiquette à chaque entrée ou sortie de la zone visible
+    const edges = (f, a, b, text) => {
+      const N = 72;
+      let prevT = a, prevIn = inside(proj(...f(a)));
+      for (let k = 1; k <= N && n < lab.slots.length; k++) {
+        const t = a + ((b - a) * k) / N;
+        const cIn = inside(proj(...f(t)));
+        if (cIn !== prevIn) {
+          let ti = prevIn ? prevT : t, to = prevIn ? t : prevT;
+          for (let it = 0; it < 14; it++) { const m = (ti + to) / 2; if (inside(proj(...f(m)))) ti = m; else to = m; }
+          const [lo, la] = f(ti);
+          toV(lo, la, p);
+          if (!below(p)) lab.set(n++, text, p);
+        }
+        prevT = t; prevIn = cIn;
       }
+    };
+    // parallèles (déclinaison / hauteur)
+    for (let k = Math.ceil((lat0 - spanD) / latStep); k * latStep <= lat0 + spanD && n < lab.slots.length; k++) {
+      const lat = k * latStep;
+      if (Math.abs(lat) >= Math.PI / 2 - 1e-6) continue;
+      const half = Math.min(Math.PI, spanD / Math.max(Math.cos(lat), 0.05));
+      edges((t) => [t, lat], lon0 - half, lon0 + half, latTxt(lat));
+    }
+    // méridiens (ascension droite / azimut)
+    const poleIn = Math.abs(lat0) + spanD > Math.PI / 2 - 0.02;
+    const halfL = poleIn ? Math.PI : Math.min(Math.PI, spanD / Math.max(Math.cos(Math.abs(lat0) + spanD * 0.5), 0.05));
+    const la0 = Math.max(-Math.PI / 2 + 1e-4, lat0 - spanD), la1 = Math.min(Math.PI / 2 - 1e-4, lat0 + spanD);
+    for (let k = Math.ceil((lon0 - halfL) / lonStep); k * lonStep <= lon0 + halfL + 1e-9 && n < lab.slots.length; k++) {
+      const lon = k * lonStep;
+      if (poleIn && k * lonStep > lon0 - halfL + 2 * Math.PI - 1e-6) break;
+      edges((t) => [lon, t], la0, la1, lonTxt(lon));
     }
     lab.hideFrom(n);
   }

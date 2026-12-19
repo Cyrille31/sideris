@@ -183,3 +183,9 @@ details.blk[open] { padding-bottom: 12px; }
 .tbSearchHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 38px; }
 .tbSearchHead .tbZoomChk { font-size: 13px; font-weight: normal; margin: 0; white-space: nowrap; }
 #issRecenter { position: absolute; top: 6px; left: 6px; z-index: 600; width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(0,0,0,0.7); color: #ffd54a; font-size: 18px; display: none; }
+#tbPanel .scenRow .scenName { flex: 1; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tbPanel .scenRow small { color: #9fb0d8; }
+/* clavier ouvert (recherche) : le menu passe en haut de l'écran, au-dessus du clavier */
+#tbPanel.kbd { position: fixed; left: 10px; right: auto; z-index: 30; }
+#installBtn { margin: 6px auto 0; display: block; padding: 7px 12px; border-radius: 10px; border: 1px solid #3f8cff; background: #13214a; color: #e4ecff; font-size: 0.9rem; }
+#installBtn.hidden { display: none; }

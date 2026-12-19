@@ -1,6 +1,8 @@
 // Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage et
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import L from 'leaflet';
+import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
+import { installApp, isStandalone } from './install.js';
 import 'leaflet/dist/leaflet.css';
 import { loadRoom, clearRoom } from '../vr/roomscan.js';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
@@ -43,6 +45,21 @@ export class Toolbar {
     this.root = h('div', { id: 'toolbar', class: 'hidden' });
     this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
     this.clock = h('div', { id: 'tbClock' });
+    // clavier ouvert (saisie d'une recherche) : le menu remonte en haut de l'écran, au-dessus du clavier,
+    // pour que les résultats et les boutons restent visibles
+    const vv = window.visualViewport;
+    if (vv) {
+      const fit = () => {
+        const inPanel = document.activeElement && this.panel.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+        const on = !!(this.open && inPanel && window.innerHeight - vv.height > 120);
+        this.panel.classList.toggle('kbd', on);
+        this.panel.style.top = on ? `${Math.round(vv.offsetTop + 8)}px` : '';
+        this.panel.style.maxHeight = on ? `${Math.round(vv.height - 16)}px` : '';
+      };
+      vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+      this.panel.addEventListener('focusin', () => setTimeout(fit, 350));
+      this.panel.addEventListener('focusout', () => setTimeout(fit, 350));
+    }
     const bar = h('div', { class: 'tbButtons' });
     for (const [id, icon, label] of [['time', '🕒', 'Temps'], ['place', '📍', 'Lieu'], ['sens', '✋', 'Manuel'], ['view', '👁', 'Affichage'], ['search', '🔍', 'Chercher'], ['cursors', '🎚', 'Curseurs']]) {
       if (id === 'sens') {
@@ -364,6 +381,7 @@ export class Toolbar {
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
     range('Luminosité des photos (nébuleuses, amas, galaxies)', 'photoBright', 0.2, 4, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
     range('Gain de luminosité des photos en zoomant (×1 : aucun)', 'photoZoomB', 1, 3.5, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
+    range('Cran du zoom (petit arrêt en zoomant)', 'zoomStop', 20, 150, 5, (v) => `${Math.round(v)} %`);
     range('Pas du zoom (« zoom » / « dézoome » à la voix)', 'zoomStep', 1.2, 10, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')} (${Math.round(v * 100)} %)`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
@@ -435,11 +453,43 @@ export class Toolbar {
   }
 
   // ---------------- Mode ----------------
+  // ---------------- Scénarios ----------------
+  render_scen(p) {
+    const app = this.app;
+    p.append(h('h3', {}, '📁 Scénarios'));
+    const name = h('input', { type: 'search', placeholder: 'Nom du scénario (ex. Saturne au télescope)' });
+    p.append(h('div', { class: 'row' }, name, h('button', { onclick: () => {
+      const n = name.value.trim();
+      if (!n) { this.toast('Donnez un nom au scénario'); return; }
+      this.toast(saveScenario(app, n) ? `Scénario « ${n} » enregistré` : 'Enregistrement impossible (mémoire pleine ?)');
+      this.refresh();
+    } }, '💾 Sauver')));
+    const all = listScenarios();
+    const names = Object.keys(all).sort((a, b) => a.localeCompare(b, 'fr'));
+    if (!names.length) p.append(h('div', { class: 'tbNote' }, 'Aucun scénario. Le scénario garde les réglages, la date, la vitesse du temps, la direction de la vue et le zoom.'));
+    for (const n of names) {
+      const sc = all[n];
+      const d = new Date(sc.simTime);
+      p.append(h('div', { class: 'row scenRow' },
+        h('button', { class: 'scenName', onclick: () => { applyScenario(app, sc); this.close(); this.toast(`Scénario « ${n} »`); } }, `▶ ${n}`, h('small', {}, ` ${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`)),
+        h('button', { title: 'Exporter en fichier', onclick: async () => { const r = await exportScenario(sc); if (r === 'download') this.toast('Fichier enregistré dans Téléchargements : déplacez-le dans Documents/sideris si vous voulez l\'y ranger', 6000); else if (r === 'saved') this.toast('Fichier enregistré'); } }, '📤'),
+        h('button', { title: 'Supprimer', onclick: () => { if (confirm(`Supprimer le scénario « ${n} » ?`)) { deleteScenario(n); this.refresh(); } } }, '🗑')));
+    }
+    const file = h('input', { type: 'file', accept: '.json,application/json', multiple: true, style: 'display:none', onchange: async (e) => {
+      const k = await importScenarios([...e.target.files]);
+      this.toast(k ? `${k} scénario(s) importé(s)` : 'Aucun scénario Sideris dans ce fichier');
+      this.refresh();
+    } });
+    p.append(file, h('div', { class: 'row wrap' }, h('button', { onclick: () => file.click() }, '📥 Importer un fichier (ex. Documents/sideris)')));
+  }
+
   render_mode(p) {
     const app = this.app;
     p.append(h('h3', {}, 'Menu'));
     p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { const had = this.hist; this.close(true); this.onHome && this.onHome(had); } }, '🏠 Écran d\'accueil (tous les réglages)'),
-      h('button', { onclick: () => this.toggle('moon') }, '🌙 Lune (sites, station, jeep)')));
+      h('button', { onclick: () => this.toggle('moon') }, '🌙 Lune (sites, station, jeep)'),
+      h('button', { onclick: () => this.toggle('scen') }, '📁 Scénarios'),
+      ...(isStandalone() ? [] : [h('button', { onclick: () => installApp((m) => this.toast(m)) }, '📲 Installer l\'application')])));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));
     p.append(h('div', { class: 'row wrap' },

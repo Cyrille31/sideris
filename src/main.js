@@ -1,4 +1,5 @@
 // Point d'entrée : menu de lancement puis vision VR.
+import { installApp, isStandalone } from './ui/install.js';
 import { App } from './app.js';
 import { state, setState, onState, MOON_SITES } from './state.js';
 import { HeadTracker } from './vr/head.js';
@@ -188,6 +189,14 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('launcher').classList.contains('hidden')) showLauncher(); });
 
 $('version').textContent = $('version2').textContent = __APP_VERSION__;
+// bouton d'installation (si l'application n'est pas déjà installée)
+if (!isStandalone()) { $('installBtn').classList.remove('hidden'); $('installBtn').onclick = () => installApp((m) => toast(m, 7000)); }
+// au lancement : nouvelle version arrivée depuis la dernière fois ?
+try {
+  const last = localStorage.getItem('sideris.lastVersion');
+  if (last && last !== __APP_VERSION__) setTimeout(() => toast(`Nouvelle version ${__APP_VERSION__} (avant : ${last})`, 6000), 1500);
+  localStorage.setItem('sideris.lastVersion', __APP_VERSION__);
+} catch (e) { /* ignore */ }
 // page restée en cache dans le navigateur : si une version plus récente est publiée, on recharge
 // (une seule fois, avec une adresse neuve pour contourner le cache)
 fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => {
