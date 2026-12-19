@@ -28,6 +28,7 @@ import { CrewChat } from './moon/crewchat.js';
 import { RoomScan } from './vr/roomscan.js';
 import { IssModel, ISS_SPAN } from './sky/issmodel.js';
 import { IssPanel } from './ui/isspanel.js';
+import { MoonFeatures } from './sky/moonfeatures.js';
 
 const BASE = import.meta.env.BASE_URL;
 const D2R = Math.PI / 180;
@@ -316,6 +317,8 @@ export class App {
     this.skyRoot.add(this.spot);
     this.planes = new Aircraft();
     this.skyRoot.add(this.planes.group);
+    this.moonFeat = new MoonFeatures(this);
+    setTimeout(() => this.moonFeat.load(), 1500);
     this.sats = new Satellites();
     this.issModel = new IssModel();
     this.issPanel = new IssPanel(this);
@@ -730,6 +733,7 @@ export class App {
   // (« zoom sur Mars ») ; au déverrouillage, on revient au zoom d'avant.
   holdObject(o, zoomFit = false, inPlace = false) {
     if (o && o.kind === 'sat') this.locateSat(o.name);
+    if (o && o.kind === 'crater' && (state.mode !== 'earth' || !o.facing())) return false;
     if (!o || !o.dir || !o.dir()) return false;
     // objet venu de la recherche : on retrouve son étiquette dans le ciel (pour ne pas afficher son nom deux fois)
     if (o.li === undefined && o.kind !== 'body') {
@@ -780,6 +784,13 @@ export class App {
       }
     }
     return true;
+  }
+  // pourquoi une formation lunaire ne peut pas être montrée
+  craterWhy(t) {
+    const nm = (t.label || t.name);
+    if (state.mode !== 'earth') return `${nm} : disponible seulement depuis la Terre.`;
+    if (!t.facing()) return `${nm} est sur la face cachée de la Lune en ce moment.`;
+    return `${nm} n'est pas visible en ce moment.`;
   }
   releaseHold(quiet = false) {
     const had = !!(this.holdObj || this.track || (this.fly && this.fly.lockAfter));

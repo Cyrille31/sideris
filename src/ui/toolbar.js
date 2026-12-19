@@ -414,6 +414,7 @@ export class Toolbar {
     // le menu s'efface et la vue tourne jusqu'à l'objet
     const go = (t) => {
       const nm0 = (t.label || t.name).replace('\n', ' ');
+      if (t.kind === 'crater') { const ok = app.holdObject(t, true); this.close(); this.toast(ok ? `Zoom sur ${nm0}.` : app.craterWhy(t)); return; }
       if (state.searchZoom) { const ok = app.holdObject(t, true); this.close(); this.toast(ok ? `Zoom sur ${nm0}.` : `${nm0} n'est pas visible en ce moment.`); return; }
       const r = app.search(t); this.close(); const nm = (t.label || t.name).replace('\n', ' '); this.toast(r === 'arrow' ? `${nm} : suivez la flèche.` : `${nm} verrouillé au centre.`); };
     const filter = () => {
@@ -425,6 +426,8 @@ export class Toolbar {
       const txt = (t) => `${norm(t.name)} ${t.label ? norm(t.label) : ''} ${t.alias ? norm(t.alias) : ''}`.replace(/\n/g, ' ');
       const score = (x) => words.reduce((k, w) => k + (new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(x) ? 2 : new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(x) ? 1 : 0), 0);
       const list = n ? all.map((t) => [t, txt(t)]).filter(([, x]) => words.every((w) => x.includes(w))).map(([t, x], i) => [t, score(x), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([t]) => t) : app.searchList('best');
+      // formations lunaires (cratères, mers…) : à partir de 3 lettres, après les objets du ciel
+      if (n.length >= 3 && app.moonFeat && state.mode === 'earth') { if (app.moonFeat.ready) list.push(...app.moonFeat.search(n, Math.max(3, 16 - list.length))); else app.moonFeat.load().then(() => q.value.trim().length >= 3 && filter()); }
       list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
     };
     q.addEventListener('input', filter);

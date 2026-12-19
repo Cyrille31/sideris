@@ -161,7 +161,33 @@ async function launch() {
 
 let toolbar = null;
 let arSupported = false;
+// Mode casque : téléphone sorti et tenu vertical -> vue 2D avec capteurs ; remis à l'horizontale -> casque.
+// (gravité dans le repère du téléphone : y = grand côté. Dans le casque, le grand côté reste horizontal,
+// même en regardant le zénith ; il ne devient vertical que si l'on tient le téléphone en portrait.)
+let vrAuto = false, autoSet = false, autoT = 0, autoPrevSensors = false;
+const autoState = (patch) => { autoSet = true; try { setState(patch); } finally { autoSet = false; } };
+setInterval(() => {
+  const g = app.head && app.head.grav;
+  if (!running || !g || !$('launcher').classList.contains('hidden') || (app.xr && app.xr.active)) { autoT = 0; return; }
+  const ax = Math.abs(g.x), ay = Math.abs(g.y);
+  const want = state.stereo ? (ay > 7.5 && ax < 4) : (vrAuto && ax > 6.5 && ay < 3.5);
+  if (!want) { autoT = 0; return; }
+  autoT += 100;
+  if (autoT < 800) return;
+  autoT = 0;
+  if (state.stereo) {
+    vrAuto = true; autoPrevSensors = state.sensors2d;
+    autoState({ stereo: false, sensors2d: true });
+    toast('Téléphone vertical : vue normale avec les capteurs. Remettez-le à l\'horizontale pour revenir au casque.', 4000);
+  } else {
+    vrAuto = false;
+    autoState({ stereo: true, sensors2d: autoPrevSensors });
+    try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); l && l.catch(() => {}); } catch (e) { /* l'image sera tournée */ }
+  }
+}, 100);
 onState((patch) => {
+  // changement de mode à la main : la bascule automatique s'arrête
+  if ('stereo' in patch && !autoSet) vrAuto = false;
   if ('stereo' in patch && toolbar && running) toolbar.show(!state.stereo && $('launcher').classList.contains('hidden'));
   if ('stereo' in patch && app.renderer) app.resize();
   if ('stereo' in patch && app.tours) app.tours.syncBox();
@@ -169,7 +195,7 @@ onState((patch) => {
   if ('stereo' in patch && !state.stereo) {
     try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { /* ignore */ }
     const inst = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-    if (!state.fullscreen2d && !inst && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (!state.fullscreen2d && !inst && document.fullscreenElement && !vrAuto) document.exitFullscreen().catch(() => {});
   }
 });
 

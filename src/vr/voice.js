@@ -14,6 +14,7 @@ import { state, setState } from '../state.js';
 import { MOON_OF } from '../sky/bodies.js';
 import { CREW_NAMES } from '../moon/crewchat.js';
 import { CITIES } from '../ui/lists.js';
+import { LUNAR_WORDS } from '../sky/moonfeatures.js';
 
 export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
@@ -464,11 +465,14 @@ export class Voice {
     const nm = (t) => (t.label || t.name).replace('\n', ' ');
     // objet nommé dans la phrase ; « système Saturne », « Saturne avec ses satellites » : la planète et ses lunes
     const objOf = (rest) => {
+      // formation lunaire : « cratère Cyrillus », « mer de la Tranquillité », « mont Pico »
+      const mf = app.moonFeat;
+      if (mf && mf.ready && LUNAR_WORDS.test(rest)) { const f = mf.find(rest); if (f) return mf.target(f); }
       const sys = /\b(systeme|satellites|lunes)\b/.test(rest);
       const r2 = rest.replace(/\b(le |du |au )?systeme( de| d)?\b|\b(avec|et) (ses|les) (satellites|lunes)\b|\b(ses|les) (satellites|lunes)\b/g, ' ')
         .replace(/^(sur|vers|a|de|du|des|la|le|les|l)\b/g, ' ').replace(/\s+/g, ' ').trim();
       const f = r2 ? this.findTarget(r2) : null;
-      if (!f) return null;
+      if (!f) { const g = mf && mf.ready && r2 ? mf.find(r2, true) : null; return g ? mf.target(g) : null; }
       let t = f.t;
       if (sys && t.kind === 'body' && t.key && Object.values(MOON_OF).includes(t.key)) t = app.bodyTarget(t.key, true);
       return t;
@@ -567,7 +571,7 @@ export class Voice {
       }
       const rest = n.replace(/\b(bloqu\w*|verrouill\w*|fixe|accroche|garde)\b/g, ' ').replace(/\s+/g, ' ').trim();
       const t = rest ? objOf(rest) : null;
-      if (t) { this.say(app.holdObject(t) ? `${nm(t)} verrouillé.` : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
+      if (t) { this.say(app.holdObject(t, t.kind === 'crater') ? `${nm(t)} verrouillé.` : t.kind === 'crater' ? app.craterWhy(t) : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
       if (rest && satLookup(rest, (u) => this.say(app.holdObject(u) ? `${nm(u)} verrouillé.` : `${nm(u)} n'est pas visible en ce moment (sous l'horizon).`))) return true;
     }
     // zoom sur Mars : verrouillage puis zoom
@@ -580,7 +584,7 @@ export class Voice {
         this.say(`Je ne trouve pas « ${zm[1].replace(/^(sur|vers) /, '')} ».`); return true;
       }
       if (t) {
-        if (!app.holdObject(t, true)) { this.say(`${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
+        if (!app.holdObject(t, true)) { this.say(t.kind === 'crater' ? app.craterWhy(t) : `${nm(t)} n'est pas visible en ce moment (sous l'horizon).`); return true; }
         const d = t.dir();
         this.say(`Zoom sur ${nm(t)}.${d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : ''}`); return true;
       }
@@ -595,6 +599,8 @@ export class Voice {
       }
       if (t) {
         app.closeMenu && app.closeMenu();
+        // formation lunaire : on zoome directement dessus
+        if (t.kind === 'crater') { this.say(app.holdObject(t, true) ? `Zoom sur ${nm(t)}.` : app.craterWhy(t)); return true; }
         const r = app.search(t);
         const d = t.dir();
         const below = d && state.mode === 'earth' && app.groundHides() && d.y < 0 ? " Attention : sous l'horizon." : '';

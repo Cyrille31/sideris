@@ -73,6 +73,10 @@ suivantes, incorporées à l'application, restent sous leur propre licence :
   art_*.webp), dessinées pour Sideris sur les tracés ci-dessus.
 · Textures de la Lune et des planètes — Stellarium, licence GPL v2 ou
   ultérieure ; textures de la Terre — exemples three.js, d'après la NASA.
+· Formations lunaires nommées (public/data/moon_features.json) — nomenclature
+  de l'Union astronomique internationale, tirée du fichier moon_locs.ssc de
+  CelestiaContent (https://github.com/CelestiaProject/CelestiaContent), licence
+  GPL v2 ou ultérieure.
 · Photos de galaxies et nébuleuses — collection « nebulae/default » de Stellarium
   (auteurs crédités image par image), non incluses : téléchargées à l'exécution.
 · Voie lactée, catalogue Messier — d3-celestial (Olaf Frohn), licence BSD
