@@ -3,6 +3,7 @@
 import L from 'leaflet';
 import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
 import { installApp, isStandalone } from './install.js';
+import { TOURS } from './tours.js';
 import 'leaflet/dist/leaflet.css';
 import { loadRoom, clearRoom } from '../vr/roomscan.js';
 import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, MAX_STARS_STEPS } from '../state.js';
@@ -453,6 +454,16 @@ export class Toolbar {
   }
 
   // ---------------- Mode ----------------
+  // ---------------- Balades sidérales ----------------
+  render_tours(p) {
+    const app = this.app;
+    p.append(h('h3', {}, '✨ Balades sidérales'));
+    p.append(h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Visites racontées du ciel : la vue va d\'étape en étape, le texte s\'affiche et peut être lu à voix haute. ◀ ⏸ ▶ pour naviguer, ✕ pour arrêter.'));
+    for (const t of TOURS) {
+      p.append(h('button', { class: 'tourItem', onclick: () => { this.close(); app.tours && app.tours.start(t.id); } }, h('b', {}, `${t.icon} ${t.title}`), h('small', {}, t.sub)));
+    }
+  }
+
   // ---------------- Scénarios ----------------
   render_scen(p) {
     const app = this.app;
@@ -489,6 +500,7 @@ export class Toolbar {
     p.append(h('div', { class: 'row wrap' }, h('button', { onclick: () => { const had = this.hist; this.close(true); this.onHome && this.onHome(had); } }, '🏠 Écran d\'accueil (tous les réglages)'),
       h('button', { onclick: () => this.toggle('moon') }, '🌙 Lune (sites, station, jeep)'),
       h('button', { onclick: () => this.toggle('scen') }, '📁 Scénarios'),
+      h('button', { onclick: () => this.toggle('tours') }, '✨ Balades sidérales'),
       ...(isStandalone() ? [] : [h('button', { onclick: () => installApp((m) => this.toast(m)) }, '📲 Installer l\'application')])));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));

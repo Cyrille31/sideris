@@ -431,6 +431,20 @@ export class Voice {
       const on = /\b(activ\w*|affiche\w*|montre\w*|remets?|mets|ajoute\w*|avec|allume\w*)\b/.test(n);
       if (off || on) { setState({ hills: !off }); app.applyState && app.applyState(); this.say(off ? 'Relief à l\'horizon masqué.' : 'Relief à l\'horizon affiché.'); return true; }
     }
+    // balades sidérales : « balade des constellations », « balade des ourses », « étape suivante », « arrête la balade »
+    if (/\b(balade|ballade|promenade|visite guidee)s?\b/.test(n) || (app.tours && app.tours.tour && /\b(etape|suivant|suivante|precedent|precedente|pause|reprends|continue)\b/.test(n))) {
+      const tr = app.tours;
+      if (tr) {
+        if (tr.tour && /\b(arrete|stop|fin|termine|quitte)\b/.test(n)) { tr.stop(); this.say('Fin de la balade.'); return true; }
+        if (tr.tour && /\b(suivant|suivante|apres)\b/.test(n)) { tr.next(); return true; }
+        if (tr.tour && /\b(precedent|precedente|avant|retour)\b/.test(n)) { tr.go(tr.i - 1); return true; }
+        if (tr.tour && /\bpause\b/.test(n)) { tr.setPlaying(false); this.say('Balade en pause.'); return true; }
+        if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.setPlaying(true); return true; }
+        const pick = /ourse|polaire/.test(n) ? 'ourses' : /orion|chasseur|hiver/.test(n) ? 'orion' : /ete|triangle|lyre|cygne|aigle|tisserande/.test(n) ? 'ete' : /andromede|persee|cassiopee|monstre|automne|constellation/.test(n) ? 'andromede' : null;
+        if (pick) { tr.start(pick); return true; }
+        if (!tr.tour) { this.say('Balades : Andromède et Persée, les deux Ourses, Orion le chasseur, le triangle d\'été.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
+      }
+    }
     // fin de recherche (« fin cherche », « arrête de rechercher »…)
     if (/\b(arret\w*|stop\w*|fin|finis|termine\w*|annule\w*|abandonne\w*)\b.*\b(recherch\w*|cherch\w*)\b/.test(n) || /\b(plus|pas) (de recherche|chercher)\b/.test(n)) {
       this.say(app.stopSearch() ? 'Recherche arrêtée.' : 'Aucune recherche en cours.'); return true;

@@ -1,4 +1,5 @@
 // Point d'entrée : menu de lancement puis vision VR.
+import { Tours } from './ui/tours.js';
 import { installApp, isStandalone } from './ui/install.js';
 import { App } from './app.js';
 import { state, setState, onState, MOON_SITES } from './state.js';
@@ -216,6 +217,7 @@ app.init((msg) => { $('go').textContent = msg ? `Chargement : ${msg}` : 'Lancer'
   fillSearch();
   toolbar = new Toolbar(app, (m) => app.showToast ? (toast(m, 4000)) : toast(m));
   app.toolbar = toolbar;
+  app.tours = new Tours(app);
   toolbar.onHome = (had) => { if (document.fullscreenElement) document.exitFullscreen(); showLauncher(had); };
   fillBlocks();
   $('go').disabled = false;

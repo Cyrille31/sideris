@@ -189,3 +189,13 @@ details.blk[open] { padding-bottom: 12px; }
 #tbPanel.kbd { position: fixed; left: 10px; right: auto; z-index: 30; }
 #installBtn { margin: 6px auto 0; display: block; padding: 7px 12px; border-radius: 10px; border: 1px solid #3f8cff; background: #13214a; color: #e4ecff; font-size: 0.9rem; }
 #installBtn.hidden { display: none; }
+#tourBox { position: fixed; top: 58px; left: 10px; right: 10px; max-width: 460px; z-index: 25; display: none; background: rgba(8,14,30,0.88); border: 1px solid #2c3d6b; border-radius: 14px; padding: 10px 12px; color: #e4ecff; font: 14px/1.45 system-ui, sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,0.5); max-height: 38vh; overflow-y: auto; }
+#tourBox .tourHead { display: flex; align-items: center; gap: 4px; color: #ffd166; margin-bottom: 4px; padding-right: 30px; }
+#tourBox .tourHead span { color: #9fb0d8; font-size: 12px; white-space: nowrap; }
+#tourBox #tourX { position: absolute; top: 6px; right: 8px; }
+#tourBox button { padding: 4px 12px; border-radius: 9px; border: 1px solid #2c3d6b; background: #13214a; color: #e4ecff; font-size: 15px; }
+#tourBox button:disabled { opacity: 0.4; }
+#tourBox .tourBtns { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+#tourBox .tourBtns label { margin-left: auto; font-size: 13px; }
+#tbPanel .tourItem { display: block; width: 100%; text-align: left; margin: 6px 0; }
+#tbPanel .tourItem small { display: block; color: #9fb0d8; font-size: 0.8em; margin-top: 2px; }
