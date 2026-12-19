@@ -187,6 +187,7 @@ export class Voice {
     r.interimResults = true;
     r.maxAlternatives = 3;
     r.onresult = (e) => {
+      this.lastEv = performance.now();
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
         if (!res.isFinal) { this.onText('🎤 ' + res[0].transcript + '…', 1500, true); continue; }
@@ -200,7 +201,8 @@ export class Voice {
         this.handle(alts);
       }
     };
-    r.onstart = () => { this.listening = true; };
+    r.onstart = () => { this.listening = true; this.lastEv = performance.now(); };
+    r.onaudiostart = r.onsoundstart = r.onspeechstart = () => { this.lastEv = performance.now(); };
     r.onend = () => {
       this.listening = false;
       if (!this.enabled || this.speaking) return;
@@ -212,7 +214,13 @@ export class Voice {
     r.onerror = (e) => {
       // écran éteint / page cachée : le navigateur coupe le micro, on relancera au retour (pas une vraie interdiction)
       if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && (document.hidden || performance.now() - (this.shownT || 0) < 3000)) return;
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { this.enabled = false; this.onText('🎤 Micro refusé : commandes vocales désactivées', 4000); }
+      // Android : pendant que le téléphone parle (conteur, réponse), le micro peut être refusé un instant.
+      // Ce n'est pas une vraie interdiction : on ne coupe jamais la voix, on réessaiera (voir la veille ci-dessous).
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        const busy = this.talkBusy() || performance.now() - (this.talkEnd || 0) < 5000;
+        if (!busy && !this.deniedShown) { this.deniedShown = true; this.onText('🎤 Micro indisponible : nouvel essai automatique', 3000); }
+        this.backoff = performance.now() + (busy ? 1500 : 8000);
+      }
     };
     this.rec = r;
     // retour sur la page (écran rallumé, onglet revenu) : on relance l'écoute si la case est cochée
@@ -222,13 +230,27 @@ export class Voice {
       if (state.voice && this.supported) { this.enabled = true; this.listening = false; setTimeout(() => this.restart(), 400); }
     };
     document.addEventListener('visibilitychange', back);
+    // veille : si l'écoute s'est arrêtée sans être relancée (micro pris par la synthèse vocale, session
+    // bloquée…), on la relance ; une session « en écoute » restée muette trop longtemps est réinitialisée
+    setInterval(() => {
+      if (!state.voice || !this.supported || document.hidden) return;
+      this.enabled = true;
+      const now = performance.now(), busy = this.talkBusy();
+      if (busy) this.talkEnd = now;
+      if (this.speaking && !(window.speechSynthesis && speechSynthesis.speaking)) this.speaking = false;
+      if (now < (this.backoff || 0)) return;
+      if (this.listening && now - (this.lastEv || now) > 30000) { this.listening = false; try { this.rec.abort(); } catch (e) { /* ignore */ } return; }
+      if (!this.listening) this.restart();
+    }, 2000);
     window.addEventListener('pageshow', back);
     window.addEventListener('focus', back);
   }
 
+  // le téléphone parle-t-il (conteur d'une balade, réponse) ?
+  talkBusy() { const tr = this.app.tours; return !!((tr && tr.narrator && tr.narrator.speaking) || this.speaking || (window.speechSynthesis && speechSynthesis.speaking)); }
   restart() {
     if (!this.enabled || this.listening || this.speaking) return;
-    try { this.lastStart = performance.now(); this.rec.start(); } catch (e) { /* déjà démarrée */ }
+    try { this.lastStart = performance.now(); this.lastEv = this.lastStart; this.rec.start(); } catch (e) { /* déjà démarrée */ }
   }
   start() { if (!this.supported) return false; this.enabled = true; this.restart(); return true; }
   stop() { this.enabled = false; try { this.rec && this.rec.abort(); } catch (e) { /* ignore */ } }

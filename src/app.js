@@ -1336,7 +1336,7 @@ export class App {
         let H = this.holdOff;
         if (!H || H.obj !== this.holdObj) {
           const inv = qHead.clone().invert();
-          H = this.holdOff = { obj: this.holdObj, q: qLook.clone().multiply(inv), cur: this.qView.clone().multiply(inv), prev: hd.clone(), qs: qHead.clone() };
+          H = this.holdOff = { obj: this.holdObj, q: qLook.clone().multiply(inv), cur: this.qView.clone().multiply(inv), prev: hd.clone(), qs: qHead.clone(), ref: qHead.clone() };
         } else {
           const dq = new THREE.Quaternion().setFromUnitVectors(H.prev, hd);
           H.q.premultiply(dq); H.cur.premultiply(dq); H.prev.copy(hd);
@@ -1345,7 +1345,16 @@ export class App {
         const tau = Math.min(0.5, 0.02 * Math.sqrt(this.zoom));
         H.qs.slerp(qHead, 1 - Math.exp(-dt / Math.max(tau, 1e-3)));
         H.cur.slerp(H.q, 1 - Math.exp(-dt * 4)); // arrivée en douceur sur l'objet
-        this.qView.copy(H.cur).multiply(H.qs);
+        // mouvement de la tête depuis le verrouillage, démultiplié selon le zoom (sinon, au fort zoom, un petit
+        // mouvement fait défiler des dizaines d'écrans) : on ne garde qu'environ 3× le déplacement à l'écran
+        // qu'on aurait sans zoom. Seuls le lacet et le tangage sont démultipliés ; l'inclinaison reste entière.
+        const gain = Math.min(1, 3 / Math.max(1, this.zoom));
+        const dl = H.ref.clone().invert().multiply(H.qs);
+        if (dl.w < 0) { dl.x = -dl.x; dl.y = -dl.y; dl.z = -dl.z; dl.w = -dl.w; }
+        const tw = new THREE.Quaternion(0, 0, dl.z, dl.w).normalize();
+        const sw = dl.clone().multiply(tw.clone().invert());
+        const swS = new THREE.Quaternion().slerp(sw, gain);
+        this.qView.copy(H.cur).multiply(H.ref).multiply(swS).multiply(tw);
         return;
       }
       this.holdObj = null;
