@@ -52,6 +52,7 @@ export async function buildMilkyWay(base) {
         vec2 uv = vec2(ra / 6.2831853, 0.5 + dec / 3.14159265);
         float v = texture2D(map, uv).r;
         vec3 d = normalize(vWorld);
+        if (dot(d, uOcc.xyz) > uOcc.w) discard; // derrière le disque du Soleil
         float B = skyB(d);
         float contrast = 1.0 / (1.0 + B / 70.0);
         float ext = pow(10.0, -0.4 * extinction(d));

@@ -58,15 +58,16 @@ export class Photos {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uHi: { value: 0 }, uMaxB: { value: t.mb }, uRound: { value: t.mosaic ? 0 : 1 } },
       vertexShader: `${SKY_GLSL}
-        uniform float uMaxB; varying vec2 vUv; varying float vVis;
-        void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz);
+        uniform float uMaxB; varying vec2 vUv; varying float vVis; varying vec3 vW;
+        void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz); vW = w.xyz;
           float B = skyB(d);
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0);
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uPhotoB; uniform float uZoomB; uniform float uZoom; uniform float uRound; varying vec2 vUv; varying float vVis;
-        void main(){ vec3 c = texture2D(map, vUv).rgb;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uPhotoB; uniform float uZoomB; uniform float uZoom; uniform float uRound; uniform vec4 uOcc; varying vec2 vUv; varying float vVis; varying vec3 vW;
+        void main(){ if (dot(normalize(vW), uOcc.xyz) > uOcc.w) discard; // derrière le disque du Soleil
+          vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
           // en zoomant, l'objet devient plus lumineux (comme dans un instrument) : les parties faibles surtout
           float zb = clamp(1.0 + 0.45 * log2(max(uZoom / 1.5, 1.0)), 1.0, uZoomB);

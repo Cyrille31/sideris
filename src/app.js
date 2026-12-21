@@ -39,7 +39,11 @@ export class App {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // économie d'énergie : moins de pixels calculés (l'écran du S23 a une densité de 3)
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.eco ? 1.5 : 2));
+    this.lastInput = 0; this.lastDraw = 0;
+    const touched = () => { this.lastInput = performance.now(); };
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchmove']) window.addEventListener(ev, touched, { capture: true, passive: true });
     this.renderer.autoClear = false;
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -412,6 +416,8 @@ export class App {
   }
 
   applyState() {
+    const pr = Math.min(window.devicePixelRatio || 1, state.eco ? 1.5 : 2);
+    if (this.renderer.getPixelRatio() !== pr) { this.renderer.setPixelRatio(pr); this.resize(); }
     const moon = state.mode === 'moon';
     // sol et relief s'affichent indépendamment (même transparence pour les deux)
     this._groundOn = !moon && (state.ground || state.hills !== false);
@@ -1004,6 +1010,14 @@ export class App {
 
   frame(xr = null) {
     const now = performance.now();
+    // économie d'énergie : hors casque, quand rien ne bouge, on redessine moins souvent
+    if (state.eco && !xr && !state.stereo) {
+      const idle = now - this.lastInput > 1500 && !this.timeAnim && !this.fly;
+      const lively = (!state.paused && Math.abs(state.timeSpeed) > 1) || state.aurora || (this.tours && this.tours.tour) || state.sensors2d;
+      const minDt = !idle ? 0 : (lively ? 1000 / 30 : 1000 / 10);
+      if (now - this.lastDraw < minDt - 3) return;
+      this.lastDraw = now;
+    }
     const dt = Math.min(0.1, (now - this.lastT) / 1000);
     this.lastT = now;
     this.pollGamepad();

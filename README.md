@@ -170,3 +170,9 @@ Elles gardent leur propre licence (détail dans [LICENSE](LICENSE)) :
   - **Relais personnel gratuit** (recommandé) : sur [dash.cloudflare.com](https://dash.cloudflare.com) (compte gratuit), Workers & Pages ▸ Créer ▸ Worker « Hello World » ▸ Déployer, puis « Modifier le code » : remplacer le contenu par celui de [`tools/relais-avions-worker.js`](tools/relais-avions-worker.js), Déployer. Copier l'adresse `https://….workers.dev` dans Sideris. Le relais interroge adsb.lol (puis adsb.fi) à la place du navigateur ; l'offre gratuite permet 100 000 requêtes par jour (un relevé toutes les 15 s = 5 760 par jour).
   - **Clé [airplanes.live](https://airplanes.live)** : ce service autorise les pages web quand une clé est fournie.
 - Calculs : [astronomy-engine](https://github.com/cosinekitty/astronomy) (MIT), [satellite.js](https://github.com/shashwatak/satellite-js) (MIT), éléments orbitaux [CelesTrak](https://celestrak.org).
+
+### Économie d'énergie (menu ☰, cochée par défaut)
+Hors casque, quand rien ne bouge depuis 1,5 s, le ciel n'est redessiné que 10 fois par seconde
+(30 fois si le temps défile vite, avec les aurores, une balade ou les capteurs), et l'image est calculée
+avec au plus 1,5 pixel par point d'écran. Le casque garde toujours la pleine cadence.
+Les photos de nébuleuses et galaxies et la Voie lactée sont masquées derrière le disque du Soleil.

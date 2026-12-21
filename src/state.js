@@ -39,6 +39,7 @@ const DEFAULTS = {
   satNames: false,
   aurora: false,
   realSun: true,
+  eco: true, // économie d'énergie
   zoomStop: 100,
   searchZoom: false,
   tourTts: 'browser',

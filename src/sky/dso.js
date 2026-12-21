@@ -49,7 +49,7 @@ export class DSO {
         attribute vec3 aC; attribute vec3 aE; attribute vec3 aN; attribute vec2 aSz;
         attribute float aType; attribute float aSeed; attribute float aMag; attribute float aKind; attribute float aPhoto;
         uniform float uKindOn[3]; uniform float uHi; uniform vec3 uHiDir;
-        varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio;
+        varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio; varying vec3 vW;
         void main(){
           int k = int(aKind + 0.5);
           float on = k == 0 ? uKindOn[0] : (k == 1 ? uKindOn[1] : uKindOn[2]);
@@ -75,16 +75,18 @@ export class DSO {
           vec3 p = aC + aE * position.x * sx * 1.6 + aN * position.y * sy * 1.6;
           vQ = position.xy * 1.6; vType = aType; vSeed = aSeed;
           if (on < 0.5) { gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
+          vW = (modelMatrix * vec4(p, 0.0)).xyz;
           gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(normalize(p) * ${(SKY_R * 0.985).toFixed(1)}, 1.0);
         }`,
       fragmentShader: /* glsl */`
         uniform float uZoom; uniform float uZoomB;
-        varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio;
+        uniform vec4 uOcc; varying vec2 vQ; varying float vType; varying float vSeed; varying float vBright; varying float vRatio; varying vec3 vW;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed * 91.7) * 43758.5453); }
         float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
         float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*n2(p); p*=2.03; a*=0.5; } return s; }
         void main(){
+          if (dot(normalize(vW), uOcc.xyz) > uOcc.w) discard; // derrière le disque du Soleil
           vec2 q = vQ; float r = length(q);
           int t = int(vType + 0.5);
           vec3 col = vec3(0.0); float a = 0.0;
