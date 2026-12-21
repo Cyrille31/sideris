@@ -11,6 +11,8 @@ export const skyUniforms = {
   uMagGain: { value: 0 },      // gain de magnitude dû au zoom
   uPx: { value: 1 },           // facteur taille de point (pixel ratio)
   uZoom: { value: 1 },
+  uOcc: { value: new THREE.Vector4(0, 0, 1, 2) }, // disque du Soleil (direction monde, cos du rayon) : ce qui est derrière est caché
+  uOccD: { value: 1e9 },        // distance de rendu du Soleil
   uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
   uNoGround: { value: 0 },
   uSunVis: { value: 1 },       // éclipse de Soleil : fraction du disque visible
@@ -26,6 +28,8 @@ export function bortleToNl(b) {
 }
 
 export const SKY_GLSL = /* glsl */`
+uniform vec4 uOcc; uniform float uOccD;
+bool occulted(vec3 wp) { float l = length(wp); return l > uOccD * 0.95 && abs(l - uOccD) > uOccD * 2e-5 && dot(wp / l, uOcc.xyz) > uOcc.w; } // (le Soleil lui-même n'est pas caché)
 uniform vec3 uSunDir;
 uniform vec3 uMoonDir;
 uniform float uMoonPhase;
@@ -126,6 +130,7 @@ export function makeStarMaterial() {
         float lim = limMag(B);
         float delta = lim - m;
         vColor = aColor;
+        if (occulted(wp.xyz)) delta = 0.0; // derrière le disque du Soleil
         if (delta <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
         float size = 2.4 + 0.9 * delta + 0.16 * delta * delta;
         size = min(size, 30.0) * uStarSize;

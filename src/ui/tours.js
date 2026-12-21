@@ -314,22 +314,28 @@ export class Tours {
     this.timer = setTimeout(() => this.next(), ms);
   }
 
-  voiceOn() { return state.tourVoice !== false; }
+  // (son coupé ou volume nul : sur Android la phrase « muette » se termine aussitôt et la balade défilerait ;
+  // on rythme alors la balade sur le temps de lecture)
+  voiceOn() { return state.tourVoice !== false && !state.muted && (state.volume ?? 1) > 0.02; }
 
   speak(text) {
     this.hush();
+    if (state.tourVoice !== false && !this.voiceOn() && !this.mutedWarned) { this.mutedWarned = true; this.app.showToast && this.app.showToast('🔇 Son coupé : le texte n\'est pas lu. Dites « Sideris, remets le son » ou touchez 🔊.', 5000); }
     if (!this.voiceOn()) return;
     const v = this.app.voice;
     // Android : le micro et la voix du téléphone ne peuvent pas fonctionner ensemble (relancer le micro coupe
     // la voix). Le micro est donc arrêté pendant la lecture ; pour agir pendant ce temps : panneau de balade
     // (casque, en baissant la tête), toucher l'écran, ou les boutons de la balade.
-    if (v) { try { v.rec && v.listening && v.rec.abort(); } catch (e) { /* ignore */ } }
+    if (v) { v.speaking = true; try { v.rec && v.listening && v.rec.abort(); } catch (e) { /* ignore */ } }
     this.speaking = true;
     const nxt = this.tour && this.tour.steps[this.i + 1];
     this.narrator.prefetch(nxt && nxt.text);
-    this.narrator.speak(text, () => {
+    const t0 = performance.now();
+    this.narrator.speak(text, (ok) => {
       this.speaking = false;
-      if (v) setTimeout(() => v.restart && v.restart(), 200);
+      if (v) { v.speaking = false; setTimeout(() => v.restart && v.restart(), 200); }
+      // lecture ratée : on laisse quand même le temps de lire le texte à l'écran
+      if (!ok) { this.app.showToast && this.app.showToast('Lecture à voix haute impossible pour cette étape : texte à lire à l\'écran.', 3500); clearTimeout(this.timer); const ms = Math.max(0, 5000 + text.length * 55 - (performance.now() - t0)); if (this.playing && this.tour) this.timer = setTimeout(() => this.next(), ms); return; }
       this.schedule(true);
     }, (msg) => { this.app.showToast && this.app.showToast(`Voix du conteur indisponible (${msg}) : voix du téléphone`, 4000); });
   }

@@ -281,7 +281,8 @@ export class Voice {
       this.enabled = true;
       const now = performance.now(), busy = this.talkBusy();
       if (busy) this.talkEnd = now;
-      if (this.speaking && !(window.speechSynthesis && speechSynthesis.speaking)) this.speaking = false;
+      const trN = this.app.tours && this.app.tours.narrator;
+      if (this.speaking && !(window.speechSynthesis && speechSynthesis.speaking) && !(trN && trN.speaking)) this.speaking = false;
       if (now < (this.backoff || 0)) return;
       if (this.listening && now - (this.lastEv || now) > 30000) { this.listening = false; try { this.rec.abort(); } catch (e) { /* ignore */ } return; }
       if (!this.listening) this.restart();

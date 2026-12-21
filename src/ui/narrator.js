@@ -107,19 +107,33 @@ export class Narrator {
     if (!window.speechSynthesis) { done(false); return; }
     const v = bestVoice();
     const ps = phrases(text);
-    let i = 0;
-    const next = () => {
-      if (tok !== this.tok) return;
-      if (i >= ps.length) { done(true); return; }
-      const p = ps[i++];
+    let i = 0, tries = 0;
+    // Android : une phrase lancée juste après un arrêt (cancel) ou un arrêt du micro est souvent
+    // interrompue aussitôt ; on la relance (2 fois au plus) au lieu de sauter tout le texte.
+    const say = (p) => {
       const u = new SpeechSynthesisUtterance(p.s);
       u.lang = (v && v.lang) || 'fr-FR'; if (v) u.voice = v;
       u.rate = p.rate * (state.tourRate || 1); u.pitch = p.pitch; u.volume = appVolume();
-      u.onend = () => setTimeout(next, p.pause);
-      u.onerror = () => done(false);
+      const t0 = performance.now();
+      let started = false;
+      u.onstart = () => { started = true; };
+      const retry = () => { if (tok !== this.tok) return; if (tries++ < 2) setTimeout(() => tok === this.tok && say(p), 400); else done(false); };
+      u.onend = () => {
+        if (tok !== this.tok) return;
+        // fin immédiate sans avoir parlé : interrompue
+        if (!started && performance.now() - t0 < 150 && p.s.length > 12) { retry(); return; }
+        tries = 0; setTimeout(next, p.pause);
+      };
+      u.onerror = (e) => { if (tok !== this.tok) return; const er = e && e.error; if (er === 'interrupted' || er === 'canceled' || er === 'audio-busy' || er === 'synthesis-failed') retry(); else done(false); };
       speechSynthesis.speak(u);
     };
-    next();
+    const next = () => {
+      if (tok !== this.tok) return;
+      if (i >= ps.length) { done(true); return; }
+      say(ps[i++]);
+    };
+    // petit délai après l'arrêt de la lecture précédente et du micro
+    setTimeout(() => tok === this.tok && next(), 350);
   }
 
   stop() {

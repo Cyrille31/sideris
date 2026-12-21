@@ -1,5 +1,6 @@
 // Étiquettes texte à taille constante à l'écran, regroupées dans un atlas.
 import * as THREE from 'three';
+import { skyUniforms } from './common.js';
 
 const ROW = 34, FONT = 23;
 
@@ -70,12 +71,14 @@ export class LabelSet {
       uCatMag: { value: new Array(8).fill(99) },
       uScale: { value: 1 },
       uRot: { value: 0 },
+      uOcc: skyUniforms.uOcc, uOccD: skyUniforms.uOccD,
     };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
         attribute vec3 aPos; attribute vec4 aUv; attribute vec2 aSize; attribute vec2 aOff;
         attribute float aCat; attribute float aMag; attribute float aVis;
+        uniform vec4 uOcc; uniform float uOccD;
         uniform vec2 uViewport; uniform float uCatOn[8]; uniform float uCatMag[8]; uniform float uScale; uniform float uRot;
         varying vec2 vUv; varying float vA;
         void main() {
@@ -83,7 +86,10 @@ export class LabelSet {
           float on = 0.0; float mm = 0.0;
           for (int k = 0; k < 8; k++) { if (k == c) { on = uCatOn[k]; mm = uCatMag[k]; } }
           vec4 clip = projectionMatrix * modelViewMatrix * vec4(aPos, 1.0);
-          if (on < 0.01 || aMag > mm || aVis < 0.5 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          vec3 wpo = (modelMatrix * vec4(aPos, 1.0)).xyz;
+          float lo = length(wpo);
+          bool occ = lo > uOccD * 0.95 && abs(lo - uOccD) > uOccD * 2e-5 && dot(wpo / lo, uOcc.xyz) > uOcc.w;
+          if (occ || on < 0.01 || aMag > mm || aVis < 0.5 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec2 px = (position.xy * aSize + vec2(aOff.x, aOff.y)) * uScale;
           // image tournée d'un quart de tour (casque, écran en portrait) : le texte tourne avec elle
           if (uRot > 0.5) px = vec2(px.y, -px.x); else if (uRot < -0.5) px = vec2(-px.y, px.x);

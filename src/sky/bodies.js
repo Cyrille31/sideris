@@ -191,6 +191,7 @@ export class Bodies {
     const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
     const tmp = new THREE.Vector3();
     const pxPerRad = viewportH / fovRad;
+    skyUniforms.uOcc.value.w = 2; // pas de Soleil : rien n'est occulté
     ALL_BODIES.forEach((name, i) => {
       const b = sky.bodies[name];
       const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
@@ -199,17 +200,26 @@ export class Bodies {
       mesh.visible = show;
       this.labels.setVisible(i, show);
       if (!show) { this.ptMag[i] = 99; return; }
+      // derrière le disque du Soleil : caché (les objets plus proches, Lune, Mercure ou Vénus en transit, restent devant)
+      const S = sky.bodies.Sun;
+      if (name !== 'Sun' && S && b.distKm > S.distKm && b.local.angleTo(S.local) < S.angRadius + b.angRadius * 0.5) {
+        mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false);
+        return;
+      }
       const D = Bodies.renderDist(b.distKm);
       const p = tmp.copy(b.local).multiplyScalar(D);
       const s = D * Math.tan(b.angRadius);
       if (name === 'Sun') {
         this.sun.position.copy(p); this.sun.scale.setScalar(s);
+        // disque occultant pour les étoiles, points et étiquettes (common.js, labels.js)
+        const dw = p.clone().applyMatrix4(rot).normalize();
+        skyUniforms.uOcc.value.set(dw.x, dw.y, dw.z, Math.cos(b.angRadius * 0.995)); skyUniforms.uOccD.value = D;
         this.glare.position.copy(p).multiplyScalar(0.999);
         const g = D * 0.25;
         this.glare.scale.set(g, g, 1);
         const diskPxS = b.angRadius * 2 * pxPerRad;
         const vis = sky.sunVis ?? 1;
-        this.sunR.update(sky.time.tt ?? sky.time.ut ?? 0, rot, diskPxS / 2, vis);
+        this.sunR.update(sky.time.tt ?? sky.time.ut ?? 0, rot, diskPxS / 2, vis, b.local);
         this.sunR.real(sky.time.date ? sky.time.date.getTime() : Date.now(), realSun !== false && diskPxS > 60, b.angRadius, dt);
         this.sunHalo.position.copy(p); this.sunHalo.scale.setScalar(s);
         this.sunHalo.material.uniforms.uPoleW.value.copy(this.sunR.poleWorld);
