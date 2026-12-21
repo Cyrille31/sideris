@@ -38,6 +38,7 @@ const DEFAULTS = {
   satellites: false,
   satNames: false,
   aurora: false,
+  realSun: true,
   zoomStop: 100,
   searchZoom: false,
   tourTts: 'browser',

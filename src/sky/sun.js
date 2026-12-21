@@ -24,9 +24,10 @@ float fbm2(vec2 p) { float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { v += 
 `;
 
 const discVS = /* glsl */ `
-varying vec3 vN; varying vec3 vP; varying vec3 vL;
+varying vec3 vN; varying vec3 vP; varying vec3 vL; varying vec3 vC;
 void main() {
   vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vL = position;
+  vC = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0));
 }`;
 
@@ -36,7 +37,8 @@ uniform vec3 uPole;
 uniform float uT;      // heures (temps simulé), pour la granulation
 uniform float uPx;     // rayon du disque en pixels
 uniform float uBright;
-varying vec3 vN; varying vec3 vP; varying vec3 vL;
+uniform sampler2D uImg; uniform float uImgOn; uniform float uImgK; uniform float uImgNorm; uniform vec3 uPoleW;
+varying vec3 vN; varying vec3 vP; varying vec3 vL; varying vec3 vC;
 ${NOISE}
 void main() {
   vec3 n = normalize(vN);
@@ -77,6 +79,16 @@ void main() {
   vec3 outc = col * I * tex * f * uBright + vec3(1.0, 0.95, 0.85) * fac * I;
   // l'ombre des taches est plus rouge (plus froide)
   outc *= mix(vec3(1.0, 0.82, 0.7), vec3(1.0), smoothstep(0.2, 0.7, f));
+  // vraie image (NASA SDO/HMI, lumière visible), nord solaire en haut, telle que vue de la Terre
+  if (uImgOn > 0.0) {
+    vec3 Vc = normalize(cameraPosition - vC);
+    vec3 Np = normalize(uPoleW - dot(uPoleW, Vc) * Vc);
+    vec3 Ep = cross(Np, Vc);
+    vec2 uv = 0.5 + vec2(dot(n, Ep), dot(n, Np)) * uImgK;
+    float lum = dot(texture2D(uImg, uv).rgb, vec3(0.299, 0.587, 0.114)) * uImgNorm;
+    vec3 tint = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.965, 0.9), smoothstep(0.15, 0.8, lum));
+    outc = mix(outc, tint * lum * uBright, uImgOn);
+  }
   gl_FragColor = vec4(outc, 1.0);
 }`;
 
@@ -140,7 +152,8 @@ export class SunRender {
     this.spots = Array.from({ length: NSPOT }, () => new THREE.Vector4(0, 0, 1, 0));
     this.disc = new THREE.ShaderMaterial({
       vertexShader: discVS, fragmentShader: discFS, transparent: true,
-      uniforms: { uSpots: { value: this.spots }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 }, uPx: { value: 1 }, uBright: { value: 1 } },
+      uniforms: { uSpots: { value: this.spots }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 }, uPx: { value: 1 }, uBright: { value: 1 },
+        uImg: { value: null }, uImgOn: { value: 0 }, uImgK: { value: 0.234 }, uImgNorm: { value: 1 }, uPoleW: { value: new THREE.Vector3(0, 1, 0) } },
     });
     // panneau toujours tourné vers l'observateur, autour du disque : protubérances et couronne
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), new THREE.ShaderMaterial({
@@ -222,5 +235,57 @@ export class SunRender {
     H.uT.value = hours % 20000;
     H.uCorona.value = THREE.MathUtils.clamp(1 - (sunVis - 0.0005) / 0.004, 0, 1);
     this.poleWorld = (this.poleWorld || new THREE.Vector3()).copy(P).applyMatrix4(rot).normalize();
+    U.uPoleW.value.copy(this.poleWorld);
+  }
+
+  // ---- vraies images du Soleil (Helioviewer : NASA SDO/HMI depuis 2010, SOHO/MDI de 1996 à 2010) ----
+  // ms : date affichée ; want : zoom suffisant et option cochée ; angR : rayon apparent (rad)
+  real(ms, want, angR, dt) {
+    const U = this.disc.uniforms;
+    const now = Date.now();
+    const ok = want && ms > Date.UTC(1996, 4, 1) && ms < now + 36 * 3600e3;
+    const key = ok ? Math.round(Math.min(ms, now - 900e3) / 3600e3) : null; // une image par heure
+    if (ok && key !== this.imgKey && !this.loading && !(this.failed && this.failed[key] > now - 600e3)) this.loadReal(key, ms < Date.UTC(2010, 4, 13));
+    const target = ok && this.tex && this.texKey === key ? 1 : 0;
+    U.uImgOn.value += (target - U.uImgOn.value) * Math.min(1, (dt || 0.016) * 3);
+    if (U.uImgOn.value < 0.003) U.uImgOn.value = 0;
+    if (this.tex) U.uImgK.value = (angR * 206264.8) / (this.scale * this.size); // rayon solaire dans l'image
+    // taches simulées : masquées sous l'image réelle
+    return U.uImgOn.value;
+  }
+
+  loadReal(key, soho) {
+    this.imgKey = key; this.loading = true;
+    const d = new Date(key * 3600e3);
+    const iso = d.toISOString().replace(/\.\d+Z$/, 'Z');
+    const size = 1024, scale = soho ? 4.0 : 2.0; // secondes d'arc par pixel (MDI moins fin)
+    const layer = soho ? '[SOHO,MDI,continuum,1,100]' : '[SDO,HMI,continuum,1,100]';
+    const url = `https://api.helioviewer.org/v2/takeScreenshot/?date=${iso}&imageScale=${scale}&layers=${encodeURIComponent(layer)}&x0=0&y0=0&width=${size}&height=${size}&display=true&watermark=false`;
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    const fail = (why) => {
+      this.loading = false; this.failed = this.failed || {}; this.failed[key] = Date.now(); this.imgKey = null;
+      if (!this.warned) { this.warned = true; this.onMsg && this.onMsg(`Image NASA du Soleil indisponible (${why}) : Soleil simulé.`); }
+    };
+    const timer = setTimeout(() => { img.src = ''; fail('pas de réponse'); }, 45000);
+    img.onerror = () => { clearTimeout(timer); fail('serveur Helioviewer injoignable'); };
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        // luminosité du centre du disque, pour normaliser l'image
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, 64, 64);
+        const px = g.getImageData(28, 28, 8, 8).data; let m = 0;
+        for (let i = 0; i < px.length; i += 4) m += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        m /= (px.length / 4) * 255;
+        if (m < 0.05) { fail('image vide'); return; }
+        const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+        if (this.tex) this.tex.dispose();
+        this.tex = tex; this.texKey = key; this.size = size; this.scale = scale;
+        const U = this.disc.uniforms; U.uImg.value = tex; U.uImgNorm.value = 0.97 / m;
+        this.loading = false;
+        this.onMsg && this.onMsg(`☀ Vrai Soleil : image ${soho ? 'SOHO/MDI' : 'SDO/HMI'} (NASA/ESA) la plus proche du ${d.toLocaleDateString('fr-FR')} ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`);
+      } catch (e) { fail('accès refusé par le navigateur'); }
+    };
+    img.src = url;
   }
 }

@@ -187,7 +187,7 @@ export class Bodies {
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
   static renderDist(km) { return 500 + 120 * Math.log10(Math.max(km, 1e4) / 1e4); }
 
-  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn }) {
+  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt }) {
     const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
     const tmp = new THREE.Vector3();
     const pxPerRad = viewportH / fovRad;
@@ -210,6 +210,7 @@ export class Bodies {
         const diskPxS = b.angRadius * 2 * pxPerRad;
         const vis = sky.sunVis ?? 1;
         this.sunR.update(sky.time.tt ?? sky.time.ut ?? 0, rot, diskPxS / 2, vis);
+        this.sunR.real(sky.time.date ? sky.time.date.getTime() : Date.now(), realSun !== false && diskPxS > 60, b.angRadius, dt);
         this.sunHalo.position.copy(p); this.sunHalo.scale.setScalar(s);
         this.sunHalo.material.uniforms.uPoleW.value.copy(this.sunR.poleWorld);
         // protubérances : visibles quand le disque est assez grand (sinon noyées dans l'éblouissement)

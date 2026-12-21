@@ -58,6 +58,7 @@ const FEATURES = [
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/noms? des satellites/, 'satNames', 'les noms des satellites'],
   [/aurores?( boreales?| polaires?)?/, 'aurora', 'les aurores boréales'],
+  [/(vraies? )?images? (reelles? )?du soleil|vrai soleil|soleil reel/, 'realSun', 'les vraies images du Soleil'],
   [/starlink|star link/, 'starlink', 'les satellites Starlink'],
   [/satellites/, 'satellites', 'les satellites'],
   [/\bavions?\b|\btrafic aerien\b|\bvols?\b/, 'aircraft', 'les avions'],
@@ -456,6 +457,12 @@ export class Voice {
       .replace(/\b(\d{1,2})\s*h\s*(\d{2})\b/g, '$1 h $2').replace(/\b(\d{1,2})h\b/g, '$1 h').replace(/\s+/g, ' ').trim();
     const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
+    // relief à l'horizon (le relief « stéréo » des étoiles reste à part)
+    if (/\brelief\b/.test(n) && !/\b(etoiles?|stereo|3d|profondeur)\b/.test(n) && !/\b(transparence|opacite)\b/.test(n)) {
+      const off = /\b(des activ\w*|desactiv\w*|arret\w*|stop\w*|supprim\w*|ferme\w*|enleve\w*|cache\w*|masque\w*|retire\w*|coupe\w*|supprime\w*|sans|pas de|plus de|eteins)\b/.test(n);
+      const on = /\b(activ\w*|affiche\w*|montre\w*|remets?|mets|ajoute\w*|avec|allume\w*)\b/.test(n);
+      if (off || on) { setState({ hills: !off }); app.applyState && app.applyState(); this.say(off ? 'Relief à l\'horizon masqué.' : 'Relief à l\'horizon affiché.'); return true; }
+    }
     // ---- commandes de base (avant toute recherche d'objet) ----
     // son : volume des voix de l'application (le volume du téléphone, lui, se règle avec ses boutons)
     if (/\b(son|volume|sons)\b|\bplus fort\b|\bmoins fort\b|\bmute\b/.test(n) && n.split(' ').length <= 7) {
@@ -603,12 +610,6 @@ export class Voice {
     if (!state.stereo && (/\bmanuel(le)?\b|\bmode (doigts?|tactile)\b|\bau doigt\b|\ba la main\b/.test(n) || OFF.test(n) && SENS.test(n))) {
       app.prevSensors = undefined;
       setState({ sensors2d: false }); this.say('Mode manuel : faites glisser le ciel avec le doigt.'); return true;
-    }
-    // relief à l'horizon (le relief « stéréo » des étoiles reste à part)
-    if (/\brelief\b/.test(n) && !/\b(etoiles?|stereo|3d|profondeur)\b/.test(n) && !/\b(transparence|opacite)\b/.test(n)) {
-      const off = /\b(desactiv\w*|enleve\w*|cache\w*|masque\w*|retire\w*|coupe\w*|supprime\w*|sans|pas de|plus de|eteins)\b/.test(n);
-      const on = /\b(activ\w*|affiche\w*|montre\w*|remets?|mets|ajoute\w*|avec|allume\w*)\b/.test(n);
-      if (off || on) { setState({ hills: !off }); app.applyState && app.applyState(); this.say(off ? 'Relief à l\'horizon masqué.' : 'Relief à l\'horizon affiché.'); return true; }
     }
     // balades sidérales : « balade des constellations », « balade des ourses », « étape suivante », « arrête la balade »
     // balade en cours : « stop », « arrête », « fin », « ça suffit »… arrêtent la balade

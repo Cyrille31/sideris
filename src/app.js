@@ -269,6 +269,7 @@ export class App {
     this.milky = await buildMilkyWay(BASE);
     progress('Planètes…');
     this.bodies = new Bodies(BASE);
+    this.bodies.sunR.onMsg = (m) => this.showToast && this.showToast(m, 5000);
 
     // --- scène du ciel ---
     this.skyRoot = new THREE.Group();
@@ -1140,7 +1141,7 @@ export class App {
     if (xrT) skyUniforms.uPx.value = xrScale;
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
-    this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets });
+    this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt });
     if (!moonMode) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
