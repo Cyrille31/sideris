@@ -176,3 +176,10 @@ Hors casque, quand rien ne bouge depuis 1,5 s, le ciel n'est redessiné que 10 f
 (30 fois si le temps défile vite, avec les aurores, une balade ou les capteurs), et l'image est calculée
 avec au plus 1,5 pixel par point d'écran. Le casque garde toujours la pleine cadence.
 Les photos de nébuleuses et galaxies et la Voie lactée sont masquées derrière le disque du Soleil.
+
+### Vraie image du Soleil sans CORS
+Si le serveur n'autorise pas la lecture de l'image par la page (CORS), elle ne peut pas devenir une texture
+WebGL : elle est alors affichée telle quelle dans une balise `<img>` posée sur le disque (centre, taille et
+nord solaire recalculés à chaque image, disque découpé par un masque circulaire), sans `fetch`, sans
+`crossOrigin` et sans lecture de ses pixels. Écran 2D seulement ; masquée pendant une éclipse ou sous le sol.
+En cas d'échec, le Soleil simulé reste affiché, sans message.

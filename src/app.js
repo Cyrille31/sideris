@@ -1299,6 +1299,14 @@ export class App {
       r.render(this.hudScene, this.hudCam);
     });
     r.setScissorTest(false);
+    // vraie image du Soleil sans CORS : posée en <img> sur le disque (écran 2D seulement)
+    const sunR = this.bodies.sunR;
+    if (sunR.ov) {
+      const S = this.sky.bodies && this.sky.bodies.Sun, sm = this.bodies.sun;
+      let show = !stereo && !xrT && !rotS && state.realSun !== false && sm.visible && !!S && (this.sky.sunVis ?? 1) > 0.995;
+      if (show && sm.getWorldPosition(new THREE.Vector3()).y < 0 && this.groundHides()) show = false;
+      sunR.placeOverlay(this.skyCam, sm, S ? S.angRadius : 0, show);
+    }
     this.tap = false;
     this.updateStarCap();
     this.updateZoomInfo();

@@ -375,6 +375,7 @@ export class SunRender {
   // ms : date affichée ; want : zoom suffisant et option cochée ; angR : rayon apparent (rad)
   real(ms, want, angR, dt) {
     const U = this.disc.uniforms;
+    this.ovWant = want;
     const now = Date.now();
     const ok = want && ms > Date.UTC(1996, 4, 1) && ms < now + 36 * 3600e3;
     const key = ok ? Math.round(Math.min(ms, now - 900e3) / 3600e3) : null; // une image par heure
@@ -405,11 +406,7 @@ export class SunRender {
     for (const s of src) { list.push({ ...s, via: '' }); if (relay) list.push({ ...s, url: relay(s.url), via: ' (relais)' }); }
     const errs = [];
     const tryOne = (k) => {
-      if (k >= list.length) {
-        this.loading = false; this.failed = this.failed || {}; this.failed[key] = Date.now(); this.imgKey = null;
-        if (!this.warned) { this.warned = true; this.onMsg && this.onMsg(`Image NASA du Soleil indisponible (${errs.join(' ; ')}) : Soleil simulé.${relay ? '' : ' Un relais (Affichage ▸ Avions) peut contourner le blocage.'}`); }
-        return;
-      }
+      if (k >= list.length) { this.loadOverlay(key, src, d); return; } // pas de CORS : image simplement affichée par-dessus
       const s = list[k];
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 40000);
@@ -445,5 +442,70 @@ export class SunRender {
       });
     };
     tryOne(0);
+  }
+
+  // Sans autorisation CORS, une image d'un autre site ne peut pas servir de texture WebGL. On l'affiche
+  // alors telle quelle dans une balise <img> posée sur le disque (sans fetch, sans crossOrigin, sans lire
+  // ses pixels). En cas d'échec : Soleil simulé, sans message.
+  loadOverlay(key, src, d) {
+    const fail = () => { this.loading = false; this.failed = this.failed || {}; this.failed[key] = Date.now(); this.imgKey = null; };
+    const tryOne = (k) => {
+      if (k >= src.length) { fail(); return; }
+      const s = src[k];
+      const probe = new Image();
+      probe.referrerPolicy = 'no-referrer';
+      const timer = setTimeout(() => { probe.onload = probe.onerror = null; probe.src = ''; tryOne(k + 1); }, 60000);
+      probe.onload = () => {
+        clearTimeout(timer);
+        if (this.imgKey !== key) { this.loading = false; return; } // une autre heure a été demandée entre-temps
+        const im = this.ensureOv();
+        im.src = s.url;
+        this.ovKey = key; this.ovSize = probe.naturalWidth || 1024; this.ovScale = s.scale * (1024 / (probe.naturalWidth || 1024));
+        this.loading = false;
+        this.onMsg && this.onMsg(`☀ Vrai Soleil : ${s.what} (NASA)${s.exact ? `, image la plus proche du ${d.toLocaleDateString('fr-FR')} ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}.`);
+      };
+      probe.onerror = () => { clearTimeout(timer); tryOne(k + 1); };
+      probe.src = s.url;
+    };
+    tryOne(0);
+  }
+
+  ensureOv() {
+    if (!this.ov) {
+      const im = document.createElement('img');
+      im.alt = ''; im.decoding = 'async'; im.referrerPolicy = 'no-referrer'; im.draggable = false;
+      im.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;display:none;transform-origin:50% 50%;z-index:1;filter:sepia(0.45) saturate(1.5) brightness(1.03)';
+      document.body.appendChild(im);
+      this.ov = im;
+    }
+    return this.ov;
+  }
+
+  // place l'image sur le disque du Soleil vu par la caméra (2D seulement) : centre, taille, nord solaire
+  placeOverlay(cam, sunMesh, angR, show) {
+    const im = this.ov; if (!im) return;
+    const hide = () => { if (im.style.display !== 'none') im.style.display = 'none'; };
+    const texOn = this.tex && this.texKey === this.imgKey;
+    if (!show || !this.ovWant || this.ovKey == null || this.ovKey !== this.imgKey || texOn || !this.poleWorld || !angR) { hide(); return; }
+    const C = sunMesh.getWorldPosition(new THREE.Vector3());
+    const Vc = C.clone().normalize(), P = this.poleWorld;
+    const Np = P.clone().addScaledVector(Vc, -P.dot(Vc)).normalize();
+    const L = C.clone().addScaledVector(Np, C.length() * Math.tan(angR));
+    const a = C.clone().project(cam), b = L.project(cam);
+    if (a.z > 1 || b.z > 1) { hide(); return; }
+    const W = window.innerWidth, H = window.innerHeight;
+    const sx = (a.x + 1) / 2 * W, sy = (1 - a.y) / 2 * H, tx = (b.x + 1) / 2 * W, ty = (1 - b.y) / 2 * H;
+    const rpx = Math.hypot(tx - sx, ty - sy);
+    const rimg = (angR * 206264.8) / this.ovScale; // rayon du disque dans l'image (pixels)
+    const w = (this.ovSize * rpx) / rimg;
+    if (w > 40000 || sx + w / 2 < 0 || sx - w / 2 > W || sy + w / 2 < 0 || sy - w / 2 > H) { hide(); return; }
+    const ang = Math.atan2(tx - sx, -(ty - sy));
+    const k = (rimg / (this.ovSize / 2)) * 100;
+    const mask = `radial-gradient(circle closest-side, #000 ${(k - 0.4).toFixed(2)}%, transparent ${(k + 0.15).toFixed(2)}%)`;
+    const st = im.style;
+    if (st.display !== 'block') st.display = 'block';
+    st.width = st.height = w.toFixed(1) + 'px';
+    st.transform = `translate(${(sx - w / 2).toFixed(1)}px, ${(sy - w / 2).toFixed(1)}px) rotate(${ang.toFixed(4)}rad)`;
+    if (st.maskImage !== mask) { st.maskImage = mask; st.webkitMaskImage = mask; }
   }
 }
