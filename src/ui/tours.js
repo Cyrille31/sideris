@@ -1,7 +1,7 @@
 // Balades sidérales : visites guidées et racontées du ciel. À chaque étape, la vue va sur une
 // constellation, une étoile ou un objet, le cadre, et le texte s'affiche (et peut être lu à voix haute).
 import { state, setState } from '../state.js';
-import { Narrator } from './narrator.js';
+import { Narrator, bestVoice } from './narrator.js';
 
 // step : { t: nom de l'objet, k: 'const' | 'star' | 'dso' | 'body', z: zoom en % (sinon cadrage auto), text }
 export const TOURS = [
@@ -211,7 +211,8 @@ export class Tours {
     el.innerHTML = `<div class="tourHead"><b id="tourTitle"></b><span id="tourStep"></span><button id="tourX" title="Arrêter la balade">✕</button></div>
       <div id="tourText"></div>
       <div class="tourBtns"><button id="tourPrev">◀</button><button id="tourPlay">⏸</button><button id="tourNext">▶</button>
-        <label><input type="checkbox" id="tourVoice"> 🔊 Lire</label></div>`;
+        <label><input type="checkbox" id="tourVoice"> 🔊 Lire</label><button id="tourTest" title="Tester la voix">Tester</button></div>
+      <div id="tourDiag"></div>`;
     document.body.appendChild(el);
     for (const ev of ['pointerdown', 'touchstart', 'click', 'dblclick', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
     el.querySelector('#tourX').onclick = () => this.stop();
@@ -221,6 +222,19 @@ export class Tours {
     const v = el.querySelector('#tourVoice');
     v.checked = state.tourVoice !== false;
     v.onchange = () => { setState({ tourVoice: v.checked }); if (!v.checked) this.hush(); else this.speak(this.tour.steps[this.i].text); };
+    const dg = el.querySelector('#tourDiag');
+    this.narrator.onDiag = (t) => { dg.textContent = t; };
+    el.querySelector('#tourTest').onclick = () => {
+      // test direct dans le geste (toucher) : écarte le blocage « sans geste » du navigateur
+      try { speechSynthesis.cancel(); speechSynthesis.resume(); } catch (e) { /* ignore */ }
+      const u = new SpeechSynthesisUtterance('Bonjour, je suis la voix des balades.');
+      const bv = bestVoice(); u.lang = (bv && bv.lang) || 'fr-FR'; if (bv) u.voice = bv; u.volume = 1;
+      const nv = speechSynthesis.getVoices().length, t0 = performance.now();
+      u.onstart = () => { dg.textContent = `🔊 test en cours · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix`; };
+      u.onend = () => { dg.textContent = `✔ test terminé en ${((performance.now() - t0) / 1000).toFixed(1)} s · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix (entendu ? sinon : volume « média » du téléphone)`; };
+      u.onerror = (e) => { dg.textContent = `⚠ test : erreur « ${e.error} » · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix`; };
+      speechSynthesis.speak(u);
+    };
     this.el = el;
     return el;
   }

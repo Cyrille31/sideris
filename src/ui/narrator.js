@@ -103,35 +103,61 @@ export class Narrator {
     this.browserSpeak(text, tok, done);
   }
 
+  // diagnostic affiché dans le panneau de balade (pour comprendre une lecture muette sur un téléphone)
+  diag(t) { this.lastDiag = t; this.onDiag && this.onDiag(t); }
+
   browserSpeak(text, tok, done) {
-    if (!window.speechSynthesis) { done(false); return; }
-    const v = bestVoice();
+    if (!window.speechSynthesis) { this.diag('⚠ synthèse vocale absente de ce navigateur'); done(false); return; }
+    let v = bestVoice();
+    const nv = speechSynthesis.getVoices().length;
     const ps = phrases(text);
-    let i = 0, tries = 0;
+    let i = 0, tries = 0, plain = false;
+    const vname = () => (v && !plain ? `${v.name} (${v.lang})` : 'voix par défaut (fr-FR)');
     // Android : une phrase lancée juste après un arrêt (cancel) ou un arrêt du micro est souvent
-    // interrompue aussitôt ; on la relance (2 fois au plus) au lieu de sauter tout le texte.
+    // interrompue aussitôt ; on la relance (2 fois au plus) au lieu de sauter tout le texte. Si la voix
+    // choisie échoue, on réessaie avec la voix par défaut du téléphone.
     const say = (p) => {
       const u = new SpeechSynthesisUtterance(p.s);
-      u.lang = (v && v.lang) || 'fr-FR'; if (v) u.voice = v;
-      u.rate = p.rate * (state.tourRate || 1); u.pitch = p.pitch; u.volume = appVolume();
+      u.lang = (v && !plain && v.lang) || 'fr-FR'; if (v && !plain) u.voice = v;
+      u.rate = plain ? 1 : p.rate * (state.tourRate || 1); u.pitch = plain ? 1 : p.pitch; u.volume = plain ? 1 : appVolume();
       const t0 = performance.now();
       let started = false;
-      u.onstart = () => { started = true; };
-      const retry = () => { if (tok !== this.tok) return; if (tries++ < 2) setTimeout(() => tok === this.tok && say(p), 400); else done(false); };
+      u.onstart = () => { started = true; this.diag(`🔊 ${vname()} · phrase ${i}/${ps.length}`); };
+      const retry = (why) => {
+        if (tok !== this.tok) return;
+        if (tries++ < 2) { setTimeout(() => tok === this.tok && say(p), 400); return; }
+        if (!plain) { plain = true; tries = 0; this.diag(`⚠ ${why} avec ${v ? v.name : 'la voix'} : essai avec la voix par défaut`); setTimeout(() => tok === this.tok && say(p), 300); return; }
+        this.diag(`⚠ lecture impossible (${why}) · ${nv} voix · ${vname()}`); done(false);
+      };
       u.onend = () => {
         if (tok !== this.tok) return;
         // fin immédiate sans avoir parlé : interrompue
-        if (!started && performance.now() - t0 < 150 && p.s.length > 12) { retry(); return; }
+        if (!started && performance.now() - t0 < 250 && p.s.length > 12) { retry('fin immédiate'); return; }
         tries = 0; setTimeout(next, p.pause);
       };
-      u.onerror = (e) => { if (tok !== this.tok) return; const er = e && e.error; if (er === 'interrupted' || er === 'canceled' || er === 'audio-busy' || er === 'synthesis-failed') retry(); else done(false); };
+      u.onerror = (e) => {
+        if (tok !== this.tok) return;
+        const er = (e && e.error) || 'erreur';
+        if (er === 'not-allowed') {
+          // le navigateur exige un toucher avant de parler
+          this.diag('⚠ son bloqué par le navigateur : touchez l\'écran pour lancer la lecture');
+          const go = () => { window.removeEventListener('pointerdown', go, true); if (tok === this.tok) { tries = 0; say(p); } };
+          window.addEventListener('pointerdown', go, true);
+          return;
+        }
+        retry(er);
+      };
+      try { speechSynthesis.resume(); } catch (e) { /* ignore */ }
       speechSynthesis.speak(u);
+      // rien ne démarre au bout de 4 s : on signale
+      setTimeout(() => { if (tok === this.tok && !started && !plain && performance.now() - t0 > 3900 && !speechSynthesis.speaking) this.diag(`⚠ la voix ne démarre pas (${nv} voix · ${vname()})`); }, 4000);
     };
     const next = () => {
       if (tok !== this.tok) return;
-      if (i >= ps.length) { done(true); return; }
+      if (i >= ps.length) { this.diag(`✔ lu · ${vname()}`); done(true); return; }
       say(ps[i++]);
     };
+    this.diag(`… ${vname()} · ${nv} voix`);
     // petit délai après l'arrêt de la lecture précédente et du micro
     setTimeout(() => tok === this.tok && next(), 350);
   }
