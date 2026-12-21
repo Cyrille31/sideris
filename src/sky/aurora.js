@@ -45,7 +45,8 @@ float zcOf(float sx, float fk, float t) {
 
 void main() {
   vec3 d = normalize(vDir);
-  if (d.y < -0.02 || d.z > 0.25) discard;   // (rien vers le sud)
+  if (d.y < -0.02 || d.z > 0.45) discard;   // (rien vers le sud)
+  float southFade = smoothstep(0.45, 0.1, d.z);
   float dy = max(d.y, 0.0);
   float hz = max(length(d.xz), 1e-4);
   float hx = d.x / hz, hn = -d.z / hz;      // direction horizontale du regard (est, nord)
@@ -53,6 +54,7 @@ void main() {
   // portion du rayon dans la couche aurorale (90 à 330 km), en distance au sol
   float s0 = tAt(dy, 90.0) * hz, s1 = min(tAt(dy, 330.0) * hz, 1700.0);
   if (s0 > 1700.0) discard;
+  float farFade = smoothstep(1700.0, 1300.0, s0);
   vec3 col = vec3(0.0);
   // Les rideaux sont des nappes verticales minces : on cherche où le rayon les traverse (changement de signe
   // de z - zc(x) le long du rayon), puis on calcule la lumière émise à l'altitude de ce point.
@@ -95,7 +97,7 @@ void main() {
   }
   // extinction près de l'horizon
   float air = exp(-0.1 / max(dy + 0.02, 0.02));
-  col *= air * 2.2;
+  col *= air * 1.4 * southFade * farFade;
   col = col / (1.0 + 0.4 * col);
   gl_FragColor = vec4(col * uAlpha, 1.0);
 }`;

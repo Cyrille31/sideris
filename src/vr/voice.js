@@ -282,7 +282,7 @@ export class Voice {
       const now = performance.now(), busy = this.talkBusy();
       if (busy) this.talkEnd = now;
       const trN = this.app.tours && this.app.tours.narrator;
-      if (this.speaking && !(window.speechSynthesis && speechSynthesis.speaking) && !(trN && trN.speaking)) this.speaking = false;
+      if (this.speaking && !this.holdMic && !(window.speechSynthesis && speechSynthesis.speaking) && !(trN && trN.speaking)) this.speaking = false;
       if (now < (this.backoff || 0)) return;
       if (this.listening && now - (this.lastEv || now) > 30000) { this.listening = false; try { this.rec.abort(); } catch (e) { /* ignore */ } return; }
       if (!this.listening) this.restart();
@@ -295,8 +295,23 @@ export class Voice {
   saidText() { const tr = this.app.tours, nar = tr && tr.narrator; return ' ' + norm(((nar && nar.speaking && nar.text) || '') + ' ' + (this.sayText || '')) + ' '; }
   // le téléphone parle-t-il (conteur d'une balade, réponse) ?
   talkBusy() { const tr = this.app.tours; const b = !!((tr && tr.narrator && tr.narrator.speaking) || this.speaking || (window.speechSynthesis && speechSynthesis.speaking)); if (b) this.talkEnd = performance.now(); return b; }
+  // Android : la reconnaissance vocale et la synthèse vocale passent par les mêmes services Google ; si le
+  // micro écoute (ou redémarre) au moment où le téléphone doit parler, la voix échoue (« synthesis-failed »).
+  // pauseMic arrête complètement le micro, attend qu'il soit vraiment coupé, puis appelle cb.
+  pauseMic(cb) {
+    this.holdMic = true; this.speaking = true;
+    const was = this.listening;
+    try { this.rec && this.rec.abort(); } catch (e) { /* ignore */ }
+    if (!was) { setTimeout(cb, 250); return; }
+    let done = false;
+    const go = () => { if (done) return; done = true; cb(); };
+    const t = setInterval(() => { if (!this.listening) { clearInterval(t); setTimeout(go, 200); } }, 50);
+    setTimeout(() => { clearInterval(t); go(); }, 900);
+  }
+  resumeMic() { this.holdMic = false; this.speaking = false; setTimeout(() => this.restart(), 300); }
+
   restart() {
-    if (!this.enabled || this.listening || this.speaking) return;
+    if (!this.enabled || this.listening || this.speaking || this.holdMic) return;
     // (pas pendant la lecture d'une balade : sur Android, relancer le micro couperait la voix du conteur)
     const tr = this.app.tours; if (tr && tr.narrator && tr.narrator.speaking) return;
     try { this.lastStart = performance.now(); this.lastEv = this.lastStart; this.rec.start(); } catch (e) { /* déjà démarrée */ }
@@ -313,11 +328,9 @@ export class Voice {
       u.lang = 'fr-FR'; u.rate = 1.05; u.volume = appVolume();
       const bv = bestVoice(); if (bv) { u.voice = bv; u.lang = bv.lang; }
       // on coupe l'écoute pendant la réponse pour ne pas s'entendre soi-même
-      this.speaking = true;
-      try { this.rec && this.rec.abort(); } catch (e) { /* ignore */ }
-      u.onend = u.onerror = () => { this.speaking = false; setTimeout(() => this.restart(), 200); };
+      u.onend = u.onerror = () => this.resumeMic();
       speechSynthesis.cancel();
-      speechSynthesis.speak(u);
+      this.pauseMic(() => speechSynthesis.speak(u));
     } catch (e) { this.speaking = false; }
   }
 

@@ -230,10 +230,14 @@ export class Tours {
       const u = new SpeechSynthesisUtterance('Bonjour, je suis la voix des balades.');
       const bv = bestVoice(); u.lang = (bv && bv.lang) || 'fr-FR'; if (bv) u.voice = bv; u.volume = 1;
       const nv = speechSynthesis.getVoices().length, t0 = performance.now();
+      const vc = this.app.voice;
+      const micOn = !!(vc && vc.enabled);
+      const fin = () => { if (vc && vc.resumeMic && micOn) vc.resumeMic(); };
       u.onstart = () => { dg.textContent = `🔊 test en cours · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix`; };
-      u.onend = () => { dg.textContent = `✔ test terminé en ${((performance.now() - t0) / 1000).toFixed(1)} s · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix (entendu ? sinon : volume « média » du téléphone)`; };
-      u.onerror = (e) => { dg.textContent = `⚠ test : erreur « ${e.error} » · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix`; };
-      speechSynthesis.speak(u);
+      u.onend = () => { fin(); dg.textContent = `✔ test terminé en ${((performance.now() - t0) / 1000).toFixed(1)} s · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix${micOn ? ' · micro arrêté pendant le test' : ''}`; };
+      u.onerror = (e) => { fin(); dg.textContent = `⚠ test : erreur « ${e.error} » · ${bv ? bv.name : 'voix par défaut'} · ${nv} voix${micOn ? ' · micro arrêté pendant le test' : ' · micro coupé'}${e.error === 'synthesis-failed' ? ' — moteur de synthèse du téléphone en échec (Paramètres ▸ Gestion globale ▸ Synthèse vocale)' : ''}`; };
+      dg.textContent = micOn ? '… arrêt du micro, puis test' : '… test';
+      if (vc && vc.pauseMic && micOn) vc.pauseMic(() => speechSynthesis.speak(u)); else speechSynthesis.speak(u);
     };
     this.el = el;
     return el;
@@ -337,21 +341,24 @@ export class Tours {
     if (state.tourVoice !== false && !this.voiceOn() && !this.mutedWarned) { this.mutedWarned = true; this.app.showToast && this.app.showToast('🔇 Son coupé : le texte n\'est pas lu. Dites « Sideris, remets le son » ou touchez 🔊.', 5000); }
     if (!this.voiceOn()) return;
     const v = this.app.voice;
-    // Android : le micro et la voix du téléphone ne peuvent pas fonctionner ensemble (relancer le micro coupe
-    // la voix). Le micro est donc arrêté pendant la lecture ; pour agir pendant ce temps : panneau de balade
-    // (casque, en baissant la tête), toucher l'écran, ou les boutons de la balade.
-    if (v) { v.speaking = true; try { v.rec && v.listening && v.rec.abort(); } catch (e) { /* ignore */ } }
     this.speaking = true;
-    const nxt = this.tour && this.tour.steps[this.i + 1];
-    this.narrator.prefetch(nxt && nxt.text);
+    const tok = (this.speakTok = (this.speakTok || 0) + 1);
     const t0 = performance.now();
-    this.narrator.speak(text, (ok) => {
-      this.speaking = false;
-      if (v) { v.speaking = false; setTimeout(() => v.restart && v.restart(), 200); }
-      // lecture ratée : on laisse quand même le temps de lire le texte à l'écran
-      if (!ok) { this.app.showToast && this.app.showToast('Lecture à voix haute impossible pour cette étape : texte à lire à l\'écran.', 3500); clearTimeout(this.timer); const ms = Math.max(0, 5000 + text.length * 55 - (performance.now() - t0)); if (this.playing && this.tour) this.timer = setTimeout(() => this.next(), ms); return; }
-      this.schedule(true);
-    }, (msg) => { this.app.showToast && this.app.showToast(`Voix du conteur indisponible (${msg}) : voix du téléphone`, 4000); });
+    const run = () => {
+      if (tok !== this.speakTok || !this.speaking) return;
+      const nxt = this.tour && this.tour.steps[this.i + 1];
+      this.narrator.prefetch(nxt && nxt.text);
+      this.narrator.speak(text, (ok) => {
+        this.speaking = false;
+        if (v && v.resumeMic) v.resumeMic();
+        // lecture ratée : on laisse quand même le temps de lire le texte à l'écran
+        if (!ok) { clearTimeout(this.timer); const ms = Math.max(0, 5000 + text.length * 55 - (performance.now() - t0)); if (this.playing && this.tour) this.timer = setTimeout(() => this.next(), ms); return; }
+        this.schedule(true);
+      }, (msg) => { this.app.showToast && this.app.showToast(`Voix du conteur indisponible (${msg}) : voix du téléphone`, 4000); });
+    };
+    // Android : le micro et la voix du téléphone ne peuvent pas fonctionner ensemble ; le micro est
+    // complètement arrêté avant la lecture (pour agir pendant ce temps : panneau de balade, toucher, boutons)
+    if (v && v.pauseMic) v.pauseMic(run); else run();
   }
 
   // pause : le conteur se tait (le micro du téléphone revient alors s'il était coupé) ; reprise : l'étape est relue
@@ -359,7 +366,7 @@ export class Tours {
   resume() { if (!this.tour) return; this.paused = false; this.setPlaying(true, true); this.go(this.i); }
   hush() {
     this.narrator.stop();
-    if (this.speaking && this.app.voice) { this.app.voice.speaking = false; }
+    if (this.speaking && this.app.voice) { if (this.app.voice.resumeMic) this.app.voice.resumeMic(); else this.app.voice.speaking = false; }
     this.speaking = false;
   }
 
