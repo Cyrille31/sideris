@@ -1,8 +1,9 @@
 // Soleil, Lune, Terre, planètes et satellites galiléens.
 import * as THREE from 'three';
-import { bodyOrientation, FR_NAMES, PLANETS } from '../astro.js';
+import { bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js';
 import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
+import { SunRender } from './sun.js';
 
 const TEX = { Moon: 'moon.png', Mercury: 'mercury.png', Venus: 'venus.png', Mars: 'mars.png', Jupiter: 'jupiter.png', Saturn: 'saturn.png',
   Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg',
@@ -22,6 +23,7 @@ const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying ve
 const planetFS = `
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
+  uniform float uEclOn; uniform vec3 uShAxis; uniform vec3 uMoonGeo; uniform vec3 uShK;
   uniform float uRingShadow; uniform vec3 uPole;
   uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uOnA; uniform float uFullLit;
   uniform sampler2D uHiB; uniform vec4 uBoxB; uniform float uOnB;
@@ -74,6 +76,17 @@ const planetFS = `
     }
     diff = mix(diff, 1.0, uFullLit); // Lune plus grande que l'écran : photo pleinement éclairée
     vec3 col = c * (diff * 1.15 + uAmbient) + c * uEmissive;
+    // éclipse de Lune : ombre de la Terre, point par point (bord de l'ombre qui avance sur le disque)
+    if (uEclOn > 0.5) {
+      vec3 P = uMoonGeo + normalize(vN) * 1737.4;
+      float x = dot(P, uShAxis);
+      if (x > 0.0) {
+        float d = length(P - x * uShAxis);
+        float rU = uShK.x - x * uShK.y, rP = uShK.x + x * uShK.z;
+        if (d < rU) { float u = d / rU; col *= mix(vec3(0.16, 0.05, 0.018), vec3(0.34, 0.14, 0.06), u * u) + vec3(0.0, 0.01, 0.03) * smoothstep(0.85, 1.0, u); }
+        else if (d < rP) col *= mix(0.3, 1.0, sqrt((d - rU) / (rP - rU)));
+      }
+    }
     if (uHasNight > 0.5) col += texture2D(nightMap, vUv).rgb * vec3(1.0,0.8,0.5) * (1.0 - smoothstep(-0.15, 0.05, dot(normalize(vN), normalize(uLight)))) * 0.8;
     if (uAtmoRim > 0.0) {
       vec3 v = normalize(cameraPosition - vW);
@@ -95,7 +108,7 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
@@ -141,9 +154,13 @@ export class Bodies {
     this.meshes.Saturn.matrixAutoUpdate = false;
 
     // Soleil : disque + halo
-    this.sun = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial({ color: 0xfff6e0, transparent: true }));
+    // Soleil simulé : taches, granulation, protubérances, couronne (sun.js)
+    this.sunR = new SunRender();
+    this.sun = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), this.sunR.disc);
     this.sun.renderOrder = 7; this.sun.frustumCulled = false;
     this.group.add(this.sun);
+    this.sunHalo = this.sunR.halo;
+    this.group.add(this.sunHalo);
     this.glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTexture(), color: 0xfff0d0, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.glare.renderOrder = 8;
     this.group.add(this.glare);
@@ -190,6 +207,16 @@ export class Bodies {
         this.glare.position.copy(p).multiplyScalar(0.999);
         const g = D * 0.25;
         this.glare.scale.set(g, g, 1);
+        const diskPxS = b.angRadius * 2 * pxPerRad;
+        const vis = sky.sunVis ?? 1;
+        this.sunR.update(sky.time.tt ?? sky.time.ut ?? 0, rot, diskPxS / 2, vis);
+        this.sunHalo.position.copy(p); this.sunHalo.scale.setScalar(s);
+        this.sunHalo.material.uniforms.uPoleW.value.copy(this.sunR.poleWorld);
+        // protubérances : visibles quand le disque est assez grand (sinon noyées dans l'éblouissement)
+        this.sunHalo.visible = diskPxS > 40 || vis < 0.01;
+        this.sunHalo.material.uniforms.uProm.value = Math.min(1, Math.max(0, (diskPxS - 40) / 160) + (vis < 0.01 ? 1 : 0));
+        // éblouissement : réduit quand on zoome (sinon il fait un rond au centre du disque) et pendant une éclipse
+        this.glareK = Math.max(0, 1 - (diskPxS - 30) / 150) * Math.min(1, Math.sqrt(vis) * 1.2);
       } else {
         const m = new THREE.Matrix4();
         bodyOrientation(MOON_OF[name] || name, sky.time, m);
@@ -208,18 +235,25 @@ export class Bodies {
           const J = sky.bodies[MOON_OF[name]];
           if (b.distKm > J.distKm && b.local.angleTo(J.local) < J.angRadius) { mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false); p.toArray(this.ptPos, i * 3); return; }
         }
-        if (name === 'Moon') mesh.material.uniforms.uAmbient.value = sky.mode === 'earth' ? 0.012 : 0.0;
+        if (name === 'Moon') {
+          const U = mesh.material.uniforms;
+          U.uAmbient.value = sky.mode === 'earth' ? 0.012 : 0.0;
+          // éclipse de Lune : axe de l'ombre et centre de la Lune (km, géocentrique), dans le repère du rendu
+          U.uEclOn.value = sky.eclipseOn ? 1 : 0;
+          if (sky.eclipseOn) { U.uShAxis.value.copy(sky.shadowAxisLocal).applyMatrix4(rot).normalize(); U.uMoonGeo.value.copy(sky.moonGeoKm).applyMatrix4(rot); }
+        }
       }
       p.toArray(this.ptPos, i * 3);
       this.labels.setPos(i, p);
       const diskPx = b.angRadius * 2 * pxPerRad;
-      this.ptMag[i] = diskPx > 2.5 && name !== 'Sun' ? 99 : b.mag;
+      this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : b.mag;
     });
     this.ptGeo.attributes.position.needsUpdate = true;
     this.ptGeo.attributes.aMag.needsUpdate = true;
     this.labels.uniforms.uCatOn.value[1] = zoom > 8 ? 1 : 0;
     // éblouissement : plus fort sans atmosphère
-    this.glare.material.opacity = 0.9;
+    this.glare.material.opacity = 0.9 * (this.glareK ?? 1);
+    this.glare.visible = this.sun.visible && (this.glareK ?? 1) > 0.01;
   }
 }
 

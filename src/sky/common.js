@@ -13,6 +13,8 @@ export const skyUniforms = {
   uZoom: { value: 1 },
   uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
   uNoGround: { value: 0 },
+  uSunVis: { value: 1 },       // éclipse de Soleil : fraction du disque visible
+  uMoonLight: { value: 1 },    // éclipse de Lune : lumière reçue par la Lune
   uStarSize: { value: 0.7 }, uPhotoB: { value: 1 }, uZoomB: { value: 2 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
 };
 
@@ -37,6 +39,8 @@ uniform float uNoGround;
 uniform float uStarSize;
 uniform float uPhotoB;
 uniform float uZoomB;
+uniform float uSunVis;
+uniform float uMoonLight;
 float altY(vec3 d) { return uNoGround > 0.5 ? abs(d.y) : d.y; }
 const float NAT_B = 54.0;
 float airmass(float sinAlt) { float s = max(sinAlt, 0.0); return min(1.0 / (s + 0.025 * exp(-11.0 * s)), 40.0); }
@@ -56,18 +60,20 @@ float skyB(vec3 d) {
     float rho = degrees(acos(clamp(dot(d, uMoonDir), -1.0, 1.0)));
     float a = uMoonPhase;
     float I = pow(10.0, -0.4 * (3.84 + 0.026 * a + 4e-9 * a * a * a * a));
-    B += ksScatter(max(rho, 1.0)) * I * pow(10.0, -0.4 * k * airmass(mAlt)) * scat * smoothstep(-0.03, 0.02, mAlt);
+    B += ksScatter(max(rho, 1.0)) * I * uMoonLight * pow(10.0, -0.4 * k * airmass(mAlt)) * scat * smoothstep(-0.03, 0.02, mAlt);
   }
   float sunAlt = degrees(asin(clamp(uSunDir.y, -1.0, 1.0)));
   float rhoS = degrees(acos(clamp(dot(d, uSunDir), -1.0, 1.0)));
+  // éclipse : la lumière du jour suit la part visible du disque (couronne à la totalité : ~3e-5)
+  float sv = max(uSunVis, 3e-5);
   if (sunAlt > -1.0) {
-    B += ksScatter(max(rhoS, 1.0)) * 11694.8 * pow(10.0, -0.4 * k * airmass(uSunDir.y)) * scat * smoothstep(-1.0, 2.0, sunAlt);
+    B += sv * ksScatter(max(rhoS, 1.0)) * 11694.8 * pow(10.0, -0.4 * k * airmass(uSunDir.y)) * scat * smoothstep(-1.0, 2.0, sunAlt);
   }
   if (sunAlt < 4.0 && sunAlt > -19.0) {
     float L = pow(10.0, 2.5 + 0.45 * min(sunAlt, 0.0)) / 3.183e-6;
     float dirf = 1.0 + 3.0 * exp(-rhoS / 35.0);
     float hor = 1.0 + 1.5 * pow(1.0 - max(sAlt, 0.0), 3.0);
-    B += L * dirf * hor * (1.0 - smoothstep(0.0, 4.0, sunAlt));
+    B += sv * L * dirf * hor * (1.0 - smoothstep(0.0, 4.0, sunAlt));
   }
   return B;
 }
@@ -162,14 +168,15 @@ export function skyBAt(d) {
     const rho = Math.acos(Math.max(-1, Math.min(1, d.dot(md)))) * 180 / Math.PI, a = U.uMoonPhase.value;
     const I = Math.pow(10, -0.4 * (3.84 + 0.026 * a + 4e-9 * a ** 4));
     const sm = Math.min(1, Math.max(0, (md.y + 0.03) / 0.05));
-    B += ksJs(Math.max(rho, 1)) * I * Math.pow(10, -0.4 * k * airmassJs(md.y)) * scat * sm * sm * (3 - 2 * sm);
+    B += ksJs(Math.max(rho, 1)) * I * U.uMoonLight.value * Math.pow(10, -0.4 * k * airmassJs(md.y)) * scat * sm * sm * (3 - 2 * sm);
   }
   const sunAlt = Math.asin(Math.max(-1, Math.min(1, sd.y))) * 180 / Math.PI;
   const rhoS = Math.acos(Math.max(-1, Math.min(1, d.dot(sd)))) * 180 / Math.PI;
-  if (sunAlt > -1) { const t = Math.min(1, Math.max(0, (sunAlt + 1) / 3)); B += ksJs(Math.max(rhoS, 1)) * 11694.8 * Math.pow(10, -0.4 * k * airmassJs(sd.y)) * scat * t * t * (3 - 2 * t); }
+  const sv = Math.max(U.uSunVis.value, 3e-5);
+  if (sunAlt > -1) { const t = Math.min(1, Math.max(0, (sunAlt + 1) / 3)); B += sv * ksJs(Math.max(rhoS, 1)) * 11694.8 * Math.pow(10, -0.4 * k * airmassJs(sd.y)) * scat * t * t * (3 - 2 * t); }
   if (sunAlt < 4 && sunAlt > -19) {
     const L = Math.pow(10, 2.5 + 0.45 * Math.min(sunAlt, 0)) / 3.183e-6, t = Math.min(1, Math.max(0, sunAlt / 4));
-    B += L * (1 + 3 * Math.exp(-rhoS / 35)) * (1 + 1.5 * Math.pow(1 - Math.max(sAlt, 0), 3)) * (1 - t * t * (3 - 2 * t));
+    B += sv * L * (1 + 3 * Math.exp(-rhoS / 35)) * (1 + 1.5 * Math.pow(1 - Math.max(sAlt, 0), 3)) * (1 - t * t * (3 - 2 * t));
   }
   return B * U.uSkyDim.value;
 }

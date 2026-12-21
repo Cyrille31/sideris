@@ -295,6 +295,8 @@ export class Voice {
   talkBusy() { const tr = this.app.tours; const b = !!((tr && tr.narrator && tr.narrator.speaking) || this.speaking || (window.speechSynthesis && speechSynthesis.speaking)); if (b) this.talkEnd = performance.now(); return b; }
   restart() {
     if (!this.enabled || this.listening || this.speaking) return;
+    // (pas pendant la lecture d'une balade : sur Android, relancer le micro couperait la voix du conteur)
+    const tr = this.app.tours; if (tr && tr.narrator && tr.narrator.speaking) return;
     try { this.lastStart = performance.now(); this.lastEv = this.lastStart; this.rec.start(); } catch (e) { /* déjà démarrée */ }
   }
   start() { if (!this.supported) return false; this.enabled = true; this.restart(); return true; }
@@ -417,7 +419,7 @@ export class Voice {
   // ---------- analyse d'une phrase ----------
   parse(raw) {
     let p = norm(raw).replace(/\bqu est ce (que|qu)\b/g, 'quoi').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
-    p = p.replace(/\b(\d+)\s*h\b/g, '$1 heures').replace(/\b(\d+)\s*(min|mn)\b/g, '$1 minutes').replace(/\b(\d+)\s*j\b/g, '$1 jours')
+    p = p.replace(/\b(\d{1,2})\s*h\s*(\d{2})\b/g, '$1 heures $2').replace(/\b(\d+)\s*h\b/g, '$1 heures').replace(/\b(\d+)\s*(min|mn)\b/g, '$1 minutes').replace(/\b(\d+)\s*j\b/g, '$1 jours')
       .replace(/\bpar (s|sec)\b/g, 'par seconde').replace(/\/\s*s\b/g, ' par seconde');
     const slots = { raw, p };
     // nombres
@@ -450,7 +452,8 @@ export class Voice {
   // ---------- ordres « directs » (lieu, heure précise, transparence, zoom en %) : reconnus par motifs ----------
   direct(raw) {
     const app = this.app;
-    const n = norm(String(raw).replace(/%/g, ' pourcent ')).replace(/\bpour cent\b/g, 'pourcent').replace(FILLERS, ' ').replace(/\s+/g, ' ').trim();
+    const n = norm(String(raw).replace(/%/g, ' pourcent ')).replace(/\bpour cent\b/g, 'pourcent').replace(FILLERS, ' ')
+      .replace(/\b(\d{1,2})\s*h\s*(\d{2})\b/g, '$1 h $2').replace(/\b(\d{1,2})h\b/g, '$1 h').replace(/\s+/g, ' ').trim();
     const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
     // ---- commandes de base (avant toute recherche d'objet) ----
@@ -733,10 +736,11 @@ export class Voice {
       }
     }
     // heure précise : « va à 2 heures du matin », « mets 22 h 30 », « à minuit »
-    const notRel = !/\b(dans|plus tard|plus tot|avance|recule|il y a|par seconde|pendant|de plus|de moins)\b/.test(n);
+    // (« avance de 2 heures » est relatif ; « avance à 21 h », « avance jusqu'à 21 h » ne le sont pas)
+    const notRel = !(/\b(dans|plus tard|plus tot|il y a|par seconde|pendant|de plus|de moins)\b/.test(n) || /\b(avance|recule)\w*( de| d)\b/.test(n));
     m = n.match(/\b(\d{1,2}|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze) (?:h|heures?)(?: (\d{1,2}))?\b/);
     const special = n.match(/\b(minuit|midi)\b/);
-    if (notRel && (m || special) && /\b(va|vas|aller|mets|passe|regle|reglez|montre|a|vers|heure)\b/.test(n)) {
+    if (notRel && (m || special) && /\b(va|vas|aller|mets|met|passe|regle|reglez|montre|a|vers|heure|avance\w*|recule\w*|jusqu|toi)\b/.test(n)) {
       let h = special ? (special[1] === 'midi' ? 12 : 0) : (/^\d/.test(m[1]) ? +m[1] : NUMW[m[1]]), mi = m && m[2] ? +m[2] : 0;
       if (/\bet demie\b/.test(n)) mi = 30; else if (/\bet quart\b/.test(n)) mi = 15; else if (/\bmoins le quart\b/.test(n)) { h -= 1; mi = 45; }
       if (/\b(du soir|de l apres midi|apres midi)\b/.test(n) && h < 12) h += 12;
@@ -746,6 +750,9 @@ export class Voice {
         // heure de la nuit à venir (« 2 heures du matin » le soir = le lendemain)
         if ((h < 12 && cur >= 12 && (/\bmatin\b/.test(n) || h < 7 || special)) && !/\bhier\b/.test(n)) d.setDate(d.getDate() + 1);
         if (/\bdemain\b/.test(n)) d.setDate(d.getDate() + 1); else if (/\bhier\b/.test(n)) d.setDate(d.getDate() - 1);
+        // « avance à 21 h » : toujours vers l'avant ; « recule à 20 h » : vers l'arrière
+        if (/\bavance\w*\b/.test(n) && d.getTime() <= app.simTime) d.setDate(d.getDate() + 1);
+        if (/\brecule\w*\b/.test(n) && d.getTime() >= app.simTime) d.setDate(d.getDate() - 1);
         app.timeAnim = null; app.simTime = d.getTime(); app.closeMenu && app.closeMenu();
         this.say(`Il est ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}, le ${d.toLocaleDateString('fr-FR')}.`); return true;
       }

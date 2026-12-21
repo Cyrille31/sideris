@@ -600,7 +600,7 @@ export class App {
       dir: () => this.sky.bodies[name] ? this.sky.localToWorldDir(this.sky.bodies[name].local) : null,
       fit: () => {
         const b = this.sky.bodies[name]; if (!b) return null;
-        if (name === 'Sun') return null;
+        if (name === 'Sun') return b.angRadius * 2 * ((this.sky.sunVis ?? 1) < 0.02 ? 2.6 : 1.35); // avec les protubérances (couronne pendant une éclipse totale)
         if (sys) {
           // planète et ses satellites : le zoom s'arrête quand ils occupent l'écran
           let m = b.angRadius * 6;
@@ -1048,6 +1048,8 @@ export class App {
     skyUniforms.uSunDir.value.copy(this.frameLock ? new THREE.Vector3(0, -1, 0) : this.sky.sunWorld);
     skyUniforms.uMoonDir.value.copy(this.frameLock ? new THREE.Vector3(0, -1, 0) : this.sky.moonWorld);
     skyUniforms.uMoonPhase.value = this.sky.moonPhaseAngle;
+    skyUniforms.uSunVis.value = this.sky.sunVis ?? 1;
+    skyUniforms.uMoonLight.value = this.sky.moonLight ?? 1;
     const pr = this.renderer.getPixelRatio();
     skyUniforms.uPx.value = pr;
 

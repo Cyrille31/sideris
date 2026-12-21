@@ -320,8 +320,10 @@ export class Tours {
     this.hush();
     if (!this.voiceOn()) return;
     const v = this.app.voice;
-    // le micro reste ouvert pendant la lecture (pour « stop », « pause »…) : le filtre d'écho de voice.js
-    // écarte ce que dit le conteur
+    // Android : le micro et la voix du téléphone ne peuvent pas fonctionner ensemble (relancer le micro coupe
+    // la voix). Le micro est donc arrêté pendant la lecture ; pour agir pendant ce temps : panneau de balade
+    // (casque, en baissant la tête), toucher l'écran, ou les boutons de la balade.
+    if (v) { try { v.rec && v.listening && v.rec.abort(); } catch (e) { /* ignore */ } }
     this.speaking = true;
     const nxt = this.tour && this.tour.steps[this.i + 1];
     this.narrator.prefetch(nxt && nxt.text);

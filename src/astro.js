@@ -61,6 +61,28 @@ const MEAN_SATS = {
   Mars: [['Phobos', 9376, 88.9, 1128.8447569], ['Deimos', 23458, 250.583, 285.1618790]],
 };
 
+// aire commune de deux disques (rayons r1, r2, centres à la distance d)
+function discOverlap(r1, r2, d) {
+  if (d >= r1 + r2) return 0;
+  if (d <= Math.abs(r1 - r2)) return Math.PI * Math.min(r1, r2) ** 2;
+  const a1 = Math.acos(Math.max(-1, Math.min(1, (d * d + r1 * r1 - r2 * r2) / (2 * d * r1))));
+  const a2 = Math.acos(Math.max(-1, Math.min(1, (d * d + r2 * r2 - r1 * r1) / (2 * d * r2))));
+  return r1 * r1 * a1 + r2 * r2 * a2 - 0.5 * Math.sqrt(Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2)));
+}
+// lumière reçue par un point (km, géocentrique) dans l'ombre de la Terre : 1 hors de l'ombre,
+// pénombre progressive, ombre très sombre (rougeâtre, voir le shader de la Lune)
+export const SHADOW_K = { rE: 6378 * 1.02, ku: (696000 - 6378) / 149.6e6, kp: (696000 + 6378) / 149.6e6 };
+export function earthShadow(P, axis) {
+  const x = P.x * axis.x + P.y * axis.y + P.z * axis.z;
+  if (x <= 0) return 1;
+  const dx = P.x - x * axis.x, dy = P.y - x * axis.y, dz = P.z - x * axis.z;
+  const d = Math.hypot(dx, dy, dz);
+  const rU = SHADOW_K.rE - x * SHADOW_K.ku, rP = SHADOW_K.rE + x * SHADOW_K.kp;
+  if (d >= rP) return 1;
+  if (d >= rU) return 0.002 + (1 - 0.002) * Math.sqrt((d - rU) / (rP - rU));
+  return 0.0002 + 0.0018 * (d / rU) ** 2;
+}
+
 export class Sky {
   constructor() {
     this.celestialMatrix = new THREE.Matrix4(); // local céleste -> monde
@@ -161,6 +183,24 @@ export class Sky {
       b.mag = magnitude(name, time, distKm / AU_KM, ds, phaseAngle, mode);
     }
     if (mode === 'earth') delete this.bodies.Earth; else delete this.bodies.Moon;
+    // Éclipses (vues de la Terre). Soleil : fraction du disque encore visible derrière la Lune.
+    // Lune : cône d'ombre de la Terre (axe opposé au Soleil, vu du centre de la Terre).
+    this.sunVis = 1; this.moonLight = 1; this.eclipseOn = false;
+    if (mode === 'earth' && this.bodies.Moon) {
+      const S = this.bodies.Sun, M = this.bodies.Moon;
+      const sep = new THREE.Vector3().copy(S.local).angleTo(M.local);
+      this.sunVis = 1 - discOverlap(S.angRadius, M.angRadius, sep) / (Math.PI * S.angRadius * S.angRadius);
+      const sg = { x: vecs.Sun.x + observerEqj.x, y: vecs.Sun.y + observerEqj.y, z: vecs.Sun.z + observerEqj.z };
+      const sl = Math.hypot(sg.x, sg.y, sg.z);
+      const gm = A.GeoMoon(time);
+      this.shadowAxisLocal = eqToLocal({ x: -sg.x / sl, y: -sg.y / sl, z: -sg.z / sl });
+      this.moonGeoKm = eqToLocal({ x: gm.x * AU_KM, y: gm.y * AU_KM, z: gm.z * AU_KM });
+      const f = earthShadow(this.moonGeoKm, this.shadowAxisLocal);
+      this.moonLight = f;
+      this.eclipseOn = f < 0.999;
+      if (f < 0.999) M.mag += -2.5 * Math.log10(Math.max(f, 1e-6));
+      if (this.sunVis < 0.999) S.mag += -2.5 * Math.log10(Math.max(this.sunVis, 1e-6));
+    }
     this.sunWorld.copy(this.bodies.Sun.local).applyMatrix4(rotOnly(this.celestialMatrix)).normalize();
     if (this.bodies.Moon) {
       this.moonWorld.copy(this.bodies.Moon.local).applyMatrix4(rotOnly(this.celestialMatrix)).normalize();
