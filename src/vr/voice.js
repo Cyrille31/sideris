@@ -57,6 +57,7 @@ const FEATURES = [
   [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/noms? des satellites/, 'satNames', 'les noms des satellites'],
+  [/aurores?( boreales?| polaires?)?/, 'aurora', 'les aurores boréales'],
   [/starlink|star link/, 'starlink', 'les satellites Starlink'],
   [/satellites/, 'satellites', 'les satellites'],
   [/\bavions?\b|\btrafic aerien\b|\bvols?\b/, 'aircraft', 'les avions'],
@@ -171,6 +172,17 @@ class Classifier {
   }
 }
 
+// « Sideris » en tête de phrase (et ses transcriptions approchées : « Sidéris », « si Deris », « c'est d'iris »…) :
+// renvoie la suite de la phrase (chaîne vide si « Sideris » seul), ou null s'il n'y est pas
+const WAKE = /^\s*(?:(?:ok|okay|dis|hey|he|eh|alors)[\s,]+)?(?:s[iy]d[eé]?ri[sx]{1,2}e?|s[iy]d[eé]?rice|s[iy]d[eé]?ri|si d[eé]ri[sx]e?|s[iy]d? [eé]ri[sx]e?|[cs]id[eé]ri[sx]e?|c(?:'| )?est d(?:'| )?iris|c(?:'| )?est des? ris|si d(?:'| )?iris|s[iy]d iris|syd[eé]ris)\b[\s,.!?:;-]*/;
+function stripWake(raw) {
+  // même longueur que l'original (accents retirés lettre par lettre) pour couper la phrase d'origine au bon endroit
+  const low = Array.from(String(raw)).map((ch) => ch.normalize('NFD')[0].toLowerCase()).join('');
+  const m = low.match(WAKE);
+  if (!m) return null;
+  return Array.from(String(raw)).slice(Array.from(m[0]).length).join('').trim();
+}
+
 // ordres acceptés pendant que le téléphone parle : courts, prononcés seuls
 const ECHO_OK = /^(stop|stoppe|stopper|arrete|arretez|arreter|arrete tout|arrete ca|arrete (la|cette) balade|arrete de parler|fin|fin de (la )?balade|termine|c est fini|ca suffit|quitte la balade|pause|mets en pause|mets pause|reprends|reprend|continue|suivant|suivante|etape suivante|passe|precedent|precedente|etape precedente|reviens|silence|tais toi|chut|coupe le son|mute|moins fort|plus fort|baisse le son|monte le son|baisse le volume|monte le volume)$/;
 
@@ -198,8 +210,30 @@ export class Voice {
         // ce qui est entendu et on ne garde qu'un ordre court prononcé seul (« stop », « étape suivante »…),
         // et jamais un morceau du texte en cours de lecture.
         const echo = this.talkBusy() || performance.now() - (this.talkEnd || 0) < 1500;
-        if (!res.isFinal) { if (!echo) this.onText('🎤 ' + res[0].transcript + '…', 1500, true); continue; }
-        const alts = Array.from(res).map((a) => a.transcript);
+        // Mot d'activation : seules les phrases qui commencent par « Sideris » sont des ordres
+        // (« Sideris, mets la date au 12 août 2026 »). « Sideris » seul : la phrase suivante (dans les 8 s) est prise.
+        const wake = state.wakeWord !== false;
+        const armed = performance.now() < (this.armedUntil || 0);
+        if (!res.isFinal) {
+          const w = wake ? stripWake(res[0].transcript) : null;
+          if (!echo && (!wake || armed || (w !== null && w))) this.onText('🎤 ' + (w || res[0].transcript) + '…', 1500, true);
+          continue;
+        }
+        let alts = Array.from(res).map((a) => a.transcript);
+        if (wake) {
+          const ws = alts.map(stripWake);
+          const k = ws.findIndex((w) => w !== null);
+          if (k >= 0) {
+            const rest = ws.filter((w) => w).map((w) => w.trim());
+            if (!rest.length) { this.armedUntil = performance.now() + 8000; this.onText('🎤 Oui ?', 3000); continue; }
+            this.armedUntil = 0;
+            // (le mot d'activation suffit à distinguer un ordre de la voix du conteur)
+            this.handle(rest);
+            continue;
+          }
+          if (!armed) continue;
+          this.armedUntil = 0;
+        }
         if (echo) {
           const said = this.saidText();
           const cmd = alts.map((a) => norm(a).replace(/^(ok|okay|sideris|dis|alors|euh)\s+/, '').trim()).find((n0) => ECHO_OK.test(n0) && !(n0.includes(' ') && said.includes(n0)));
@@ -677,6 +711,27 @@ export class Voice {
       app.applyLive && app.applyLive();
       this.say(`Sol transparent à ${Math.round((1 - state.groundAlpha) * 100)} %.`); return true;
     }
+    // date : « mets la date au 12 août 2026 », « va au 1er janvier », « date du 14 juillet 1789 », « 12/08/2026 »
+    {
+      const MO = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+      const dayW = '(\\d{1,2}|1er|premier|' + Object.keys(NUMW).join('|') + ')';
+      let dm = n.match(new RegExp(`\\b${dayW} (${MO.join('|')})(?: (?:de l an |an )?(-?\\d{1,5}))?(?: (avant|apres) (?:jesus christ|j c|notre ere))?\\b`));
+      let day, mon, yr, bc = false;
+      if (dm) { day = /^\d/.test(dm[1]) ? parseInt(dm[1], 10) : /^(1er|premier)$/.test(dm[1]) ? 1 : NUMW[dm[1]]; mon = MO.indexOf(dm[2]); yr = dm[3] ? parseInt(dm[3], 10) : null; bc = dm[4] === 'avant'; }
+      else if ((dm = n.match(/\b(\d{1,2}) (\d{1,2}) (-?\d{3,5})\b/)) && /\bdate\b|^(mets|va|passe|regle)\b/.test(n)) { day = +dm[1]; mon = +dm[2] - 1; yr = +dm[3]; }
+      else if ((dm = n.match(new RegExp(`\\b(?:date|mois)\\b.*\\b(${MO.join('|')})(?: (-?\\d{1,5}))?\\b`)))) { day = 1; mon = MO.indexOf(dm[1]); yr = dm[2] ? +dm[2] : null; }
+      if (dm && mon >= 0 && mon < 12 && day >= 1 && day <= 31 && !/\b(zoom\w*|cherch\w*|verrouill\w*|bloqu\w*|curseur)\b/.test(n) && (dm[0].split(' ').length >= 2)) {
+        const d = new Date(app.simTime);
+        if (yr !== null && yr !== undefined && Number.isFinite(yr)) d.setFullYear(bc ? 1 - yr : yr);
+        d.setMonth(mon, day);
+        // heure dans la même phrase (« le 12 août à 22 h »)
+        const hm = n.match(/\b(\d{1,2}) (?:h|heures?)(?: (\d{1,2}))?\b/);
+        if (hm && +hm[1] < 24) d.setHours(+hm[1], hm[2] ? +hm[2] : 0, 0, 0);
+        app.timeAnim = null; app.simTime = d.getTime(); app.closeMenu && app.closeMenu();
+        const y = d.getFullYear();
+        this.say(`Date : ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${y <= 0 ? `${y} (${1 - y} av. J.-C.)` : y}, ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}.`); return true;
+      }
+    }
     // heure précise : « va à 2 heures du matin », « mets 22 h 30 », « à minuit »
     const notRel = !/\b(dans|plus tard|plus tot|avance|recule|il y a|par seconde|pendant|de plus|de moins)\b/.test(n);
     m = n.match(/\b(\d{1,2}|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze) (?:h|heures?)(?: (\d{1,2}))?\b/);
@@ -770,7 +825,7 @@ export class Voice {
     const ok = (msg) => { this.say(msg); app.menu && app.menu.build(); };
     const p = sl.p;
     switch (name) {
-      case 'help': return ok('Dites par exemple : où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.');
+      case 'help': return ok(`${state.wakeWord !== false ? 'Commencez chaque ordre par « Sideris ». ' : ''}Dites par exemple : mets la date au 12 août 2026, où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.`);
       case 'silence': setState({ voiceReply: false }); if (app.tours && app.tours.tour) { app.tours.hush(); setState({ tourVoice: false }); } return ok('Réponses parlées coupées.');
       case 'speak': setState({ voiceReply: true }); return ok('Réponses parlées activées.');
       case 'moon': if (moon) return ok('Vous êtes déjà sur la Lune.'); app.switchMode('moon'); return ok('Direction la Lune.');

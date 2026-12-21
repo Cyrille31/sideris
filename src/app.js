@@ -29,6 +29,7 @@ import { RoomScan } from './vr/roomscan.js';
 import { IssModel, ISS_SPAN } from './sky/issmodel.js';
 import { IssPanel } from './ui/isspanel.js';
 import { MoonFeatures } from './sky/moonfeatures.js';
+import { Aurora } from './sky/aurora.js';
 const MOON_R_KM = 1737.4;
 
 const BASE = import.meta.env.BASE_URL;
@@ -282,6 +283,8 @@ export class App {
     this.ecl = eclipticLine();
     this.gridAzA = new AdaptiveGrid({ kind: 'az', color: 0x8a5a3a, equatorColor: 0xc08050, labelColor: '#f0c090' }); this.gridAz = this.gridAzA.group;
     this.skyRoot.add(this.gridAz);
+    this.aurora = new Aurora();
+    this.skyRoot.add(this.aurora.mesh);
     this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
 
     // étiquettes célestes : 0 étoiles, 1 constellations, 2 galaxies, 3 nébuleuses/amas
@@ -344,6 +347,12 @@ export class App {
     this.menuTab = this.menuTabPanel.mesh;
     this.menuTab.visible = false;
     this.hudScene.add(this.menuTab);
+    // casque, pendant une balade : petit panneau en baissant un peu la tête (arrêter, suivante, pause, son)
+    this.tourPanel = new Panel(900, 300, 0.95);
+    this.tourPanel.dwell = 1.0;
+    this.tourPanelMesh = this.tourPanel.mesh;
+    this.tourPanelMesh.visible = false;
+    this.hudScene.add(this.tourPanelMesh);
     this.cursor = new Cursor();
     this.hudScene.add(this.cursor.mesh);
     this.arrow = new Arrow();
@@ -677,6 +686,23 @@ export class App {
   }
   // ---------- élément bloqué (voix : « bloque l'élément pointé », « zoome sur l'élément bloqué », « dézoome ») ----------
   // en 2D manuel : il reste à sa place sur l'écran (this.track) ; avec les capteurs : il reste au centre (this.holdObj)
+  // boutons du panneau de balade (casque) : regard fixé ou toucher
+  tourPanelItems() {
+    const tr = this.tours, v = this.voice;
+    const cmd = (ph) => () => { v && v.handle([ph]); this.tpClock = 1; };
+    const playing = tr && tr.playing && !tr.paused;
+    const muted = !!state.muted;
+    const vol = Math.round((state.volume ?? 1) * 100);
+    return [
+      { id: 'stop', x: 10, y: 10, w: 280, h: 130, label: '✖ Arrêter\nla balade', size: 40, onClick: () => { tr.stop(); this.showToast('Fin de la balade', 1500); } },
+      { id: 'next', x: 310, y: 10, w: 280, h: 130, label: '⏭ Étape\nsuivante', size: 40, repeat: false, onClick: () => tr.next() },
+      { id: 'play', x: 610, y: 10, w: 280, h: 130, label: playing ? '⏸ Pause' : '▶ Reprendre', size: 44, onClick: () => (playing ? tr.pause() : tr.resume()) },
+      { id: 'mute', x: 10, y: 160, w: 214, h: 130, label: muted ? '🔊 Remettre\nle son' : '🔇 Couper\nle son', size: 34, active: muted, onClick: cmd(muted ? 'remets le son' : 'coupe le son') },
+      { id: 'vdn', x: 232, y: 160, w: 214, h: 130, label: `🔉 Moins\nfort (${vol} %)`, size: 34, repeat: true, onClick: cmd('baisse le son') },
+      { id: 'vup', x: 454, y: 160, w: 214, h: 130, label: '🔊 Plus\nfort', size: 34, repeat: true, onClick: cmd('monte le son') },
+      { id: 'menu', x: 676, y: 160, w: 214, h: 130, label: '☰ Menu', size: 40, onClick: () => { this.fullMenu = true; this.menuAlpha = 0; this.menuYaw = this.tpYaw; } },
+    ];
+  }
   // direction visée : le pointeur (souris, doigt) en 2D manuel, sinon le centre de la vue
   aimDir() { return this.pointerDir() || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView); }
   // constellation visée (limites officielles de l'UAI) : { fr, la }
@@ -1126,6 +1152,12 @@ export class App {
       }
     }
     if (moonMode) { this.issPanel.show(false); this.issRange = null; }
+    // aurore boréale (sur Terre) : animée au rythme du temps simulé
+    {
+      const dtSim = (this.simTime - (this._auroraSim ?? this.simTime)) / 1000;
+      this._auroraSim = this.simTime;
+      this.aurora.update(!!state.aurora && !moonMode, dtSim, Math.asin(THREE.MathUtils.clamp(this.sky.sunWorld.y, -1, 1)) / D2R);
+    }
     if (!moonMode) {
       const g = (new Date(date)).getTime();
       void g;
@@ -1479,6 +1511,23 @@ export class App {
     const inRover = moon && moon.inRover;
     // menu sous l'horizon
     let want = pitch < -0.42 && state.stereo;
+    // balade en cours (casque, sur Terre) : en baissant un peu la tête, le panneau de la balade ;
+    // le menu complet ne s'ouvre que par son bouton « ☰ Menu »
+    const tp = this.tourPanelMesh, trs0 = this.tours && this.tours.tour && state.stereo && !moon ? this.tours : null;
+    if (!trs0) { tp.visible = false; this.fullMenu = false; }
+    else {
+      if (this.fullMenu && pitch > -0.3) this.fullMenu = false;
+      const show = !this.fullMenu && (tp.visible ? pitch < -0.17 : pitch < -0.27);
+      if (show && !tp.visible) { this.tpYaw = yaw; this.tpClock = 1; }
+      tp.visible = show;
+      want = !!this.fullMenu;
+      if (show) {
+        if ((this.tpClock += dt) > 0.4) { this.tpClock = 0; this.tourPanel.setItems(this.tourPanelItems()); }
+        const a = 0.5, d = 1.05;
+        tp.position.copy(this.eye).add(new THREE.Vector3(0, -Math.sin(a) * d, -Math.cos(a) * d).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.tpYaw));
+        tp.quaternion.setFromEuler(new THREE.Euler(-a, this.tpYaw, 0, 'YXZ'));
+      }
+    }
     if (this.menuHold) { if (pitch > -0.3 || !state.stereo) this.menuHold = false; else want = false; }
     if (!state.stereo) { this.menuTab.visible = false; this.menuOpen = false; }
     else if (moon) {
@@ -1518,6 +1567,7 @@ export class App {
     const targets = [];
     if (mp.visible) targets.push(mp);
     if (this.menuTab.visible) targets.push(this.menuTab);
+    if (this.tourPanelMesh.visible) targets.push(this.tourPanelMesh);
     if (moon) targets.push(...moon.hudTargets());
     const hits = this.raycaster.intersectObjects(targets, false);
     // distance du pointeur réglable (0 = à l'infini)
@@ -1541,6 +1591,13 @@ export class App {
     }
     // casque : pendant la lecture d'une balade, un toucher (écran, bouton du casque, manette) met en pause.
     // Le conteur se tait, le micro revient : on peut alors dire « reprends », « étape suivante », « arrête la balade ».
+    if (this.tourPanelMesh.visible) {
+      const on = hitObj === this.tourPanelMesh;
+      // (un toucher juste après un choix au regard ne relance pas le même bouton)
+      const it = this.tourPanel.update(dt, on ? hits[0].uv : null, this.tap && on && !this.tourPanel.flashId);
+      if (it) { progress = this.tourPanel.progress; active = true; }
+      if (on && this.tap) this.tap = false;
+    }
     const trs = this.tours;
     if (this.tap && state.stereo && trs && trs.tour && !mp.visible && !menuUv && !(this.menuTab.visible && hitObj === this.menuTab)) {
       this.tap = false;
