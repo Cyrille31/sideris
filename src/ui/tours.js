@@ -2,6 +2,7 @@
 // constellation, une étoile ou un objet, le cadre, et le texte s'affiche (et peut être lu à voix haute).
 import * as A from 'astronomy-engine';
 import { Apollo8 } from '../sky/ship.js';
+import { Voyage, MONTH, T_END } from '../sky/voyage.js';
 import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
 
@@ -125,6 +126,19 @@ export const TOURS = [
     ],
   },
   {
+    id: 'voyage', title: 'Sortie du système solaire', icon: '🌌', timed: true, ship: true, voyage: true,
+    sub: 'À un mois par seconde, jusqu\'à 5 fois la distance de Neptune, puis retour sur Terre',
+    show: { constLines: false, constNames: false, constArt: false, planets: true, realSun: false, gridAz: false, gridEq: false, ecliptic: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false, starNames: false, dso: false, placeName: 'Espace' },
+    steps: [
+      { view: 'front', at: 0, to: 14, text: 'Nous quittons la Terre, de plus en plus vite. Chaque seconde dure un mois : voyez-la tourner autour du Soleil. Derrière chaque planète, un tracé lumineux montre le chemin parcouru.' },
+      { view: 'front', at: 14, to: 27, text: 'Nous montons au-dessus du plan des planètes. Mercure, Vénus, la Terre et Mars se serrent déjà autour du Soleil. Voici les géantes : Jupiter, puis Saturne et Uranus.' },
+      { view: 'front', at: 27, to: 39, text: 'Tout au bord, Neptune. À notre rythme, Mercure fait le tour du Soleil en trois secondes. Neptune, elle, mettrait trente-trois minutes.' },
+      { view: 'front', at: 39, to: 50, text: 'Arrêtons-nous. Nous sommes à cinq fois la distance de Neptune : la lumière du Soleil met près de vingt et une heures à venir jusqu\'ici. La Terre se perd dans son éclat.' },
+      { view: 'front', at: 50, to: 70, text: 'Il est temps de rentrer. Nous redescendons vers le plan des planètes, de plus en plus vite. Les orbites des géantes s\'ouvrent autour de nous.' },
+      { view: 'front', at: 70, to: 88, text: 'Le Soleil grandit, et la Terre reparaît, un point bleu parmi les autres. Notre voyage a duré plus de sept ans. Nous voici de retour à la maison.' },
+    ],
+  },
+  {
     id: 'chine', group: 'monde', title: 'Le ciel chinois', icon: '🐉', cultures: ['chinese'],
     sub: 'Le Boisseau du Nord, la Cité pourpre, la Tisserande et le Bouvier, Shēn et Shāng, le Loup céleste',
     steps: [
@@ -223,7 +237,8 @@ export class Tours {
     this.el = null;
     this.narrator = new Narrator();
     // étape à horaire : on attend aussi que le temps simulé soit arrivé à la fin de la scène
-    this.adv = () => { if (this.end) this.timer = setTimeout(this.adv, 400); else this.next(); };
+    this.adv = () => { if (this.end) this.timer = setTimeout(this.adv, 400); else if (this.tour && this.tour.voyage && this.i === this.tour.steps.length - 1 && !this.landed) { this.landed = true; this.timer = setTimeout(this.adv, 5000); } // (un moment devant la Terre avant de finir)
+      else { this.auto = true; this.next(); this.auto = false; } };
   }
 
   find(step) {
@@ -287,7 +302,8 @@ export class Tours {
     if (tour.timed) {
       // balade à horaire : on part de la Terre ; date, vitesse, lieu et vue sont rétablis à la fin
       if (state.mode === 'moon') { app.switchMode('earth').then(() => { this.start(id); if (this.keep) this.keep.moon = true; }); return true; }
-      if (tour.ship && !this.ship) {
+      if (tour.voyage) this.ship = new Voyage(app.simTime);
+      else if (tour.ship && !(this.ship instanceof Apollo8)) {
         app.showToast && app.showToast('Apollo 8 : calcul de la trajectoire…', 2500);
         new Apollo8().load(app.base).then((s) => { this.ship = s; this.start(id); }).catch((e) => app.showToast && app.showToast(`Balade indisponible : ${e.message}`, 4000));
         return true;
@@ -304,7 +320,7 @@ export class Tours {
     if (tour.timed) { this.saved.timeSpeed = state.timeSpeed; this.saved.paused = state.paused; }
     try { localStorage.setItem('sideris.tourSaved', JSON.stringify(this.saved)); } catch (e) { /* ignore */ } // page fermée en pleine balade
     setState(set);
-    if (tour.ship) { app.simTime = Date.parse(tour.steps[0].time); app.setShip(this.ship); if (state.stereo || state.sensors2d) app.head.alignYawTo(0); }
+    if (tour.ship) { if (!tour.voyage) app.simTime = Date.parse(tour.steps[0].time); app.setShip(this.ship); if (state.stereo || state.sensors2d) app.head.alignYawTo(0); }
     app.lockZoom0 = null;
     // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
     if (!tour.timed && state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
@@ -361,7 +377,23 @@ export class Tours {
 
   // étape à horaire : date, vitesse, direction de la vue
   enter(step) {
-    const app = this.app, t0 = Date.parse(step.time);
+    const app = this.app;
+    if (this.tour.voyage) {
+      this.landed = false;
+      // vol d'une seule traite, à un mois par seconde : le texte change sans arrêter le voyage
+      const a = this.ship.timeOf(step.at), b = this.ship.timeOf(step.to);
+      this.end = b;
+      if (!this.auto && !(app.simTime >= a - 1000 && app.simTime < b)) app.simTime = a;
+      app.timeAnim = null;
+      setState({ timeSpeed: app.simTime >= this.ship.timeOf(T_END) ? 1 : MONTH / 1000, paused: false });
+      if (this.auto && this.i) return;
+      app.lockZoom0 = null; app.manualZoom = app.zoomTarget = 1;
+      if (app.heldObject()) app.releaseHold(true);
+      app.setTarget(null);
+      this.turn = state.stereo || state.sensors2d ? null : { yaw: 0, pitch: 0 };
+      return;
+    }
+    const t0 = Date.parse(step.time);
     // étape enchaînée : le temps continue sans saut
     if (!(app.simTime >= t0 - 1000 && app.simTime < t0 + 180e3)) app.simTime = t0;
     app.timeAnim = null;
@@ -424,7 +456,7 @@ export class Tours {
   tick() {
     const app = this.app;
     if (!this.tour || !this.tour.timed) return;
-    if (this.end && app.simTime >= this.end) { this.end = null; if (state.timeSpeed !== 1 && this.playing) setState({ timeSpeed: this.tour.ship ? 10 : 1 }); }
+    if (this.end && app.simTime >= this.end) { this.end = null; if (state.timeSpeed !== 1 && this.playing && (!this.tour.voyage || app.simTime >= this.ship.timeOf(T_END))) setState({ timeSpeed: this.tour.ship ? 10 : 1 }); }
     if (this.turn && app.manual2d) {
       const m = app.head.mouse, B = this.turn.body && app.sky.bodies[this.turn.body];
       // « retournez-vous » : la vue vise l'astre et le suit, jusqu'à ce qu'on fasse glisser le ciel
@@ -440,6 +472,11 @@ export class Tours {
       const el = this.el && this.el.querySelector('#tourInfo'); if (!el) return;
       const d = new Date(app.simTime), p = (n) => String(n).padStart(2, '0'), km = (x) => `${Math.max(0, Math.round(x < 2000 ? x : x / 100) * (x < 2000 ? 1 : 100)).toLocaleString('fr-FR')} km`;
       const i = this.tour.ship && this.ship.info;
+      if (this.tour.voyage) {
+        const n = (x, k) => x.toLocaleString('fr-FR', { maximumFractionDigits: k });
+        el.textContent = `${p(d.getMonth() + 1)}/${d.getFullYear()} · Soleil à ${n(i.sun, i.sun < 10 ? 1 : 0)} UA (${n(i.sun * 0.1495978707, i.sun < 10 ? 2 : 1)} milliards de km)${state.timeSpeed > 1e6 ? ' · 1 mois par seconde' : ''}`;
+        return;
+      }
       el.textContent = i ? `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC · Terre ${km(i.earth)} · Lune ${km(i.moon)} · ×${state.timeSpeed}`
         : `Heure de Saragosse : ${p((d.getUTCHours() + 2) % 24)}:${p(d.getUTCMinutes())} · Soleil visible à ${Math.round((app.sky.sunVis ?? 1) * 100)} % · ×${state.timeSpeed}`;
     }

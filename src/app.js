@@ -258,7 +258,7 @@ export class App {
   // vue depuis un vaisseau (balade Apollo 8), ou retour sur Terre (null)
   setShip(ship) {
     if (this.ship === ship) return;
-    this.ship = ship; this.bodies.setShip(!!ship); this.issRange = null;
+    this.ship = ship; this.bodies.setShip(ship); this.issRange = null;
     this.fly = null; this.followSky = false; this.frameLock = null; this.prevCelQ = null; this._bodyDirs = null;
     this.applyState();
   }

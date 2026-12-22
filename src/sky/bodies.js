@@ -1,9 +1,11 @@
 // Soleil, Lune, Terre, planètes et satellites galiléens.
 import * as THREE from 'three';
+import * as A from 'astronomy-engine';
 import { RADII, bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js';
 import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 import { SunRender } from './sun.js';
+import { Trails, T_END } from './voyage.js';
 
 const TEX = { Moon: 'moon.png', Mercury: 'mercury.png', Venus: 'venus.png', Mars: 'mars.png', Jupiter: 'jupiter.png', Saturn: 'saturn.png',
   Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg',
@@ -205,7 +207,14 @@ export class Bodies {
   }
 
   // vaisseau (Apollo 8) : Terre et Lune vues de très près, cartes plus fines et sphères plus lisses
-  setShip(on) {
+  // ship.voyage : sortie du système solaire (sky/voyage.js), avec les trajectoires des planètes
+  setShip(ship) {
+    const on = !!ship, voy = !!(ship && ship.voyage);
+    if (this.shipOn) { this.shipOn = false; this.restoreShip(); }
+    if (this.trails) { this.group.remove(this.trails.mesh); this.trails.dispose(); this.trails = null; }
+    this.voyage = voy ? ship : null;
+    if (voy) { this.trails = new Trails(ship.timeOf(T_END)); this.group.add(this.trails.mesh); }
+    this.meshes.Earth.material.uniforms.uAmbient.value = voy ? 0.16 : 0.015;
     this.shipOn = on;
     const E = this.meshes.Earth, M = this.meshes.Moon, um = M.material.uniforms, ue = E.material.uniforms;
     if (on) {
@@ -218,7 +227,11 @@ export class Bodies {
       um.uHiA.value = this.moonStrip = load('moon_strip.jpg', false);
       um.uBoxA.value.set(-Math.PI, -33.75 * Math.PI / 180, Math.PI, 33.75 * Math.PI / 180); um.uGainA.value = 1.6;
       um.uOnB.value = 0; um.uFullLit.value = 0; um.uOnA.value = 0;
-    } else if (this.shipKeep) {
+    }
+  }
+  restoreShip() {
+    const E = this.meshes.Earth, M = this.meshes.Moon, um = M.material.uniforms, ue = E.material.uniforms;
+    if (this.shipKeep) {
       const k = this.shipKeep; this.shipKeep = null;
       E.geometry = M.geometry = k.gE; ue.map.value = k.map; ue.uTint.value.setScalar(1);
       um.uHiA.value = k.a; um.uBoxA.value.copy(k.box); um.uOnA.value = k.on; um.uGainA.value = 6.4;
@@ -240,7 +253,8 @@ export class Bodies {
     ALL_BODIES.forEach((name, i) => {
       const b = sky.bodies[name];
       const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
-      const show = !!b && (!isPlanet || planetsOn);
+      // voyage : à un mois par seconde, la Lune et les satellites tourbillonneraient : masqués
+      const show = !!b && (!isPlanet || planetsOn) && !(this.voyage && (name === 'Moon' || MOON_OF[name]));
       const mesh = name === 'Sun' ? this.sun : this.meshes[name];
       mesh.visible = show;
       this.labels.setVisible(i, show);
@@ -265,7 +279,7 @@ export class Bodies {
         const dw = p.clone().applyMatrix4(rot).normalize();
         skyUniforms.uOcc.value.set(dw.x, dw.y, dw.z, Math.cos(b.angRadius * 0.995)); skyUniforms.uOccD.value = D;
         this.glare.position.copy(p).multiplyScalar(0.999);
-        const g = D * 0.25;
+        const g = D * 0.25 * (this.voyage ? Math.max(0.05, Math.min(1, (2 / this.voyage.info.sun) ** 0.8)) : 1); // (de loin, l'éclat du Soleil ne doit pas noyer les planètes)
         this.glare.scale.set(g, g, 1);
         const diskPxS = b.angRadius * 2 * pxPerRad;
         const vis = sky.sunVis ?? 1;
@@ -284,7 +298,8 @@ export class Bodies {
         if (vis < 0.999 && diskPxS > 10) this.glareK = Math.max(this.glareK * (1 - 0.88 * Math.min(1, (1 - vis) / 0.15)), diskPxS < 120 ? 0.12 * Math.min(1, vis / 0.002) : 0); // le dernier éclat reste visible
       } else {
         const m = new THREE.Matrix4();
-        bodyOrientation(MOON_OF[name] || name, sky.time, m);
+        // (voyage : la Terre ferait 30 tours par seconde ; on la montre chaque jour à la même heure)
+        bodyOrientation(MOON_OF[name] || name, this.voyage ? A.MakeTime(new Date((Math.floor(sky.time.date.getTime() / 864e5) + 0.5) * 864e5)) : sky.time, m);
         m.scale(new THREE.Vector3(s, s, s)).setPosition(p);
         mesh.matrix.copy(m);
         mesh.matrixWorldNeedsUpdate = true;
@@ -331,8 +346,11 @@ export class Bodies {
       p.toArray(this.ptPos, i * 3);
       this.labels.setPos(i, p);
       const diskPx = b.angRadius * 2 * pxPerRad;
-      this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : b.mag;
+      this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : !this.voyage ? b.mag : name === 'Sun' ? Math.max(b.mag, -7) : name === 'Earth' ? -2 : -1; // (voyage : planètes toujours visibles)
+      // de très loin, les noms des planètes intérieures se superposent : on ne garde que la Terre
+      if (this.voyage) { const d = this.voyage.info.sun; if ((d > 12 && ['Sun', 'Mercury', 'Venus', 'Mars'].includes(name))) this.labels.setVisible(i, false); }
     });
+    if (this.trails) this.trails.update(sky, viewportW || viewportH, viewportH, skyUniforms.uPx.value);
     if (big) {
       const dw = big.local.clone().applyMatrix4(rot).normalize();
       skyUniforms.uOcc.value.set(dw.x, dw.y, dw.z, Math.cos(big.angRadius)); skyUniforms.uOccD.value = Bodies.renderDist(big.distKm);

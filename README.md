@@ -44,6 +44,7 @@ Autres fonctions :
 - **Balade « L'éclipse totale de 2026 à Saragosse »** : de loin à 30 s par seconde, puis zoomée sur le Soleil à 1 min par seconde (totalité rejouée au ralenti, ×3), chaque passage commençant environ 15 s avant la totalité. Avant celle-ci, la Lune se fond dans le ciel : seul le croissant se voit. Date, vitesse, lieu et vue sont rétablis à la fin.
 - **Fenêtre de texte des balades** : case dans le menu des balades, bouton 💬 ou « Sideris, cache le texte » ; masquée, il reste une petite barre de boutons.
 - **Éclipse totale de Soleil** : couronne à jets en casque, plumes polaires, filaments et boucles ; côté nuit de la Lune visible à la lumière cendrée (un peu renforcée).
+- **Balade « Sortie du système solaire »** : départ de la Terre, montée au-dessus du plan des planètes jusqu'à 5 fois la distance de Neptune, arrêt et retour, à un mois par seconde ; regard vers la Terre, tracé des deux derniers tiers de chaque orbite.
 - **Relief à la voix** : « enlève le relief » agit sur le relief stéréo des étoiles ; « enlève le relief du sol » (ou « à l'horizon ») sur le paysage.
 - **Ombres des satellites** de Jupiter et de Saturne sur leur planète, avec pénombre.
 - **Chercher un cratère** : « cratère », « mer », « mont »… liste les formations lunaires (les plus grandes de la face visible d'abord) ; « cratère Marius », « mer de la Tranquillité » fonctionnent aussi.
