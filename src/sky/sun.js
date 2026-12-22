@@ -132,9 +132,48 @@ uniform float uSeed;
 uniform vec4 uPr[${NPROM}]; uniform vec4 uPr2[${NPROM}];
 varying vec2 vQ;        // en rayons solaires ; +y = pôle nord solaire projeté
 ${NOISE}
+float adiff(float a, float b) { return mod(a - b + 3.14159265, 6.2831853) - 3.14159265; }
+// un « casque » : large à la base, qui se resserre en un long jet fin (ang, demi-largeur, courbure, éclat)
+vec2 streamer(float th, float r, vec4 s) {
+  float h = r - 1.0;
+  float d = adiff(th, s.x + s.z * h / r);
+  float w = s.y * (0.16 + 0.84 * exp(-h * h / 0.7));
+  float e = abs(d) / w;
+  return vec2(exp(-e * e * 1.4) * s.w, d / w);
+}
+// couronne solaire : jets en casque près de l'équateur, plumes fines aux pôles, filaments, boucles au pied des jets
+vec3 corona(vec2 q, float r, float th) {
+  float h = r - 1.0;
+  float S = 0.0, warp = 0.0, loops = 0.0;
+  for (int k = 0; k < 6; k++) {
+    vec4 s = k == 0 ? vec4(1.18, 0.42, 0.16, 1.0) : k == 1 ? vec4(1.92, 0.36, -0.10, 0.85) : k == 2 ? vec4(4.36, 0.46, 0.14, 1.0)
+           : k == 3 ? vec4(5.12, 0.34, -0.20, 0.8) : k == 4 ? vec4(0.52, 0.20, 0.10, 0.75) : vec4(3.72, 0.22, -0.08, 0.5);
+    vec2 a = streamer(th, r, s);
+    S += a.x;
+    warp += a.y * s.y * exp(-a.y * a.y * 0.8) * smoothstep(0.0, 1.4, h) * 0.6;    // les filaments convergent vers l'axe du jet
+    float e = length(vec2(a.y * 1.15, h / 0.42));                                 // boucles magnétiques emboîtées
+    loops += s.w * exp(-e * e * 1.6) * (0.5 + 0.5 * sin(e * 26.0 + 3.0 * noise2(vec2(a.y * 3.0 + float(k) * 7.0, h * 6.0))));
+  }
+  float t2 = th + warp + 0.05 * (noise2(vec2(r * 1.7, uSeed)) - 0.5);
+  vec2 u = vec2(cos(t2), sin(t2));
+  // filaments radiaux, de plus en plus fins ; (bruit pris sur un cercle : pas de couture)
+  float f1 = noise3(vec3(u * 7.0, h * 0.5 + uSeed));
+  float f2 = noise3(vec3(u * 21.0, h * 0.7 + 5.0));
+  float f3 = noise3(vec3(u * 58.0, h * 0.9 + 9.0));
+  float f4 = noise3(vec3(u * 130.0, h * 1.2 + 14.0));
+  float fil = 0.34 * f1 + 0.3 * f2 + 0.22 * f3 + 0.14 * f4;
+  fil = mix(1.0, smoothstep(0.24, 0.78, fil) * 1.75, smoothstep(0.0, 0.35, h) * 0.8 + 0.12);
+  float pol = pow(abs(cos(th)), 5.0);
+  float plume = pol * pow(0.5 * f3 + 0.5 * f2, 2.0) * 2.2 * exp(-h * 0.95);
+  float body = 0.95 * pow(r, -7.0) + 0.34 * pow(r, -2.6) * fil * (0.45 + 0.55 * min(S, 1.0));
+  float jets = S * fil * (0.62 * exp(-h * 1.05) + 0.16 * pow(r, -1.3));
+  float c = (body + jets + 0.42 * plume + 0.22 * loops * smoothstep(0.02, 0.1, h)) * smoothstep(4.95, 2.6, r);
+  c = 1.0 - exp(-1.75 * c);                                                        // éclat comprimé : le détail reste visible près du bord
+  return mix(vec3(0.80, 0.86, 1.0), vec3(1.0, 0.99, 0.97), c) * c;
+}
 void main() {
   float r = length(vQ);
-  if (r < 0.998) discard;
+  if (r < 0.998 || r > 4.95 || (uCorona <= 0.0 && r > 3.2)) discard;
   float th = atan(vQ.x, vQ.y);           // 0 = pôle nord
   float h = r - 1.0;
   vec3 col = vec3(0.0);
@@ -186,15 +225,7 @@ void main() {
   // spicules : fine frange au-dessus de la chromosphère
   float spic = smoothstep(0.012, 0.0, h) * (0.5 + 0.5 * noise2(vec2(th * 400.0, uT * 0.3)));
   col += vec3(1.0, 0.3, 0.38) * spic * 0.35 * uProm;
-  // couronne : très lumineuse près du disque, jets plus longs vers l'équateur solaire
-  if (uCorona > 0.0) {
-    float lat = abs(cos(th));
-    float eq = 1.0 - lat;
-    float streams = 0.55 + 0.45 * fbm2(vec2(th * 6.0 + uSeed, 3.0)) + 0.6 * pow(eq, 3.0);
-    float plumes = 0.15 * pow(lat, 6.0) * (0.5 + 0.5 * noise2(vec2(th * 40.0, 1.0)));
-    float c = (0.65 * pow(r, -6.0) + 0.3 * pow(r, -3.0) * streams * mix(0.6, 1.0, eq) + plumes * pow(r, -2.5)) * smoothstep(3.2, 1.6, r);
-    col += vec3(0.95, 0.95, 1.0) * c * 1.8 * uCorona;
-  }
+  if (uCorona > 0.0) col += corona(vQ, r, th) * uCorona * (1.0 - 0.85 * clamp(col.r * 1.3, 0.0, 1.0)); // les protubérances roses ressortent sur la couronne
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -210,7 +241,7 @@ export class SunRender {
         uImg: { value: null }, uImgOn: { value: 0 }, uImgK: { value: 0.234 }, uImgNorm: { value: 1 }, uPoleW: { value: new THREE.Vector3(0, 1, 0) } },
     });
     // panneau toujours tourné vers l'observateur, autour du disque : protubérances et couronne
-    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), new THREE.ShaderMaterial({
+    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(9.9, 9.9), new THREE.ShaderMaterial({
       vertexShader: haloVS, fragmentShader: haloFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uT: { value: 0 }, uCorona: { value: 0 }, uProm: { value: 1 }, uSeed: { value: 3.7 }, uPr: { value: this.proms }, uPr2: { value: this.proms2 }, uPoleW: { value: new THREE.Vector3(0, 1, 0) } },
     }));
@@ -356,6 +387,15 @@ export class SunRender {
       this.proms[m].set(pa, pr.W, H, I);
       this.proms2[m].set(pr.type, pr.seed, hb, x);
       m++;
+    }
+    // éclipse totale : la Lune déborde un peu du disque ; quelques protubérances assez hautes pour dépasser
+    if (sunVis < 0.01) {
+      const day = Math.floor(D), rn = (k) => { const x = Math.sin(day * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+      for (let k = 0; k < 4 && m < NPROM; k++, m++) {
+        const side = k % 2 ? 1 : -1;
+        this.proms[m].set(side * (0.75 + 1.5 * rn(k)), 0.035 + 0.05 * rn(k + 10), 0.085 + 0.05 * rn(k + 20), 1);
+        this.proms2[m].set(k === 1 ? 1 : 0, 60 * rn(k + 30), 0, 0.5);
+      }
     }
     for (; m < NPROM; m++) this.proms[m].w = 0;
 

@@ -288,6 +288,10 @@ export class Bodies {
           const U = mesh.material.uniforms;
           if (this.shipOn) U.uOnA.value = this.moonStrip.image && b.angRadius > 0.1 ? Math.min(1, U.uOnA.value + (dt || 0)) : 0;
           U.uAmbient.value = this.shipOn ? 0.3 : sky.mode === 'earth' ? 0.012 : 0.0; // (vaisseau : côté nuit éclairé par le clair de Terre)
+          // éclipse totale de Soleil : la pleine Terre éclaire le côté nuit de la Lune (lumière cendrée)
+          const sv = sky.sunVis ?? 1;
+          const ash = !this.shipOn && sky.mode === 'earth' ? Math.min(1, Math.max(0, (0.004 - sv) / 0.0035)) : 0;
+          U.uAmbient.value += 1.05 * ash; U.uTint.value.setRGB(1 - 0.12 * ash, 1, 1 + 0.35 * ash); // légèrement bleutée
           // éclipse de Lune : axe de l'ombre et centre de la Lune (km, géocentrique), dans le repère du rendu
           U.uEclOn.value = sky.eclipseOn ? 1 : 0;
           if (sky.eclipseOn) { U.uShAxis.value.copy(sky.shadowAxisLocal).applyMatrix4(rot).normalize(); U.uMoonGeo.value.copy(sky.moonGeoKm).applyMatrix4(rot); }

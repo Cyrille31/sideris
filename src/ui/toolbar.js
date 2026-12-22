@@ -260,36 +260,7 @@ export class Toolbar {
       if (!navigator.geolocation) return this.toast('Géolocalisation indisponible');
       navigator.geolocation.getCurrentPosition((pos) => setLoc(pos.coords.latitude, pos.coords.longitude, 'Ma position'), () => this.toast('Position refusée ou indisponible'));
     } }, '📍 Ici (ma position)')));
-    const q = h('input', { type: 'search', placeholder: 'Ville, adresse, lieu-dit… ou « 43.6, 1.44 »', enterkeyhint: 'search' });
-    const res = h('div', { class: 'tbResults' });
-    let seq = 0, timer = 0;
-    const search = async (online = true) => {
-      const text = q.value.trim();
-      const my = ++seq;
-      res.innerHTML = '';
-      if (!text) return;
-      // coordonnées tapées directement : « 43.6, 1.44 » ou « 43,6 1,44 »
-      const c = text.replace(/[°NnEe]/g, ' ').match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[;, ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
-      const show = (list) => { res.innerHTML = ''; list.slice(0, 8).forEach((r) => res.append(h('button', { onclick: () => { setLoc(r.lat, r.lon, r.name.split(',')[0]); this.toast(`Lieu : ${r.name.split(',')[0]}`); } }, r.name))); };
-      if (c) {
-        const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.');
-        if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return show([{ name: `Coordonnées ${la}°, ${lo}°`, lat: la, lon: lo }]);
-      }
-      const n = text.toLowerCase();
-      const local = CITIES.filter(([cn]) => cn.toLowerCase().includes(n)).map(([cn, la, lo]) => ({ name: cn, lat: la, lon: lo }));
-      show(local);
-      if (!online || text.length < 3) return;
-      try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=${encodeURIComponent(text)}`);
-        const js = await r.json();
-        if (my !== seq) return; // une recherche plus récente est en cours
-        const all = [...local, ...js.map((x) => ({ name: x.display_name, lat: +x.lat, lon: +x.lon }))];
-        if (!all.length) res.append(h('p', { class: 'hint' }, 'Aucun lieu trouvé.')); else show(all);
-      } catch (e) { if (!local.length && my === seq) res.append(h('p', { class: 'hint' }, 'Recherche en ligne indisponible.')); }
-    };
-    // recherche pendant la frappe (en ligne après une courte pause)
-    q.addEventListener('input', () => { search(false); clearTimeout(timer); timer = setTimeout(() => search(true), 600); });
-    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); search(true); } });
+    const { q, res, search } = this.placeSearch((lat, lon, name) => { setLoc(lat, lon, name); this.toast(`Lieu : ${name}`); });
     p.append(h('label', {}, 'Entrez le lieu désiré :'), h('div', { class: 'row' }, q, h('button', { onclick: () => search(true) }, 'Chercher')), res);
     // … ou une ville de la liste
     p.append(h('label', {}, '… ou une ville de la liste :', h('select', { onchange: (e) => { const c = CITIES[+e.target.value]; if (c) { setLoc(c[1], c[2], c[0]); this.toast(`Lieu : ${c[0]}`); } } },
@@ -311,13 +282,49 @@ export class Toolbar {
     });
   }
 
+  // champ de recherche d'un lieu et liste des résultats (menu Lieu et grande carte)
+  placeSearch(onPick) {
+    const q = h('input', { type: 'search', placeholder: 'Ville, adresse, lieu-dit… ou « 43.6, 1.44 »', enterkeyhint: 'search' });
+    const res = h('div', { class: 'tbResults' });
+    let seq = 0, timer = 0;
+    const search = async (online = true) => {
+      const text = q.value.trim();
+      const my = ++seq;
+      res.innerHTML = '';
+      if (!text) return;
+      // coordonnées tapées directement : « 43.6, 1.44 » ou « 43,6 1,44 »
+      const c = text.replace(/[°NnEe]/g, ' ').match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[;, ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+      const show = (list) => { res.innerHTML = ''; list.slice(0, 8).forEach((r) => res.append(h('button', { onclick: () => { res.innerHTML = ''; seq++; q.value = r.name.split(',')[0]; q.blur(); onPick(r.lat, r.lon, r.name.split(',')[0]); } }, r.name))); };
+      if (c) {
+        const la = +c[1].replace(',', '.'), lo = +c[2].replace(',', '.');
+        if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) return show([{ name: `Coordonnées ${la}°, ${lo}°`, lat: la, lon: lo }]);
+      }
+      const n = text.toLowerCase();
+      const local = CITIES.filter(([cn]) => cn.toLowerCase().includes(n)).map(([cn, la, lo]) => ({ name: cn, lat: la, lon: lo }));
+      show(local);
+      if (!online || text.length < 3) return;
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=${encodeURIComponent(text)}`);
+        const js = await r.json();
+        if (my !== seq) return; // une recherche plus récente est en cours
+        const all = [...local, ...js.map((x) => ({ name: x.display_name, lat: +x.lat, lon: +x.lon }))];
+        if (!all.length) res.append(h('p', { class: 'hint' }, 'Aucun lieu trouvé.')); else show(all);
+      } catch (e) { if (!local.length && my === seq) res.append(h('p', { class: 'hint' }, 'Recherche en ligne indisponible.')); }
+    };
+    // recherche pendant la frappe (en ligne après une courte pause)
+    q.addEventListener('input', () => { search(false); clearTimeout(timer); timer = setTimeout(() => search(true), 600); });
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); search(true); } });
+    return { q, res, search };
+  }
+
   // carte du monde sur presque tout l'écran : toucher pour placer le point, puis valider
   openMap(setLoc) {
     if (this.bigMap) return;
     const div = h('div', { class: 'map' }), info = h('span', {}, 'Touchez la carte pour choisir le lieu');
     let pick = null;
     const ok = h('button', { class: 'ok', disabled: true, onclick: () => { const q = pick; this.bigMap(); setLoc(q.lat, q.lon, q.name); this.toast(`Lieu : ${q.name}`); } }, '✔ Choisir ce lieu');
-    const box = h('div', { id: 'bigMap' }, div, h('div', { class: 'bar' }, info, ok, h('button', { onclick: () => this.bigMap() }, '✕ Fermer')));
+    const S = this.placeSearch((lat, lon, name) => { map.setView([lat, lon], 11); choose(lat, lon, name, [lat, lon]); });
+    const box = h('div', { id: 'bigMap' }, h('div', { class: 'find' }, S.q, h('button', { title: 'Chercher ce lieu', onclick: () => S.search(true) }, '🔍'), S.res), div, h('div', { class: 'bar' }, info, ok, h('button', { onclick: () => this.bigMap() }, '✕ Fermer')));
     document.body.append(box);
     for (const ev of ['pointerdown', 'touchstart', 'wheel', 'click']) box.addEventListener(ev, (e) => e.stopPropagation());
     history.pushState({ sideris: 'map' }, '');
@@ -325,13 +332,16 @@ export class Toolbar {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
     const mk = L.circleMarker([state.lat, state.lon], { radius: 9, color: '#e8590c', weight: 4 }).addTo(map);
     this.bigMap = (fromBack) => { map.remove(); box.remove(); this.bigMap = null; if (!fromBack) { this.skipPop = true; history.back(); } };
+    const choose = (lat, lon, name, at) => {
+      mk.setLatLng(at); pick = { lat, lon, name };
+      info.textContent = `${name} — ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`; ok.disabled = false;
+    };
     map.on('click', (e) => {
       const lat = e.latlng.lat, lon = ((e.latlng.lng + 540) % 360 + 360) % 360 - 180;
-      mk.setLatLng(e.latlng);
       // nom : la ville de la liste si elle est toute proche, sinon « Point choisi »
       const near = CITIES.find(([, la, lo]) => Math.hypot(la - lat, (lo - lon) * Math.cos(la * Math.PI / 180)) < 0.12);
-      pick = { lat, lon, name: near ? near[0] : 'Point choisi sur la carte' };
-      info.textContent = `${near ? near[0] + ' — ' : ''}${lat.toFixed(2)}°, ${lon.toFixed(2)}°`; ok.disabled = false;
+      S.res.innerHTML = '';
+      choose(lat, lon, near ? near[0] : 'Point choisi sur la carte', e.latlng);
     });
   }
 
