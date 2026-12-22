@@ -234,7 +234,7 @@ export class App {
     const bodies = this._bodyDirs || (this._bodyDirs = new Map());
     // (à partir du zoom ×4, ou dès qu'un objet recherché est atteint : il reste au centre si l'on zoome ensuite)
     // curseur de temps : le sol reste immobile (le ciel tourne autour des pôles), sauf si un objet est verrouillé
-    const on = !this.ship && this.manual2d && !this.fly && !this.track && (this.cursorTime ? this.followSky : (this.zoom >= 4 || this.followSky)) && this.prevCelQ;
+    const on = !this.ship && this.manual2d && !this.fly && !this.track && !(this.tours && this.tours.turn) && (this.cursorTime ? this.followSky : (this.zoom >= 4 || this.followSky)) && this.prevCelQ;
     if (on) {
       const m = this.head.mouse;
       const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ'));
@@ -1155,7 +1155,7 @@ export class App {
     skyUniforms.uZoom.value = this.zoom;
     skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
     // en zoomant, le fond du ciel (de jour) s'assombrit vite, comme dans l'oculaire d'une lunette
-    skyUniforms.uSkyDim.value = Math.pow(Math.max(1, this.zoom), -1.4);
+    skyUniforms.uSkyDim.value = Math.pow(Math.max(1, this.zoom / (1.35 * Math.max(1, this.zoomUnit()))), -1.4); // (rien jusqu'à 135 % : taille réelle, ciel réel)
     this.head.zoomScale = 1 / this.zoom;
 
     const fov0 = this.baseFov();
@@ -1172,7 +1172,7 @@ export class App {
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
-    if (!moonMode && !this.ship) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
+    if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());

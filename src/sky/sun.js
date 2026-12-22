@@ -39,7 +39,7 @@ uniform vec4 uSpots2[${NSPOT}];
 uniform vec3 uPole;
 uniform float uT;      // heures (temps simulé), pour la granulation
 uniform float uPx;     // rayon du disque en pixels
-uniform float uBright;
+uniform float uBright; uniform float uCres;
 uniform sampler2D uImg; uniform float uImgOn; uniform float uImgK; uniform float uImgNorm; uniform vec3 uPoleW;
 varying vec3 vN; varying vec3 vP; varying vec3 vL; varying vec3 vC;
 ${NOISE}
@@ -106,7 +106,7 @@ void main() {
     vec3 tint = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.965, 0.9), smoothstep(0.15, 0.8, lum));
     outc = mix(outc, tint * lum * uBright, uImgOn);
   }
-  gl_FragColor = vec4(outc, 1.0);
+  gl_FragColor = vec4(mix(outc, outc * 1.5 + vec3(0.75, 0.68, 0.52), uCres), 1.0); // éclipse partielle : le mince croissant reste éblouissant
 }`;
 
 const haloVS = /* glsl */ `
@@ -206,7 +206,7 @@ export class SunRender {
     this.proms2 = Array.from({ length: NPROM }, () => new THREE.Vector4(0, 0, 0, 0));
     this.disc = new THREE.ShaderMaterial({
       vertexShader: discVS, fragmentShader: discFS, transparent: true,
-      uniforms: { uSpots: { value: this.spots }, uSpots2: { value: this.spots2 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 }, uPx: { value: 1 }, uBright: { value: 1 },
+      uniforms: { uSpots: { value: this.spots }, uSpots2: { value: this.spots2 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 }, uPx: { value: 1 }, uBright: { value: 1 }, uCres: { value: 0 },
         uImg: { value: null }, uImgOn: { value: 0 }, uImgK: { value: 0.234 }, uImgNorm: { value: 1 }, uPoleW: { value: new THREE.Vector3(0, 1, 0) } },
     });
     // panneau toujours tourné vers l'observateur, autour du disque : protubérances et couronne
@@ -364,6 +364,7 @@ export class SunRender {
     const hours = (D % 3650) * 24;
     U.uT.value = hours % 2000;
     U.uPx.value = pxR;
+    U.uCres.value = THREE.MathUtils.clamp((0.6 - sunVis) / 0.5, 0, 1);
     const H = this.halo.material.uniforms;
     H.uT.value = hours % 2000;
     H.uCorona.value = THREE.MathUtils.clamp(1 - (sunVis - 0.0005) / 0.004, 0, 1);

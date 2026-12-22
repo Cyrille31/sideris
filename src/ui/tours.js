@@ -99,13 +99,10 @@ export const TOURS = [
     sub: '12 août 2026 : d\'abord de loin (30 s par seconde), puis au plus près du Soleil (1 min par seconde)',
     show: { constLines: false, constNames: false, constArt: false, ground: true, planets: true, realSun: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
     steps: [
-      { look: 'Sun', time: '2026-08-12T17:34:00Z', until: '2026-08-12T17:58:00Z', speed: 30, text: 'Nous sommes à Saragosse, en Espagne, le soir du 12 août 2026. Le Soleil descend vers l\'horizon, à l\'ouest. À 19 h 34, heure locale, la Lune commence à passer devant lui. À l\'œil nu, on ne remarque encore rien : sans lunettes spéciales, il ne faut jamais regarder le Soleil.' },
-      { look: 'Sun', time: '2026-08-12T17:58:00Z', until: '2026-08-12T18:24:00Z', speed: 30, text: 'La Lune cache maintenant une grande partie du Soleil. Pourtant, le ciel reste clair très longtemps : même avec un dixième du disque, il fait encore jour. La lumière devient seulement plus froide, et l\'air se rafraîchit.' },
-      { look: 'Sun', time: '2026-08-12T18:24:00Z', until: '2026-08-12T18:36:00Z', speed: 30, text: 'Et soudain, la nuit tombe en quelques secondes. C\'est la totalité : les planètes et les étoiles brillantes apparaissent en plein jour. Puis la lumière revient, aussi brusquement qu\'elle était partie.' },
-      { zoom: 'Sun', wide: 2.7, time: '2026-08-12T17:50:00Z', until: '2026-08-12T18:26:00Z', speed: 60, text: 'Revivons la même éclipse, au plus près du Soleil. Le disque noir de la Lune avance, et recouvre les taches une à une. La Lune est quatre cents fois plus petite que le Soleil, mais aussi quatre cents fois plus proche : vus d\'ici, ils ont presque la même taille.' },
-      { zoom: 'Sun', wide: 4.2, time: '2026-08-12T18:26:00Z', until: '2026-08-12T18:33:00Z', speed: 60, text: 'Voici la totalité, à une minute par seconde : elle passe comme un éclair. Regardons-la de nouveau, au ralenti.' },
-      { zoom: 'Sun', wide: 4.2, time: '2026-08-12T18:28:40Z', until: '2026-08-12T18:30:14Z', speed: 3, text: 'La couronne solaire apparaît : une atmosphère de gaz à plus d\'un million de degrés, que l\'éclat du disque nous cache d\'habitude. Au bord de la Lune, ces petites flammes roses sont les protubérances, des nuages de gaz plus grands que la Terre.' },
-      { zoom: 'Sun', wide: 2.7, time: '2026-08-12T18:30:14Z', until: '2026-08-12T18:45:00Z', speed: 60, text: 'À Saragosse, la totalité dure un peu moins d\'une minute et demie. Un premier éclat de Soleil jaillit au bord de la Lune : c\'est l\'anneau de diamant. Le Soleil se couchera avant la fin de l\'éclipse.' },
+      { look: 'Sun', time: '2026-08-12T18:22:20Z', until: '2026-08-12T18:33:00Z', speed: 30, text: 'Saragosse, en Espagne, le soir du 12 août 2026. Tout près de l\'horizon, il ne reste du Soleil qu\'un croissant, qui s\'amenuise. Le ciel pourtant reste clair. Et soudain, la nuit tombe : c\'est la totalité. Puis la lumière revient, aussi brusquement.' },
+      { zoom: 'Sun', wide: 2.7, time: '2026-08-12T18:16:00Z', until: '2026-08-12T18:28:45Z', speed: 60, text: 'Revivons-la, au plus près du Soleil. La Lune, invisible, grignote le disque : on ne voit que le croissant, de plus en plus fin.' },
+      { zoom: 'Sun', wide: 4.2, time: '2026-08-12T18:28:45Z', until: '2026-08-12T18:30:24Z', speed: 3, text: 'La couronne solaire apparaît : une atmosphère de gaz à plus d\'un million de degrés, que l\'éclat du disque nous cache d\'habitude. Au bord de la Lune, ces petites flammes roses sont les protubérances, des nuages de gaz plus grands que la Terre.' },
+      { zoom: 'Sun', wide: 2.7, time: '2026-08-12T18:30:24Z', until: '2026-08-12T18:40:00Z', speed: 60, text: 'À Saragosse, la totalité dure un peu moins d\'une minute et demie. Un premier éclat jaillit au bord de la Lune : c\'est l\'anneau de diamant. Le Soleil se couchera avant la fin de l\'éclipse.' },
     ],
   },
   {
@@ -371,11 +368,11 @@ export class Tours {
     if (step.rise) { const r = this.earthrise(t0); app.simTime = r - 500e3; this.end = r + 400e3; }
     setState({ timeSpeed: step.speed, paused: false });
     this.turn = null;
-    app.bodies.labels.uniforms.uCatOn.value[2] = step.zoom ? 0 : 1; // pas de noms sur le disque
+    app.bodies.labels.uniforms.uCatOn.value[2] = step.zoom || step.look ? 0 : 1; // pas de noms sur le disque
     if (step.zoom) {
       const b = app.bodyTarget(step.zoom), ang = app.sky.bodies[step.zoom];
       if (this.heldWide !== step.wide || !app.heldObject()) { app.holdObject({ ...b, fit: () => ang.angRadius * 2 * step.wide }, true); this.heldWide = step.wide; }
-      if (!state.stereo) { app.trackGoal = { x: 0, y: window.innerHeight > window.innerWidth ? -0.22 : -0.1 }; app.trackCenter = true; } // sous le panneau de texte
+      if (!state.stereo) { app.trackGoal = window.innerHeight > window.innerWidth ? { x: 0, y: -0.22 } : { x: 0.55, y: 0 }; app.trackCenter = true; } // sous le panneau de texte
       return;
     }
     this.heldWide = null;
@@ -383,10 +380,14 @@ export class Tours {
     app.lockZoom0 = null; app.manualZoom = app.zoomTarget = state.stereo || state.sensors2d ? 1 : step.zoomK || 1;
     const free = state.stereo || state.sensors2d; // la tête ou le téléphone oriente la vue : une flèche indique où regarder
     if (step.look) {
+      // Soleil d'environ 3,6 mm sur l'écran (2,8 mm à 100 %)
+      if (!state.stereo) app.manualZoom = app.zoomTarget = app.zoomUnit() * 1.3;
       if (free) { if (!app.target) app.setTarget(app.bodyTarget(step.look)); return; }
       const obs = new A.Observer(state.lat, state.lon, 0), d = new Date((t0 + this.end) / 2);
       const e = A.Equator(step.look, d, obs, true, true), z = A.Horizon(d, obs, e.ra, e.dec, 'normal');
-      this.turn = { yaw: -z.azimuth * Math.PI / 180, pitch: 0.17 };
+      // horizon presque en bas de l'écran, juste au-dessus des boutons, en gardant le Soleil dans la vue
+      const H = window.innerHeight, wideScr = window.innerWidth > H, tv = Math.tan(app.baseFov() * Math.PI / 360) / app.manualZoom, low = 1 - 2 * Math.min(125, H * 0.17) / H;
+      this.turn = { keep: true, yaw: -z.azimuth * Math.PI / 180 + (wideScr ? Math.atan(0.55 * tv * window.innerWidth / H) : 0), pitch: Math.max(Math.atan(low * tv), (z.altitude + 1) * Math.PI / 180 - Math.atan(0.8 * tv)) };
     } else if (step.view) {
       if (free) { app.setTarget(step.view === 'back' ? app.bodyTarget(app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon') : null); return; }
       this.turn = step.view === 'back' ? { body: app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon' } : { yaw: 0, pitch: step.pitch || 0 };
@@ -418,7 +419,7 @@ export class Tours {
       const dy = Math.atan2(Math.sin(this.turn.yaw - m.yaw), Math.cos(this.turn.yaw - m.yaw)), dp = this.turn.pitch - m.pitch;
       const dt = Math.min(0.1, (performance.now() - (this.turnT || 0)) / 1000), k = 1 - Math.exp(-dt * 2.5);
       this.turnT = performance.now(); m.yaw += dy * k; m.pitch += dp * k;
-      if (!B && Math.abs(dy) + Math.abs(dp) < 0.004) this.turn = null;
+      if (!B && !this.turn.keep && Math.abs(dy) + Math.abs(dp) < 0.004) this.turn = null;
     }
     const now = performance.now();
     if (now - (this.infoT || 0) > 250) {

@@ -1,7 +1,7 @@
 // Soleil, Lune, Terre, planètes et satellites galiléens.
 import * as THREE from 'three';
 import { bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js';
-import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL } from './common.js';
+import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 import { SunRender } from './sun.js';
 
@@ -20,7 +20,7 @@ export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...SATS];
 const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
   void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vLoc = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
   gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`;
-const planetFS = `
+const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
   uniform float uEclOn; uniform vec3 uShAxis; uniform vec3 uMoonGeo; uniform vec3 uShK;
@@ -94,6 +94,8 @@ const planetFS = `
       float rim = pow(1.0 - max(dot(normalize(vN), v), 0.0), 3.0);
       col += vec3(0.3, 0.55, 1.0) * rim * uAtmoRim * smoothstep(-0.2, 0.3, dot(normalize(vN), normalize(uLight)));
     }
+    // l'air éclairé est devant l'astre : son côté sombre se fond dans le ciel (Lune noire seulement si le ciel l'est)
+    col += skyColor(normalize(vW - cameraPosition)) * mix(0.15, 1.0, smoothstep(0.0, 0.003, uSunVis)); // totalité : disque noir
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -113,6 +115,7 @@ export class Bodies {
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
+      Object.assign(u, skyUniforms);
       const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: planetVS, fragmentShader: planetFS, transparent: true, depthTest: true, depthWrite: true });
       const m = new THREE.Mesh(sphere, mat);
       m.renderOrder = MOON_OF[name] ? 7.2 : 7;
@@ -257,9 +260,12 @@ export class Bodies {
         this.sunHalo.material.uniforms.uPoleW.value.copy(this.sunR.poleWorld);
         // protubérances : visibles quand le disque est assez grand (sinon noyées dans l'éblouissement)
         this.sunHalo.visible = diskPxS > 40 || vis < 0.01;
-        this.sunHalo.material.uniforms.uProm.value = Math.min(1, Math.max(0, (diskPxS - 40) / 160) + (vis < 0.01 ? 1 : 0));
+        this.sunHalo.material.uniforms.uProm.value = Math.min(1, Math.max(0, (diskPxS - 40) / 160) + (vis < 0.01 ? 1 : 0))
+          * (vis > 0.999 ? 1 : Math.min(1, Math.max(0, (0.004 - vis) / 0.003))); // éclipse partielle : noyées dans l'éclat du croissant
         // éblouissement : réduit quand on zoome (sinon il fait un rond au centre du disque) et pendant une éclipse
         this.glareK = Math.max(0, 1 - (diskPxS - 30) / 150) * Math.min(1, Math.sqrt(vis) * 1.2);
+        // éclipse partielle : éblouissement réduit pour laisser voir le croissant
+        if (vis < 0.999 && diskPxS > 10) this.glareK = Math.max(this.glareK * (1 - 0.88 * Math.min(1, (1 - vis) / 0.15)), diskPxS < 120 ? 0.12 * Math.min(1, vis / 0.002) : 0); // le dernier éclat reste visible
       } else {
         const m = new THREE.Matrix4();
         bodyOrientation(MOON_OF[name] || name, sky.time, m);
