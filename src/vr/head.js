@@ -287,7 +287,21 @@ export class HeadTracker {
   }
 
   // fait correspondre la direction actuelle du regard avec l'azimut donné (radians, 0 = nord)
+  // « le nord au nord » : on oublie les glissements au doigt et les calages, la boussole refait foi ;
+  // sans capteurs, la vue se tourne vers le nord
+  trueNorth() {
+    this.yawOffset = 0; this.fling = null;
+    if (this.sensor && this.hasRel && this.useSensors !== false) this.northOffset = null; else this.mouse.yaw = 0;
+  }
+  // passage des capteurs au doigt : on garde la vue affichée
+  takeOver(q) {
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    this.mouse.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(f.y, -1, 1)), -1.55, 1.55);
+    if (Math.hypot(f.x, f.z) > 0.02) this.mouse.yaw = Math.atan2(-f.x, -f.z);
+    this.yawOffset = 0; this.fling = null;
+  }
   alignYawTo(azimuthTarget = 0) {
+    if (!(this.sensor && this.hasRel && this.useSensors !== false)) { this.mouse.yaw = -azimuthTarget; this.yawOffset = 0; return; }
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.quaternion);
     const cur = Math.atan2(f.x, -f.z);
     this.yawOffset += cur - azimuthTarget;

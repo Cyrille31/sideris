@@ -1,5 +1,7 @@
 // Balades sidérales : visites guidées et racontées du ciel. À chaque étape, la vue va sur une
 // constellation, une étoile ou un objet, le cadre, et le texte s'affiche (et peut être lu à voix haute).
+import * as A from 'astronomy-engine';
+import { Apollo8 } from '../sky/ship.js';
 import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
 
@@ -89,6 +91,40 @@ export const TOURS = [
       { t: 'Capricorne', k: 'const', text: 'Le Capricorne, une chèvre à queue de poisson : le dieu Pan, surpris par le monstre Typhon, sauta dans le Nil et sa moitié immergée devint poisson. Il y a deux mille ans, le Soleil y était au solstice d\'hiver, d\'où le nom du tropique du Capricorne.' },
       { t: 'Verseau', k: 'const', text: 'Le Verseau, l\'échanson Ganymède qui verse l\'eau de sa cruche. Il règne sur une région du ciel pleine de constellations aquatiques : Poissons, Baleine, Capricorne… Le flot de sa cruche coule jusqu\'à Fomalhaut, la bouche du Poisson austral.' },
       { t: 'Poissons', k: 'const', text: 'Les Poissons : Aphrodite et son fils Éros, changés en poissons pour fuir Typhon, et attachés par une corde pour ne pas se perdre. C\'est aujourd\'hui dans les Poissons que le Soleil se trouve à l\'équinoxe de printemps : avec la lente précession de l\'axe de la Terre, ce point glisse vers le Verseau, où il entrera vers l\'an 2600.' },
+    ],
+  },
+  {
+    // étapes à horaire : time (début), until (fin : la balade attend cet instant), speed (secondes par seconde)
+    id: 'eclipse', title: 'L\'éclipse totale de 2026 à Saragosse', icon: '🌑', timed: true, place: { lat: 41.6488, lon: -0.8891, placeName: 'Saragosse' },
+    sub: '12 août 2026 : d\'abord de loin (30 s par seconde), puis au plus près du Soleil (1 min par seconde)',
+    show: { constLines: false, constNames: false, constArt: false, ground: true, planets: true, realSun: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
+    steps: [
+      { look: 'Sun', time: '2026-08-12T17:34:00Z', until: '2026-08-12T17:58:00Z', speed: 30, text: 'Nous sommes à Saragosse, en Espagne, le soir du 12 août 2026. Le Soleil descend vers l\'horizon, à l\'ouest. À 19 h 34, heure locale, la Lune commence à passer devant lui. À l\'œil nu, on ne remarque encore rien : sans lunettes spéciales, il ne faut jamais regarder le Soleil.' },
+      { look: 'Sun', time: '2026-08-12T17:58:00Z', until: '2026-08-12T18:24:00Z', speed: 30, text: 'La Lune cache maintenant une grande partie du Soleil. Pourtant, le ciel reste clair très longtemps : même avec un dixième du disque, il fait encore jour. La lumière devient seulement plus froide, et l\'air se rafraîchit.' },
+      { look: 'Sun', time: '2026-08-12T18:24:00Z', until: '2026-08-12T18:36:00Z', speed: 30, text: 'Et soudain, la nuit tombe en quelques secondes. C\'est la totalité : les planètes et les étoiles brillantes apparaissent en plein jour. Puis la lumière revient, aussi brusquement qu\'elle était partie.' },
+      { zoom: 'Sun', wide: 2.7, time: '2026-08-12T17:50:00Z', until: '2026-08-12T18:26:00Z', speed: 60, text: 'Revivons la même éclipse, au plus près du Soleil. Le disque noir de la Lune avance, et recouvre les taches une à une. La Lune est quatre cents fois plus petite que le Soleil, mais aussi quatre cents fois plus proche : vus d\'ici, ils ont presque la même taille.' },
+      { zoom: 'Sun', wide: 4.2, time: '2026-08-12T18:26:00Z', until: '2026-08-12T18:33:00Z', speed: 60, text: 'Voici la totalité, à une minute par seconde : elle passe comme un éclair. Regardons-la de nouveau, au ralenti.' },
+      { zoom: 'Sun', wide: 4.2, time: '2026-08-12T18:28:40Z', until: '2026-08-12T18:30:14Z', speed: 3, text: 'La couronne solaire apparaît : une atmosphère de gaz à plus d\'un million de degrés, que l\'éclat du disque nous cache d\'habitude. Au bord de la Lune, ces petites flammes roses sont les protubérances, des nuages de gaz plus grands que la Terre.' },
+      { zoom: 'Sun', wide: 2.7, time: '2026-08-12T18:30:14Z', until: '2026-08-12T18:45:00Z', speed: 60, text: 'À Saragosse, la totalité dure un peu moins d\'une minute et demie. Un premier éclat de Soleil jaillit au bord de la Lune : c\'est l\'anneau de diamant. Le Soleil se couchera avant la fin de l\'éclipse.' },
+    ],
+  },
+  {
+    id: 'apollo8', title: 'Apollo 8 : le premier voyage vers la Lune', icon: '🚀', timed: true, ship: true,
+    sub: 'Décembre 1968, vu de la fusée : devant vous, là où elle va ; derrière vous, d\'où elle vient',
+    show: { constLines: false, constNames: false, constArt: false, planets: true, realSun: false, gridAz: false, gridEq: false, aurora: false, placeName: 'Apollo 8' },
+    steps: [
+      { view: 'front', time: '1968-12-21T14:20:00Z', until: '1968-12-21T14:55:00Z', speed: 60, text: '21 décembre 1968. Frank Borman, Jim Lovell et Bill Anders ont décollé de Floride il y a une heure et demie, au sommet d\'une fusée Saturn 5. Les voici en orbite, à 185 kilomètres au-dessus de la Terre. Devant vous, la direction du vol. Sous vous, la Terre défile.' },
+      { view: 'front', time: '1968-12-21T15:41:00Z', until: '1968-12-21T16:00:00Z', speed: 40, text: 'Le troisième étage se rallume pendant cinq minutes. La vitesse passe de 28 000 à près de 39 000 kilomètres par heure. Pour la première fois, des êtres humains quittent l\'orbite de la Terre.' },
+      { view: 'back', time: '1968-12-21T16:05:00Z', until: '1968-12-21T19:30:00Z', speed: 400, text: 'Retournez-vous : voici d\'où nous venons. La Terre rapetisse, et bientôt elle tient tout entière dans le regard. Personne ne l\'avait encore jamais vue ainsi de ses propres yeux.' },
+      { view: 'front', time: '1968-12-21T19:30:00Z', until: '1968-12-24T03:00:00Z', speed: 5000, text: 'Devant, la Lune. Le voyage dure presque trois jours, moteurs éteints : accélérons le temps. La Terre retient le vaisseau, qui ralentit peu à peu, jusqu\'à moins de 4 000 kilomètres par heure. Puis l\'attraction de la Lune l\'emporte, et il accélère de nouveau.' },
+      { view: 'front', time: '1968-12-24T03:00:00Z', until: '1968-12-24T09:15:00Z', speed: 700, text: 'La Lune grandit. En réalité, les trois hommes la voyaient à peine : leur vaisseau volait dans une autre position, et elle se perdait dans la lumière du Soleil. Il faut maintenant passer derrière elle, à une centaine de kilomètres à peine de sa surface.' },
+      { view: 'front', time: '1968-12-24T09:15:00Z', until: '1968-12-24T10:15:00Z', speed: 90, text: 'Derrière la Lune, plus aucune radio. Seul, le vaisseau allume son moteur pendant quatre minutes pour freiner. Sur Terre, on attend en silence. S\'il réapparaît à l\'heure prévue, c\'est qu\'il est en orbite. Et il réapparaît.' },
+      { view: 'front', time: '1968-12-24T12:00:00Z', until: '1968-12-24T13:00:00Z', speed: 120, text: 'Dix tours de la Lune, deux heures par tour. Des cratères à perte de vue, et la face cachée, que nul n\'avait jamais vue de ses yeux. Jim Lovell la décrit grise, sans couleur, comme du plâtre ou du sable de plage.' },
+      { view: 'front', rise: true, zoomK: 2.4, pitch: -0.13, time: '1968-12-24T16:20:00Z', speed: 20, text: 'Regardez l\'horizon, droit devant. Au quatrième tour, la Terre se lève au-dessus de la Lune. Bill Anders attrape un appareil photo : ce lever de Terre deviendra l\'une des images les plus célèbres du siècle. Venus explorer la Lune, ils ont découvert la Terre.' },
+      { view: 'front', time: '1968-12-25T02:00:00Z', until: '1968-12-25T02:40:00Z', speed: 60, text: 'La veille de Noël, en direct à la télévision, l\'équipage lit les premières lignes de la Genèse, pendant que le paysage lunaire défile. C\'est l\'une des émissions les plus regardées de son temps.' },
+      { view: 'back', time: '1968-12-25T06:08:00Z', until: '1968-12-25T09:30:00Z', speed: 350, text: 'Nouvel allumage, encore une fois derrière la Lune : il faut absolument que le moteur démarre pour rentrer. À la sortie, Jim Lovell annonce à la Terre que le père Noël existe. Derrière nous, la Lune s\'éloigne.' },
+      { view: 'front', time: '1968-12-25T09:30:00Z', until: '1968-12-27T09:00:00Z', speed: 5000, text: 'Devant, la Terre, une petite bille bleue dans le noir. Deux jours et demi de chute libre, de plus en plus vite, pour viser une fine couche d\'atmosphère. Trop haut, on rebondit vers l\'espace. Trop bas, on brûle.' },
+      { view: 'front', time: '1968-12-27T09:00:00Z', until: '1968-12-27T15:38:00Z', speed: 800, text: 'Le vaisseau entre dans l\'atmosphère à près de 40 000 kilomètres par heure, et se pose dans l\'océan Pacifique le 27 décembre, à 15 h 51, temps universel. Sept mois plus tard, Apollo 11 se posera sur la Lune.' },
     ],
   },
   {
@@ -189,6 +225,8 @@ export class Tours {
     this.timer = null;
     this.el = null;
     this.narrator = new Narrator();
+    // étape à horaire : on attend aussi que le temps simulé soit arrivé à la fin de la scène
+    this.adv = () => { if (this.end) this.timer = setTimeout(this.adv, 400); else this.next(); };
   }
 
   find(step) {
@@ -209,7 +247,7 @@ export class Tours {
     const el = document.createElement('div');
     el.id = 'tourBox';
     el.innerHTML = `<div class="tourHead"><b id="tourTitle"></b><span id="tourStep"></span><button id="tourX" title="Arrêter la balade">✕</button></div>
-      <div id="tourText"></div>
+      <div id="tourInfo"></div><div id="tourText"></div>
       <div class="tourBtns"><button id="tourPrev">◀</button><button id="tourPlay">⏸</button><button id="tourNext">▶</button>
         <label><input type="checkbox" id="tourVoice"> 🔊 Lire</label><button id="tourTest" title="Tester la voix">Tester</button></div>
       <div id="tourDiag"></div>`;
@@ -248,15 +286,30 @@ export class Tours {
     if (!tour) return false;
     if (this.tour) this.stop(true);
     const app = this.app;
+    if (tour.timed) {
+      // balade à horaire : on part de la Terre ; date, vitesse, lieu et vue sont rétablis à la fin
+      if (state.mode === 'moon') { app.switchMode('earth').then(() => { this.start(id); if (this.keep) this.keep.moon = true; }); return true; }
+      if (tour.ship && !this.ship) {
+        app.showToast && app.showToast('Apollo 8 : calcul de la trajectoire…', 2500);
+        new Apollo8().load(app.base).then((s) => { this.ship = s; this.start(id); }).catch((e) => app.showToast && app.showToast(`Balade indisponible : ${e.message}`, 4000));
+        return true;
+      }
+      app.releaseHold(true); app.setTarget && app.setTarget(null); app.timeAnim = null;
+      const real = !state.paused && state.timeSpeed === 1;
+      this.keep = { sim: app.simTime, off: real ? app.simTime - Date.now() : null, yaw: app.head.mouse.yaw, pitch: app.head.mouse.pitch, yo: app.head.yawOffset, zoom: app.manualZoom };
+    }
     this.tour = tour;
     // tracés, noms et dessins des constellations pendant la balade (rétablis à la fin)
     const west = !tour.cultures;
-    const set = { constLines: west, constNames: west, constArt: west, ...(tour.show || {}) };
+    const set = { constLines: west, constNames: west, constArt: west, ...(tour.place || {}), ...(tour.show || {}) };
     this.saved = {}; for (const k in set) this.saved[k] = state[k];
+    if (tour.timed) { this.saved.timeSpeed = state.timeSpeed; this.saved.paused = state.paused; }
+    try { localStorage.setItem('sideris.tourSaved', JSON.stringify(this.saved)); } catch (e) { /* ignore */ } // page fermée en pleine balade
     setState(set);
+    if (tour.ship) { app.simTime = Date.parse(tour.steps[0].time); app.setShip(this.ship); if (state.stereo || state.sensors2d) app.head.alignYawTo(0); }
     app.lockZoom0 = null;
     // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
-    if (state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
+    if (!tour.timed && state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
       const msg = app.goTime('night');
       if (app.timeAnim) { app.simTime = app.timeAnim.to; app.timeAnim = null; }
       this.nightMsg = msg;
@@ -279,11 +332,13 @@ export class Tours {
     if (!tour) return;
     i = Math.max(0, Math.min(tour.steps.length - 1, i));
     this.i = i; this.paused = false;
+    this.el.querySelector('#tourInfo').textContent = '';
     const step = tour.steps[i];
     const app = this.app;
-    const t = this.find(step);
+    const t = tour.timed ? null : this.find(step);
     clearTimeout(this.timer);
     let note = '';
+    if (tour.timed) this.enter(step);
     if (app.cultures) app.cultures.focus(step.k === 'cul' ? app.cultures.get(step.t) : null);
     if (t) {
       app.setTarget && app.setTarget(null);
@@ -301,9 +356,79 @@ export class Tours {
     this.el.querySelector('#tourNext').textContent = i === tour.steps.length - 1 ? '✔' : '▶';
     this.syncBox();
     // casque : le panneau HTML n'est pas visible dans les deux yeux, le texte s'affiche dans le ciel
-    if (state.stereo && app.showToast) app.showToast(`${tour.icon} ${i + 1}/${tour.steps.length} · ${step.text}`, Math.max(9000, step.text.length * 70));
+    if (state.stereo && app.showToast) app.showToast(`${tour.icon} ${i + 1}/${tour.steps.length} · ${step.text}`, step.rise ? 18000 : Math.max(9000, step.text.length * 70)); // (lever de Terre : texte effacé avant qu'elle apparaisse)
     this.speak(step.text);
     this.schedule();
+  }
+
+  // étape à horaire : date, vitesse, direction de la vue
+  enter(step) {
+    const app = this.app, t0 = Date.parse(step.time);
+    // étape enchaînée : le temps continue sans saut
+    if (!(app.simTime >= t0 - 1000 && app.simTime < t0 + 180e3)) app.simTime = t0;
+    app.timeAnim = null;
+    this.end = step.until ? Date.parse(step.until) : null;
+    if (step.rise) { const r = this.earthrise(t0); app.simTime = r - 500e3; this.end = r + 400e3; }
+    setState({ timeSpeed: step.speed, paused: false });
+    this.turn = null;
+    app.bodies.labels.uniforms.uCatOn.value[2] = step.zoom ? 0 : 1; // pas de noms sur le disque
+    if (step.zoom) {
+      const b = app.bodyTarget(step.zoom), ang = app.sky.bodies[step.zoom];
+      if (this.heldWide !== step.wide || !app.heldObject()) { app.holdObject({ ...b, fit: () => ang.angRadius * 2 * step.wide }, true); this.heldWide = step.wide; }
+      if (!state.stereo) { app.trackGoal = { x: 0, y: window.innerHeight > window.innerWidth ? -0.22 : -0.1 }; app.trackCenter = true; } // sous le panneau de texte
+      return;
+    }
+    this.heldWide = null;
+    if (app.heldObject()) app.releaseHold(true);
+    app.lockZoom0 = null; app.manualZoom = app.zoomTarget = state.stereo || state.sensors2d ? 1 : step.zoomK || 1;
+    const free = state.stereo || state.sensors2d; // la tête ou le téléphone oriente la vue : une flèche indique où regarder
+    if (step.look) {
+      if (free) { if (!app.target) app.setTarget(app.bodyTarget(step.look)); return; }
+      const obs = new A.Observer(state.lat, state.lon, 0), d = new Date((t0 + this.end) / 2);
+      const e = A.Equator(step.look, d, obs, true, true), z = A.Horizon(d, obs, e.ra, e.dec, 'normal');
+      this.turn = { yaw: -z.azimuth * Math.PI / 180, pitch: 0.17 };
+    } else if (step.view) {
+      if (free) { app.setTarget(step.view === 'back' ? app.bodyTarget(app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon') : null); return; }
+      this.turn = step.view === 'back' ? { body: app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon' } : { yaw: 0, pitch: step.pitch || 0 };
+    }
+  }
+
+  // instant où la Terre passe l'horizon de la Lune, vue du vaisseau, après t (ms)
+  earthrise(t) {
+    let was = null;
+    for (let k = 0; k < 150; k++) {
+      const d = new Date(t + k * 60e3), o = this.ship.at(d).observerEqj, m = A.GeoMoon(d);
+      const v = [m.x - o.x, m.y - o.y, m.z - o.z], L = Math.hypot(...v), E = Math.hypot(o.x, o.y, o.z);
+      const c = -(v[0] * o.x + v[1] * o.y + v[2] * o.z) / (L * E), hid = Math.acos(c) < Math.asin(1737.4 / 149597870.7 / L);
+      if (was && !hid) return d.getTime();
+      was = hid;
+    }
+    return t;
+  }
+
+  // à chaque image : fin de l'étape à horaire, rotation douce de la vue, distances
+  tick() {
+    const app = this.app;
+    if (!this.tour || !this.tour.timed) return;
+    if (this.end && app.simTime >= this.end) { this.end = null; if (state.timeSpeed !== 1 && this.playing) setState({ timeSpeed: this.tour.ship ? 10 : 1 }); }
+    if (this.turn && app.manual2d) {
+      const m = app.head.mouse, B = this.turn.body && app.sky.bodies[this.turn.body];
+      // « retournez-vous » : la vue vise l'astre et le suit, jusqu'à ce qu'on fasse glisser le ciel
+      if (B) { const d = app.sky.localToWorldDir(B.local); this.turn.yaw = Math.atan2(-d.x, -d.z); this.turn.pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, d.y))) + 0.12)); }
+      const dy = Math.atan2(Math.sin(this.turn.yaw - m.yaw), Math.cos(this.turn.yaw - m.yaw)), dp = this.turn.pitch - m.pitch;
+      const dt = Math.min(0.1, (performance.now() - (this.turnT || 0)) / 1000), k = 1 - Math.exp(-dt * 2.5);
+      this.turnT = performance.now(); m.yaw += dy * k; m.pitch += dp * k;
+      if (!B && Math.abs(dy) + Math.abs(dp) < 0.004) this.turn = null;
+    }
+    const now = performance.now();
+    if (now - (this.infoT || 0) > 250) {
+      this.infoT = now;
+      const el = this.el && this.el.querySelector('#tourInfo'); if (!el) return;
+      const d = new Date(app.simTime), p = (n) => String(n).padStart(2, '0'), km = (x) => `${Math.max(0, Math.round(x < 2000 ? x : x / 100) * (x < 2000 ? 1 : 100)).toLocaleString('fr-FR')} km`;
+      const i = this.tour.ship && this.ship.info;
+      el.textContent = i ? `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC · Terre ${km(i.earth)} · Lune ${km(i.moon)} · ×${state.timeSpeed}`
+        : `Heure de Saragosse : ${p((d.getUTCHours() + 2) % 24)}:${p(d.getUTCMinutes())} · Soleil visible à ${Math.round((app.sky.sunVis ?? 1) * 100)} % · ×${state.timeSpeed}`;
+    }
   }
 
   // panneau HTML : caché en mode casque
@@ -327,9 +452,9 @@ export class Tours {
     if (!this.playing || !this.tour) return;
     const text = this.tour.steps[this.i].text;
     // (sécurité si la lecture ne se termine jamais)
-    if (this.speaking && !afterSpeech) { this.timer = setTimeout(() => this.next(), 30000 + text.length * 120); return; }
+    if (this.speaking && !afterSpeech) { this.timer = setTimeout(this.adv, 30000 + text.length * 120); return; }
     const ms = afterSpeech ? 3000 : (this.voiceOn() ? 15000 + text.length * 80 : 5000 + text.length * 55);
-    this.timer = setTimeout(() => this.next(), ms);
+    this.timer = setTimeout(this.adv, ms);
   }
 
   // (son coupé ou volume nul : sur Android la phrase « muette » se termine aussitôt et la balade défilerait ;
@@ -352,7 +477,7 @@ export class Tours {
         this.speaking = false;
         if (v && v.resumeMic) v.resumeMic();
         // lecture ratée : on laisse quand même le temps de lire le texte à l'écran
-        if (!ok) { clearTimeout(this.timer); const ms = Math.max(0, 5000 + text.length * 55 - (performance.now() - t0)); if (this.playing && this.tour) this.timer = setTimeout(() => this.next(), ms); return; }
+        if (!ok) { clearTimeout(this.timer); const ms = Math.max(0, 5000 + text.length * 55 - (performance.now() - t0)); if (this.playing && this.tour) this.timer = setTimeout(this.adv, ms); return; }
         this.schedule(true);
       }, (msg) => { this.app.showToast && this.app.showToast(`Voix du conteur indisponible (${msg}) : voix du téléphone`, 4000); });
     };
@@ -362,7 +487,7 @@ export class Tours {
   }
 
   // pause : le conteur se tait (le micro du téléphone revient alors s'il était coupé) ; reprise : l'étape est relue
-  pause() { if (!this.tour) return; this.hush(); this.setPlaying(false); this.paused = true; }
+  pause() { if (!this.tour) return; if (this.tour.timed) setState({ paused: true }); this.hush(); this.setPlaying(false); this.paused = true; }
   resume() { if (!this.tour) return; this.paused = false; this.setPlaying(true, true); this.go(this.i); }
   hush() {
     this.narrator.stop();
@@ -377,8 +502,20 @@ export class Tours {
     this.tour = null;
     if (this.el) this.el.style.display = 'none';
     if (this.saved) { setState(this.saved); this.saved = null; }
+    try { localStorage.removeItem('sideris.tourSaved'); } catch (e) { /* ignore */ }
     if (this.app.cultures) this.app.cultures.hide();
     this.app.releaseHold();
+    const K = this.keep;
+    if (K) {
+      const app = this.app; this.keep = null; this.end = null; this.turn = null; this.heldWide = null;
+      app.bodies.labels.uniforms.uCatOn.value[2] = 1;
+      app.setTarget(null); app.timeAnim = null;
+      app.simTime = K.off != null ? Date.now() + K.off : K.sim;
+      app.lockZoom0 = null; app.manualZoom = app.zoomTarget = K.zoom;
+      app.head.mouse.yaw = K.yaw; app.head.mouse.pitch = K.pitch; app.head.yawOffset = K.yo;
+      app.setShip(null);
+      if (K.moon) app.switchMode('moon');
+    }
     if (!silent && this.app.showToast) this.app.showToast('Fin de la balade', 2000);
   }
 }

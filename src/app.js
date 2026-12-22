@@ -37,7 +37,7 @@ const D2R = Math.PI / 180;
 
 export class App {
   constructor(canvas) {
-    this.canvas = canvas;
+    this.canvas = canvas; this.base = BASE;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     // économie d'énergie : moins de pixels calculés (l'écran du S23 a une densité de 3)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.eco ? 1.5 : 2));
@@ -110,7 +110,7 @@ export class App {
       this.clampTrackNdc();
       return true;
     };
-    this.head.onDragStart = () => { this.fly = null; this.followSky = false; };
+    this.head.onDragStart = () => { if (this.tours) this.tours.turn = null; this.fly = null; this.followSky = false; };
   }
 
   // objet verrouillé (2D) : le zoom au doigt ou à la molette se fait autour du point visé, et l'objet
@@ -234,7 +234,7 @@ export class App {
     const bodies = this._bodyDirs || (this._bodyDirs = new Map());
     // (à partir du zoom ×4, ou dès qu'un objet recherché est atteint : il reste au centre si l'on zoome ensuite)
     // curseur de temps : le sol reste immobile (le ciel tourne autour des pôles), sauf si un objet est verrouillé
-    const on = this.manual2d && !this.fly && !this.track && (this.cursorTime ? this.followSky : (this.zoom >= 4 || this.followSky)) && this.prevCelQ;
+    const on = !this.ship && this.manual2d && !this.fly && !this.track && (this.cursorTime ? this.followSky : (this.zoom >= 4 || this.followSky)) && this.prevCelQ;
     if (on) {
       const m = this.head.mouse;
       const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ'));
@@ -253,6 +253,14 @@ export class App {
     }
     this.prevCelQ = (this.prevCelQ || new THREE.Quaternion()).copy(cur);
     for (const [key, b] of Object.entries(this.sky.bodies)) bodies.set(key, (bodies.get(key) || new THREE.Vector3()).copy(this.sky.localToWorldDir(b.local)));
+  }
+
+  // vue depuis un vaisseau (balade Apollo 8), ou retour sur Terre (null)
+  setShip(ship) {
+    if (this.ship === ship) return;
+    this.ship = ship; this.bodies.setShip(!!ship); this.issRange = null;
+    this.fly = null; this.followSky = false; this.frameLock = null; this.prevCelQ = null; this._bodyDirs = null;
+    this.applyState();
   }
 
   // efface le menu du casque (il ne réapparaît qu'après avoir relevé la tête)
@@ -420,7 +428,7 @@ export class App {
     if (this.renderer.getPixelRatio() !== pr) { this.renderer.setPixelRatio(pr); this.resize(); }
     const moon = state.mode === 'moon';
     // sol et relief s'affichent indépendamment (même transparence pour les deux)
-    this._groundOn = !moon && (state.ground || state.hills !== false);
+    this._groundOn = !moon && !this.ship && (state.ground || state.hills !== false);
     this.earthGround.group.visible = this._groundOn && !this.heldObject();
     this.earthGround.disk.visible = !!state.ground;
     const hills = state.hills !== false;
@@ -441,7 +449,7 @@ export class App {
     if (!this.fades) { this.fades = {}; for (const k in this.fadeTarget) this.fades[k] = this.fadeTarget[k] ? 1 : 0; this.updateFades(0); }
     if (this.stars.relief !== state.relief) this.stars.setRelief(state.relief);
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
-    skyUniforms.uAtmo.value = !moon && state.atmosphere ? 1 : 0;
+    skyUniforms.uAtmo.value = !moon && !this.ship && state.atmosphere ? 1 : 0;
     this.menu && this.menu.build();
   }
 
@@ -461,7 +469,7 @@ export class App {
 
   // le sol cache-t-il ce qui est sous l'horizon ?
   // (objet verrouillé ou zoomé : le sol est retiré pendant ce temps, l'objet reste visible même sous l'horizon)
-  groundHides() { return state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6 && !this.heldObject()); }
+  groundHides() { return !this.ship && (state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6 && !this.heldObject())); }
 
   // fondu de 2 secondes pour les éléments qu'on affiche ou masque
   updateFades(dt) {
@@ -743,7 +751,8 @@ export class App {
   // (qui n'en a pas toujours), on retrouve l'objet de la recherche au même endroit du ciel
   // constellation : taille angulaire de l'ensemble de ses tracés (pour la voir en entier)
   consFit(c) {
-    if (c._fit) return c._fit;
+    if (c._fit && c._fitEpoch === this.stars.epoch) return c._fit;
+    c._fitEpoch = this.stars.epoch; // (mouvement propre : à refaire à une autre époque)
     const st = this.stars, ds = [];
     for (const l of c.lines || []) for (const hp of l) { const i = st.hipIndex.get(hp); if (i !== undefined) ds.push(st.dir(i).clone()); }
     if (!ds.length) return null;
@@ -1035,7 +1044,7 @@ export class App {
     const site = this.site();
     // au-delà d'un jour par seconde, le ciel est figé par rapport aux étoiles lointaines :
     // seuls le Soleil, la Lune et les planètes se déplacent
-    const fast = !state.paused && Math.abs(state.timeSpeed) >= 86400;
+    const fast = !this.ship && !state.paused && Math.abs(state.timeSpeed) >= 86400;
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
     // mouvement propre des étoiles : visible sur des siècles (les dessins des constellations restent fixes)
@@ -1043,6 +1052,7 @@ export class App {
     if (Math.abs(years - this.stars.epoch) > 5) this.stars.setEpoch(Math.abs(years) < 5 ? 0 : years);
     if (!this.frameLock || !this.sky.toWorldFn) this.sky.update(date, state.mode, site);
     else this.sky.update(date, state.mode, site, this.frameLock);
+    if (this.ship) this.sky.update(date, 'earth', site, null, this.ship);
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     this.celestial.matrix.copy(this.sky.celestialMatrix);
     // grille équatoriale de la date : précession (et nutation) depuis J2000 — le pôle céleste se déplace
@@ -1131,7 +1141,13 @@ export class App {
     // suivi par la caméra (ARCore) : orientation et position réelles de la tête
     this.head.externalQ = xr && xr.active ? (rollQ ? xr.quat.clone().multiply(rollQ.clone().invert()) : xr.quat) : null;
     this.head.camTracking = !!(xr && xr.active && xr.tracking);
-    this.head.useSensors = state.stereo || state.sensors2d;
+    {
+      const was = this.head.useSensors;
+      this.head.useSensors = state.stereo || state.sensors2d;
+      // doigt -> capteurs : le nord revient au nord (dans le vaisseau : l'avant devant soi) ; capteurs -> doigt : même vue
+      if (was === false && this.head.useSensors) { if (this.ship) this.head.alignYawTo(0); else this.head.trueNorth(); }
+      else if (was && !this.head.useSensors) this.head.takeOver(this.qView);
+    }
     this.head.touchLook = !state.stereo;
     this.head.fovRad = (this.baseFov() * D2R) / this.zoom;
     const qHead = this.head.update(dt).clone();
@@ -1155,8 +1171,8 @@ export class App {
     if (xrT) skyUniforms.uPx.value = xrScale;
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
-    this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt });
-    if (!moonMode) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
+    this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
+    if (!moonMode && !this.ship) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
@@ -1173,9 +1189,9 @@ export class App {
     {
       const dtSim = (this.simTime - (this._auroraSim ?? this.simTime)) / 1000;
       this._auroraSim = this.simTime;
-      this.aurora.update(!!state.aurora && !moonMode, dtSim, Math.asin(THREE.MathUtils.clamp(this.sky.sunWorld.y, -1, 1)) / D2R);
+      this.aurora.update(!!state.aurora && !moonMode && !this.ship, dtSim, Math.asin(THREE.MathUtils.clamp(this.sky.sunWorld.y, -1, 1)) / D2R);
     }
-    if (!moonMode) {
+    if (!moonMode && !this.ship) {
       const g = (new Date(date)).getTime();
       void g;
       const sunEcef = this.sunEcef(date);
@@ -1228,6 +1244,7 @@ export class App {
     if (moonMode && this.moon) this.moon.update(dt, qHead, this.qView);
     else this.eye.set(0, 0, 0);
 
+    if (this.tours) this.tours.tick();
     // HUD : menu, interactions
     this.updateHud(dt, qHead);
 
@@ -1753,13 +1770,13 @@ export class App {
   // ---------- identification au pointeur ----------
   hoverCandidates() {
     if (this._hoverC) return this._hoverC;
-    const c = [];
+    const c = [], st = this.stars;
     const fmt = (x, d = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
     const ly = (pc) => (pc > 0 ? `${fmt(pc * 3.2616, pc * 3.26 < 10 ? 1 : 0)} années-lumière` : 'distance inconnue');
     for (const [i, name, mag, bayer] of this.stars.names) {
       const ci = this.stars.ci ? this.stars.ci[i] : 0.6;
       const col = ci < 0 ? 'bleue' : ci < 0.3 ? 'blanc-bleu' : ci < 0.6 ? 'blanche' : ci < 0.9 ? 'jaune' : ci < 1.4 ? 'orangée' : 'rouge';
-      c.push({ kind: 'star', name, mag, li: this.labelOfStar && this.labelOfStar.get(name), local: this.stars.dir(i), radius: () => 0.003,
+      c.push({ kind: 'star', name, mag, li: this.labelOfStar && this.labelOfStar.get(name), get local() { return st.dir(i); }, dir: () => this.sky.localToWorldDir(st.dir(i)), radius: () => 0.003, // position à l'époque affichée
         details: () => [`Étoile ${col} · magnitude ${fmt(mag)}`, `${ly(this.stars.dist[i])}${bayer ? ' · ' + bayer : ''}`] });
     }
     const TYPES = { s: 'Galaxie spirale', s0: 'Galaxie lenticulaire', sd: 'Galaxie naine', e: 'Galaxie elliptique', i: 'Galaxie irrégulière', g: 'Galaxie', gg: 'Amas de galaxies',

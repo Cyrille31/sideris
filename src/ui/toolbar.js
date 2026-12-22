@@ -83,7 +83,7 @@ export class Toolbar {
     document.body.append(this.root);
     this.cursors = new Cursors(app, this);
     guardSliders();
-    window.addEventListener('popstate', () => { if (this.hist) this.close(true); });
+    window.addEventListener('popstate', (e) => { if (this.skipPop || this.bigMap) { e.stopImmediatePropagation(); if (this.skipPop) this.skipPop = false; else this.bigMap(true); return; } if (this.hist) this.close(true); }, true);
     // les clics dans la barre ne doivent pas faire tourner le ciel
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
     // toucher le ciel à côté du menu le ferme
@@ -132,6 +132,7 @@ export class Toolbar {
       + ` · ${state.paused ? '⏸' : fmtSpeed(state.timeSpeed)} · ${moon ? this.app.siteName() : state.placeName || 'Lieu'}`;
     const txt = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
     document.querySelectorAll('.tbTimeNow').forEach((t) => { t.textContent = txt; });
+    document.querySelectorAll('.tbWheel').forEach((w) => w._draw && w._draw());
   }
 
   // nouveau rendu du menu ouvert en gardant la position de défilement
@@ -151,31 +152,52 @@ export class Toolbar {
   // pour voir le temps passer
   render_time(p) {
     const app = this.app;
-    const UNITS = [['y', 'Année'], ['mo', 'Mois'], ['w', 'Semaine'], ['d', 'Jour'], ['h', 'Heure'], ['mi', 'Minute'], ['s', 'Seconde']];
-    if (!this.timeUnit) this.timeUnit = 'h';
-    const shift = (n) => {
-      app.timeAnim = null;
-      const d = new Date(app.simTime), u = this.timeUnit;
-      if (u === 'y') d.setFullYear(d.getFullYear() + n);
-      if (u === 'mo') d.setMonth(d.getMonth() + n);
-      if (u === 'w') d.setDate(d.getDate() + 7 * n);
-      if (u === 'd') d.setDate(d.getDate() + n);
-      if (u === 'h') d.setHours(d.getHours() + n);
-      if (u === 'mi') d.setMinutes(d.getMinutes() + n);
-      if (u === 's') d.setSeconds(d.getSeconds() + n);
-      app.simTime = d.getTime();
-      this.tick();
+    // une molette par unité : on fait glisser (ou rouler) chaque colonne, un toucher en haut ou en bas = un pas
+    const COLS = [['d', 'Jour', 'Date', 1], ['mo', 'Mois', 'Month', 1], ['y', 'Année', 'FullYear', 1], ['h', 'Heure', 'Hours', 1], ['mi', 'Min', 'Minutes', 1]];
+    const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    const at = (u, n) => {
+      const d = new Date(app.simTime);
+      if (u === 'y' || u === 'mo') {
+        // même jour du mois, ramené au dernier jour si le mois est plus court (31 → 30)
+        const day = d.getDate(); d.setDate(1);
+        if (u === 'y') d.setFullYear(d.getFullYear() + n); else d.setMonth(d.getMonth() + n);
+        const last = new Date(d); last.setMonth(last.getMonth() + 1, 0); d.setDate(Math.min(day, last.getDate()));
+      } else if (u === 'd') d.setDate(d.getDate() + n);
+      else d.setTime(d.getTime() + n * (u === 'h' ? 3600e3 : 60e3));
+      return d;
     };
-    // appui long : le pas se répète de plus en plus vite
-    const step = (n, label) => {
-      const b = h('button', { class: 'tbStep' }, label);
-      let timer = 0, k = 0;
-      const stop = () => { clearTimeout(timer); timer = 0; };
-      const rep = () => { shift(n); k++; timer = setTimeout(rep, k < 4 ? 300 : k < 12 ? 120 : 50); };
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); k = 0; stop(); rep(); });
-      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
-      return b;
-    };
+    const show = (u, d) => (u === 'd' ? pad(d.getDate()) : u === 'mo' ? MO[d.getMonth()] : u === 'y' ? String(d.getFullYear()) : u === 'h' ? `${pad(d.getHours())} h` : pad(d.getMinutes()));
+    const ROW = 26;
+    const wheels = h('div', { class: 'tbWheels' }, COLS.map(([u, label]) => {
+      const rows = [-2, -1, 0, 1, 2].map((k) => h('div', { class: k ? '' : 'cur' }));
+      const strip = h('div', { class: 'strip' }, rows), box = h('div', { class: 'tbWheel', 'data-u': u, title: label }, strip);
+      let off = 0, drag = null, raf = 0;
+      const draw = () => { rows.forEach((r, i) => { const d = at(u, i - 2); r.textContent = isNaN(d.getTime()) ? '' : show(u, d); }); strip.style.transform = `translateY(${off - ROW}px)`; };
+      const turn = (n) => { const d = at(u, n); if (isNaN(d.getTime())) return; app.timeAnim = null; app.simTime = d.getTime(); this.tick(); };
+      const move = (dy) => { off += dy; const n = -Math.round(off / ROW); if (n) { off += n * ROW; turn(n); } draw(); };
+      const settle = () => { cancelAnimationFrame(raf); const f = () => { off *= 0.7; if (Math.abs(off) < 0.5) { off = 0; draw(); return; } draw(); raf = requestAnimationFrame(f); }; f(); };
+      box.addEventListener('pointerdown', (e) => { e.preventDefault(); cancelAnimationFrame(raf); box.setPointerCapture(e.pointerId); drag = { y: e.clientY, y0: e.clientY, t: e.timeStamp, v: 0, moved: false }; });
+      box.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
+        drag.v = 0.6 * drag.v + 0.4 * (dy / dt); drag.y = e.clientY; drag.t = e.timeStamp;
+        if (Math.abs(e.clientY - drag.y0) > 5) drag.moved = true;
+        if (drag.moved) move(dy);
+      });
+      const end = (e) => {
+        if (!drag) return;
+        const g = drag; drag = null;
+        if (!g.moved) { const r = box.getBoundingClientRect(), k = Math.round((e.clientY - r.top - r.height / 2) / ROW); if (k && e.type === 'pointerup') turn(k); return; }
+        // élan : la molette continue en ralentissant
+        let v = e.timeStamp - g.t > 80 ? 0 : g.v, t = performance.now();
+        const f = (now) => { const dt = Math.min(50, now - t); t = now; v *= Math.exp(-dt / 350); if (Math.abs(v) < 0.03) { settle(); return; } move(v * dt); raf = requestAnimationFrame(f); };
+        raf = requestAnimationFrame(f);
+      };
+      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+      box.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); turn(Math.sign(e.deltaY)); }, { passive: false });
+      box._draw = () => { if (!drag) draw(); }; draw();
+      return h('div', { class: 'tbWheelCol' }, h('small', {}, label), box);
+    }));
     // date : touchez-la pour la saisir au clavier / calendrier
     // (champs jour / mois / année / heure : les années peuvent être négatives, bouton ±)
     const d0 = new Date(app.simTime);
@@ -200,8 +222,7 @@ export class Toolbar {
       ed.classList.toggle('hidden');
     } });
     p.append(h('div', { class: 'tbDateRow' }, now), ed);
-    const unit = h('select', { onchange: (e) => { this.timeUnit = e.target.value; } }, UNITS.map(([v, l]) => h('option', { value: v, selected: v === this.timeUnit }, l)));
-    p.append(h('div', { class: 'row' }, step(-1, '−'), unit, step(1, '+')));
+    p.append(wheels);
     p.append(h('div', { class: 'row tbGo' },
       h('button', { onclick: () => this.goTime('now') }, '⏱ Maintenant'),
       h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher'),
@@ -280,13 +301,37 @@ export class Toolbar {
     p.append(h('label', {}, 'Hauteur des yeux au-dessus du sol : ', eyeOut,
       h('input', { type: 'range', min: 0.5, max: 100, step: 0.5, value: state.eyeHeight ?? 1.7, oninput: (e) => { eyeOut.textContent = `${e.target.value} m`; }, onchange: (e) => setState({ eyeHeight: +e.target.value }) }),
       h('span', { class: 'hint' }, 'Ex. : 1,7 m debout, 10 m sur un balcon au 3e étage, 30 m en haut d\'une tour.')));
-    const mapDiv = h('div', { id: 'tbMap' });
-    p.append(mapDiv, h('p', { class: 'hint' }, 'Touchez ou cliquez la carte pour choisir le lieu.'));
+    const mapDiv = h('div', { id: 'tbMap', title: 'Ouvrir la grande carte', onclick: () => this.openMap(setLoc) });
+    p.append(h('button', { onclick: () => this.openMap(setLoc) }, '🗺 Choisir sur la grande carte'), mapDiv);
+    // aperçu : la carte, elle, s'ouvre en grand
     requestAnimationFrame(() => {
-      this.map = L.map(mapDiv, { worldCopyJump: true }).setView([state.lat, state.lon], 5);
+      this.map = L.map(mapDiv, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, boxZoom: false, keyboard: false }).setView([state.lat, state.lon], 5);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(this.map);
       this.marker = L.circleMarker([state.lat, state.lon], { radius: 8, color: '#ffd166', weight: 3 }).addTo(this.map);
-      this.map.on('click', (e) => setLoc(e.latlng.lat, ((e.latlng.lng + 540) % 360) - 180, 'Point choisi sur la carte'));
+    });
+  }
+
+  // carte du monde sur presque tout l'écran : toucher pour placer le point, puis valider
+  openMap(setLoc) {
+    if (this.bigMap) return;
+    const div = h('div', { class: 'map' }), info = h('span', {}, 'Touchez la carte pour choisir le lieu');
+    let pick = null;
+    const ok = h('button', { class: 'ok', disabled: true, onclick: () => { const q = pick; this.bigMap(); setLoc(q.lat, q.lon, q.name); this.toast(`Lieu : ${q.name}`); } }, '✔ Choisir ce lieu');
+    const box = h('div', { id: 'bigMap' }, div, h('div', { class: 'bar' }, info, ok, h('button', { onclick: () => this.bigMap() }, '✕ Fermer')));
+    document.body.append(box);
+    for (const ev of ['pointerdown', 'touchstart', 'wheel', 'click']) box.addEventListener(ev, (e) => e.stopPropagation());
+    history.pushState({ sideris: 'map' }, '');
+    const map = L.map(div, { worldCopyJump: true, minZoom: 1 }).setView([state.lat, state.lon], 4);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+    const mk = L.circleMarker([state.lat, state.lon], { radius: 9, color: '#e8590c', weight: 4 }).addTo(map);
+    this.bigMap = (fromBack) => { map.remove(); box.remove(); this.bigMap = null; if (!fromBack) { this.skipPop = true; history.back(); } };
+    map.on('click', (e) => {
+      const lat = e.latlng.lat, lon = ((e.latlng.lng + 540) % 360 + 360) % 360 - 180;
+      mk.setLatLng(e.latlng);
+      // nom : la ville de la liste si elle est toute proche, sinon « Point choisi »
+      const near = CITIES.find(([, la, lo]) => Math.hypot(la - lat, (lo - lon) * Math.cos(la * Math.PI / 180)) < 0.12);
+      pick = { lat, lon, name: near ? near[0] : 'Point choisi sur la carte' };
+      info.textContent = `${near ? near[0] + ' — ' : ''}${lat.toFixed(2)}°, ${lon.toFixed(2)}°`; ok.disabled = false;
     });
   }
 
@@ -533,14 +578,15 @@ export class Toolbar {
         try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { /* ignore */ }
         try { await screen.orientation.lock('landscape'); } catch (e) { /* ignore */ }
       } }, '👓 Passer en mode casque VR'),
-      h('button', { onclick: () => app.head.alignYawTo(0) }, 'Caler le nord devant moi')));
+      h('button', { onclick: () => { app.head.trueNorth(); this.toast('Le nord est au nord'); } }, '🧭 Mets le nord au nord'),
+      h('button', { title: 'Si la boussole se trompe : regardez vers le vrai nord, puis touchez', onclick: () => app.head.alignYawTo(0) }, 'Caler le nord devant moi')));
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.fullscreen2d || !!document.fullscreenElement, onchange: async (e) => {
       setState({ fullscreen2d: e.target.checked });
       try { if (e.target.checked) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (document.fullscreenElement) await document.exitFullscreen(); } catch (err) { this.toast('Plein écran refusé par le navigateur'); }
     } }), ' ⛶ Plein écran (sans la barre du navigateur)'));
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.eco, onchange: (e) => setState({ eco: e.target.checked }) }), ' 🔋 Économie d\'énergie (image moins fine, ciel redessiné moins souvent quand rien ne bouge)'));
     const crew = state.crewChatOn ? [['crewVoice', '🔈 Réponses de l\'équipage lues à voix haute']] : [];
-    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ...(state.voice ? [['wakeWord', '🗣 Commencer chaque ordre par « Sideris »']] : []), ['voiceReply', '🔊 Réponses parlées'], ['crewChatOn', '🧑‍🚀 Dialogue avec l\'équipage lunaire (Claude)'], ...crew]) {
+    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['wakeWord', '🗣 Commencer chaque commande vocale par « Sideris »'], ['voiceReply', '🔊 Réponses parlées'], ['crewChatOn', '🧑‍🚀 Dialogue avec l\'équipage lunaire (Claude)'], ...crew]) {
       p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], disabled: k === 'voice' && !app.voice.supported, onchange: (e) => { setState({ [k]: e.target.checked }); if (k === 'voice') e.target.checked ? app.voice.start() : app.voice.stop(); } }), ' ' + label));
     }
     if (state.crewChatOn) p.append(claudeKeyField(h, (m) => this.toast(m)));

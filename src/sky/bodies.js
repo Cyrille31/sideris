@@ -25,17 +25,18 @@ const planetFS = `
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
   uniform float uEclOn; uniform vec3 uShAxis; uniform vec3 uMoonGeo; uniform vec3 uShK;
   uniform float uRingShadow; uniform vec3 uPole;
-  uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uOnA; uniform float uFullLit;
+  uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uGainA; uniform float uOnA; uniform float uFullLit;
   uniform sampler2D uHiB; uniform vec4 uBoxB; uniform float uOnB;
   varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
   // carte haute résolution (LROC) dans une boîte longitude/latitude, fondue sur les bords
-  vec3 hires(vec3 c, sampler2D t, vec4 box, float on, float lon, float lat) {
+  vec3 hires(vec3 c, sampler2D t, vec4 box, float on, float gain, float lon, float lat) {
     vec2 u = vec2((lon - box.x) / (box.z - box.x), (lat - box.y) / (box.w - box.y));
     if (on <= 0.0 || u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) return c;
     vec3 h = texture2D(t, u).rgb;
-    float e = smoothstep(0.0, 0.04, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)));
+    float ex = box.z - box.x > 6.28 ? 1.0 : min(u.x, 1.0 - u.x); // (bande tout autour de la Lune : pas de bord en longitude)
+    float e = smoothstep(0.0, 0.04, min(ex, min(u.y, 1.0 - u.y)));
     float valid = step(0.0004, h.r + h.g + h.b); // pas de données = noir absolu seulement
-    return mix(c, h * 6.4, on * e * valid); // réflectance WAC brute, étirée (même gain que les tuiles)
+    return mix(c, h * gain, on * e * valid); // réflectance WAC brute, étirée (même gain que les tuiles)
   }
   float ringDensity(float r) { // r : rayon en rayons planétaires
     float x = (r - 1.24) / (2.27 - 1.24);
@@ -56,8 +57,8 @@ const planetFS = `
     if (uOnA > 0.0 || uOnB > 0.0) {
       vec3 q = normalize(vLoc);
       float lon = atan(-q.z, q.x), lat = asin(clamp(q.y, -1.0, 1.0));
-      c = hires(c, uHiA, uBoxA, uOnA, lon, lat);
-      c = hires(c, uHiB, uBoxB, uOnB, lon, lat);
+      c = hires(c, uHiA, uBoxA, uOnA, uGainA, lon, lat);
+      c = hires(c, uHiB, uBoxB, uOnB, 6.4, lon, lat);
     }
     float l = dot(n, normalize(uLight));
     float diff = max(l, 0.0);
@@ -100,7 +101,7 @@ export class Bodies {
   constructor(base) {
     this.group = new THREE.Group();
     this.meshes = {};
-    const loader = new THREE.TextureLoader();
+    const loader = this.loader = new THREE.TextureLoader(); this.base = base;
     const load = (f) => { const t = loader.load(base + 'tex/' + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
     const sphere = new THREE.SphereGeometry(1, 64, 32);
     for (const name of ALL_BODIES) {
@@ -108,7 +109,7 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uGainA: { value: 6.4 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
@@ -184,14 +185,39 @@ export class Bodies {
     this.group.add(this.labels.mesh);
   }
 
+  // vaisseau (Apollo 8) : Terre et Lune vues de très près, cartes plus fines et sphères plus lisses
+  setShip(on) {
+    this.shipOn = on;
+    const E = this.meshes.Earth, M = this.meshes.Moon, um = M.material.uniforms, ue = E.material.uniforms;
+    if (on) {
+      const load = (f, mip) => { const t = this.loader.load(this.base + 'tex/' + f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = mip ? 8 : 1; if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; };
+      this.shipKeep = { gE: E.geometry, map: ue.map.value, a: um.uHiA.value, box: um.uBoxA.value.clone(), on: um.uOnA.value };
+      this.shipGeo = this.shipGeo || new THREE.SphereGeometry(1, 384, 192);
+      E.geometry = M.geometry = this.shipGeo;
+      ue.map.value = this.earthHi = load('earth_hi.jpg', true);
+      ue.uTint.value.setScalar(1.9);
+      um.uHiA.value = this.moonStrip = load('moon_strip.jpg', false);
+      um.uBoxA.value.set(-Math.PI, -33.75 * Math.PI / 180, Math.PI, 33.75 * Math.PI / 180); um.uGainA.value = 1.6;
+      um.uOnB.value = 0; um.uFullLit.value = 0; um.uOnA.value = 0;
+    } else if (this.shipKeep) {
+      const k = this.shipKeep; this.shipKeep = null;
+      E.geometry = M.geometry = k.gE; ue.map.value = k.map; ue.uTint.value.setScalar(1);
+      um.uHiA.value = k.a; um.uBoxA.value.copy(k.box); um.uOnA.value = k.on; um.uGainA.value = 6.4;
+      this.earthHi.dispose(); this.moonStrip.dispose();
+    }
+  }
+
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
   static renderDist(km) { return 500 + 120 * Math.log10(Math.max(km, 1e4) / 1e4); }
 
-  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt }) {
+  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt, viewQ, viewportW }) {
     const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
     const tmp = new THREE.Vector3();
     const pxPerRad = viewportH / fovRad;
     skyUniforms.uOcc.value.w = 2; // pas de Soleil : rien n'est occulté
+    // vaisseau : l'astre survolé (Terre ou Lune) cache tout ce qui est derrière lui
+    let big = null;
+    if (this.shipOn) for (const k of ['Earth', 'Moon']) { const b = sky.bodies[k]; if (b && b.angRadius > 0.004 && (!big || b.angRadius > big.angRadius)) big = b; }
     ALL_BODIES.forEach((name, i) => {
       const b = sky.bodies[name];
       const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
@@ -206,9 +232,14 @@ export class Bodies {
         mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false);
         return;
       }
+      if (big && b !== big && b.distKm > big.distKm && b.local.angleTo(big.local) < big.angRadius - b.angRadius) {
+        mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false);
+        if (name === 'Sun') { this.sunHalo.visible = false; this.glareK = 0; }
+        return;
+      }
       const D = Bodies.renderDist(b.distKm);
       const p = tmp.copy(b.local).multiplyScalar(D);
-      const s = D * Math.tan(b.angRadius);
+      const s = D * Math.sin(b.angRadius); // rayon d'une sphère vue sous ce demi-angle à la distance D
       if (name === 'Sun') {
         this.sun.position.copy(p); this.sun.scale.setScalar(s);
         // disque occultant pour les étoiles, points et étiquettes (common.js, labels.js)
@@ -220,7 +251,8 @@ export class Bodies {
         const diskPxS = b.angRadius * 2 * pxPerRad;
         const vis = sky.sunVis ?? 1;
         this.sunR.update(sky.time.tt ?? sky.time.ut ?? 0, rot, diskPxS / 2, vis, b.local);
-        this.sunR.real(sky.time.date ? sky.time.date.getTime() : Date.now(), realSun !== false && diskPxS > 60, b.angRadius, dt);
+        this.sunR.real(sky.time.date ? sky.time.date.getTime() : Date.now(), realSun !== false && diskPxS > 0.25 * Math.min(viewportH, viewportW || viewportH) // seulement si l'on zoome sur le Soleil
+          && (!viewQ || new THREE.Vector3(0, 0, -1).applyQuaternion(viewQ).angleTo(dw) < fovRad * 0.7 + b.angRadius), b.angRadius, dt);
         this.sunHalo.position.copy(p); this.sunHalo.scale.setScalar(s);
         this.sunHalo.material.uniforms.uPoleW.value.copy(this.sunR.poleWorld);
         // protubérances : visibles quand le disque est assez grand (sinon noyées dans l'éblouissement)
@@ -248,7 +280,8 @@ export class Bodies {
         }
         if (name === 'Moon') {
           const U = mesh.material.uniforms;
-          U.uAmbient.value = sky.mode === 'earth' ? 0.012 : 0.0;
+          if (this.shipOn) U.uOnA.value = this.moonStrip.image && b.angRadius > 0.1 ? Math.min(1, U.uOnA.value + (dt || 0)) : 0;
+          U.uAmbient.value = this.shipOn ? 0.3 : sky.mode === 'earth' ? 0.012 : 0.0; // (vaisseau : côté nuit éclairé par le clair de Terre)
           // éclipse de Lune : axe de l'ombre et centre de la Lune (km, géocentrique), dans le repère du rendu
           U.uEclOn.value = sky.eclipseOn ? 1 : 0;
           if (sky.eclipseOn) { U.uShAxis.value.copy(sky.shadowAxisLocal).applyMatrix4(rot).normalize(); U.uMoonGeo.value.copy(sky.moonGeoKm).applyMatrix4(rot); }
@@ -259,6 +292,10 @@ export class Bodies {
       const diskPx = b.angRadius * 2 * pxPerRad;
       this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : b.mag;
     });
+    if (big) {
+      const dw = big.local.clone().applyMatrix4(rot).normalize();
+      skyUniforms.uOcc.value.set(dw.x, dw.y, dw.z, Math.cos(big.angRadius)); skyUniforms.uOccD.value = Bodies.renderDist(big.distKm);
+    }
     this.ptGeo.attributes.position.needsUpdate = true;
     this.ptGeo.attributes.aMag.needsUpdate = true;
     this.labels.uniforms.uCatOn.value[1] = zoom > 8 ? 1 : 0;

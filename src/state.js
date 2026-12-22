@@ -108,6 +108,11 @@ if (!(state.maxStarsV >= 2)) { state.maxStars = 200; state.maxStarsV = 2; }
 if (!state.v3) { if (state.galaxies !== undefined) state.dsoNames = !!state.galaxies; state.dso = true; delete state.galaxies; delete state.nebulae; state.v3 = true; }
 // valeurs non persistées
 state.paused = false;
+// page fermée pendant une balade : on retrouve les réglages d'avant
+try {
+  const t = JSON.parse(localStorage.getItem('sideris.tourSaved') || 'null');
+  if (t) { Object.assign(state, t); localStorage.removeItem('sideris.tourSaved'); }
+} catch (e) { /* ignore */ }
 state.timeSpeed = 1;
 
 export function setState(patch) {

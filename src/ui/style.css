@@ -209,3 +209,23 @@ details.blk[open] { padding-bottom: 12px; }
 #closedScreen button { margin-top: 12px; font-size: 16px; padding: 10px 16px; }
 #tourDiag { font-size: 11px; opacity: 0.7; margin-top: 4px; min-height: 13px; }
 #tourTest { font-size: 12px; padding: 4px 8px; margin-left: 6px; }
+
+/* molettes de date et d'heure */
+.tbWheels { display: flex; gap: 5px; margin: 4px 0; }
+.tbWheelCol { flex: 1; min-width: 0; text-align: center; }
+.tbWheelCol:nth-child(3) { flex: 1.25; }
+.tbWheelCol small { display: block; font-size: 0.7rem; color: #9fb0d8; }
+.tbWheel { position: relative; height: 78px; overflow: hidden; border-radius: 9px; border: 1px solid #2c3d6b; background: linear-gradient(#0a1124, #13214a 38%, #1b2d63 50%, #13214a 62%, #0a1124); touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
+.tbWheel .strip div { height: 26px; line-height: 26px; font-size: 0.92rem; color: #8397c9; white-space: nowrap; pointer-events: none; }
+.tbWheel .strip div.cur { color: #fff; font-weight: 700; font-size: 1.05rem; }
+/* carte du monde sur presque tout l'écran */
+#bigMap { position: fixed; inset: 6px; z-index: 60; display: flex; flex-direction: column; background: #0a1124; border: 1px solid #2c3d6b; border-radius: 12px; overflow: hidden; }
+#bigMap .map { flex: 1; min-height: 0; }
+#bigMap .bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; color: #e4ecff; font-size: 0.92rem; }
+#bigMap .bar span { flex: 1; min-width: 0; }
+#bigMap .bar button { padding: 9px 12px; border-radius: 9px; border: 1px solid #2c3d6b; background: #13214a; color: #e4ecff; font-size: 0.92rem; }
+#bigMap .bar button.ok { background: #3f8cff; border-color: #3f8cff; }
+#bigMap .bar button:disabled { opacity: 0.45; }
+#tbMap { cursor: pointer; }
+#tourInfo { font-size: 0.8rem; color: #9fd0ff; margin: 2px 0; }
+#tourInfo:empty { display: none; }

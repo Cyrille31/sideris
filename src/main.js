@@ -211,7 +211,7 @@ setInterval(() => {
   if (state.stereo) {
     vrAuto = true; autoPrevSensors = state.sensors2d;
     autoState({ stereo: false, sensors2d: true });
-    toast('Téléphone vertical : vue normale avec les capteurs. Remettez-le à l\'horizontale pour revenir au casque.', 4000);
+// (pas de message : il masquerait les boutons du bas de l'écran)
   } else {
     vrAuto = false;
     autoState({ stereo: true, sensors2d: autoPrevSensors });

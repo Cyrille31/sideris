@@ -94,13 +94,15 @@ export class Sky {
 
   // mode: 'earth' | 'moon' ; site: {lat, lon}
   // freeze : repère figé (toWorld et position de l'observateur) pour les vitesses ≥ 1 jour/s
-  update(date, mode, site, freeze = null) {
+  // ship : vaisseau (sky/ship.js), l'observateur est dans l'espace : la Terre et la Lune sont toutes deux visibles
+  update(date, mode, site, freeze = null, ship = null) {
     const time = A.MakeTime(date);
     this.time = time;
     this.mode = mode;
     let toWorld; // fonction EQJ -> monde
     let observerEqj; // position observateur (UA, EQJ, géocentrique)
-    if (mode === 'earth') {
+    if (ship) { ({ toWorld, observerEqj } = ship.at(date)); freeze = null; }
+    else if (mode === 'earth') {
       const obs = new A.Observer(site.lat, site.lon, 0);
       this.observer = obs;
       const rot = A.Rotation_EQJ_HOR(time, obs);
@@ -166,7 +168,7 @@ export class Sky {
     }
     const sunV = vecs.Sun;
     for (const [name, v] of Object.entries(vecs)) {
-      if (mode === 'earth' && name === 'Earth') continue;
+      if (mode === 'earth' && !ship && name === 'Earth') continue;
       if (mode === 'moon' && name === 'Moon') continue;
       const d = Math.hypot(v.x, v.y, v.z);
       const distKm = d * AU_KM;
@@ -182,11 +184,11 @@ export class Sky {
       b.angRadius = Math.asin(Math.min(1, RADII[name] / distKm));
       b.mag = magnitude(name, time, distKm / AU_KM, ds, phaseAngle, mode);
     }
-    if (mode === 'earth') delete this.bodies.Earth; else delete this.bodies.Moon;
+    if (ship) { /* les deux sont visibles */ } else if (mode === 'earth') delete this.bodies.Earth; else delete this.bodies.Moon;
     // Éclipses (vues de la Terre). Soleil : fraction du disque encore visible derrière la Lune.
     // Lune : cône d'ombre de la Terre (axe opposé au Soleil, vu du centre de la Terre).
     this.sunVis = 1; this.moonLight = 1; this.eclipseOn = false;
-    if (mode === 'earth' && this.bodies.Moon) {
+    if (mode === 'earth' && !ship && this.bodies.Moon) {
       const S = this.bodies.Sun, M = this.bodies.Moon;
       const sep = new THREE.Vector3().copy(S.local).angleTo(M.local);
       this.sunVis = 1 - discOverlap(S.angRadius, M.angRadius, sep) / (Math.PI * S.angRadius * S.angRadius);

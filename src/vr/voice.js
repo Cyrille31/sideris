@@ -563,6 +563,7 @@ export class Voice {
     if (/^(le |au |va au |passe au )?(coucher|couche)( du soleil)?$/.test(n)) { this.say(app.goTime('set')); return true; }
     if (/^(le |au |va au |passe au )?(lever|leve)( du soleil)?$/.test(n)) { this.say(app.goTime('rise')); return true; }
     // le nord seul
+    if (/\bnord (est |soit )?(au|a sa place au) nord\b|\b(remets?|mets?) (moi )?(bien )?(le )?nord( a sa place)?$/.test(n)) { app.head.trueNorth(); this.say('Le nord est au nord.'); return true; }
     if (/^(le )?nord$|^ou est le nord$/.test(n)) { app.head.alignYawTo(0); this.say('Le nord est maintenant devant vous.'); return true; }
     // ISS affichée ou masquée
     {
@@ -636,12 +637,12 @@ export class Voice {
         if (tr.tour && /\b(precedent|precedente|avant|retour)\b/.test(n)) { tr.go(tr.i - 1); return true; }
         if (tr.tour && /\bpause\b/.test(n)) { tr.pause(); this.say('Balade en pause.'); return true; }
         if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.resume(); return true; }
-        const pick = /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
+        const pick = /eclipse|saragosse/.test(n) ? 'eclipse' : /apol+o|fusee|vaisseau|lune/.test(n) ? 'apollo8' : /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
           : /amerindien|indien|navajo|pieds? noirs?/.test(n) ? 'ameriques' : /egypt/.test(n) ? 'egypte' : /inuit|esquimau|arctique/.test(n) ? 'inuit' : /azteque|mexi/.test(n) ? 'azteques'
           : /aborigene|australi|boorong/.test(n) ? 'boorong'
           : /ourse|polaire/.test(n) ? 'ourses' : /orion|chasseur|hiver/.test(n) ? 'orion' : /ete|triangle|lyre|cygne|aigle|tisserande/.test(n) ? 'ete' : /andromede|persee|cassiopee|monstre|automne|constellation/.test(n) ? 'andromede' : null;
         if (pick) { tr.start(pick); return true; }
-        if (!tr.tour) { this.say('Balades : Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
+        if (!tr.tour) { this.say('Balades : Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, l\'éclipse de 2026, Apollo 8, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
       }
     }
     // fin de recherche (« fin cherche », « arrête de rechercher »…)
@@ -801,6 +802,15 @@ export class Voice {
     return false;
   }
 
+  // bref « Non compris » ; l'aide n'est proposée que si la même demande est répétée
+  notUnderstood(txt) {
+    const w = (x) => new Set(norm(x || '').split(' ').filter((y) => y.length > 1)), a = w(txt), b = this._bad ? w(this._bad.txt) : new Set();
+    let c = 0; for (const x of a) if (b.has(x)) c++;
+    const again = this._bad && performance.now() - this._bad.t < 60000 && c >= 0.6 * Math.max(a.size, b.size, 1);
+    this._bad = { txt, t: performance.now() };
+    this.onText(again ? 'Non compris. Dites « Sideris, aide » pour des exemples.' : 'Non compris', again ? 4000 : 1200);
+  }
+
   handle(alts) {
     if (state.mode !== 'moon' || !/\b(dis|demande|he|eh|hey|bonjour|salut)\b/.test(norm(alts[0] || ''))) for (const a of alts.slice(0, 1)) if (this.direct(a)) return;
     let best = null;
@@ -826,7 +836,7 @@ export class Voice {
     if (best && /^(roverIn|roverOut|toRover)$/.test(best.name) && !/\b(jeep|rover|voiture|conduir\w*|mont\w*|descend\w*|march\w*|sor\w*|quitt\w*)\b/.test(best.sl.p)) best = null;
     // « … par seconde » / « … à la seconde » : c'est une vitesse du temps, pas un saut (« avance d'une heure par seconde »)
     if (best && /^(timeFwd|timeBack)$/.test(best.name) && /\b(par seconde|a la seconde|chaque seconde)\b/.test(best.sl.p)) { best.name = 'speed'; best.score = Math.max(best.score, 0.5); }
-    if (!best || best.score < 0.33) { this.say(`Je n'ai pas compris : « ${alts[0]} ». Dites « aide » pour des exemples.`); return; }
+    if (!best || best.score < 0.33) { this.notUnderstood(alts[0]); return; }
     this.run(best.name, best.sl);
   }
 
@@ -933,6 +943,6 @@ export class Voice {
         return ok(r === 'arrow' ? `${nm} : suivez la flèche.${below}` : `${nm} verrouillé au centre.${below}`);
       }
     }
-    return ok("Je n'ai pas compris.");
+    return this.notUnderstood(p);
   }
 }
