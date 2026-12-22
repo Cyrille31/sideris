@@ -31,6 +31,8 @@ const FR = {
 // mots qui désignent une formation lunaire (à retirer pour ne garder que le nom)
 export const LUNAR_WORDS = /\b(crateres?|formations?|mers?|mare|maria|monts?|montes|mons|montagnes?|vallees?|vallis|lacs?|lacus|golfes?|sinus|baies?|rainures?|rimae?|oceans?|oceanus|marais|palus|promontoires?|promontorium|chaines?|catena|escarpements?|rupes|dorsales?|dorsum|dorsa|site|lunaires?|de la lune|sur la lune|la lune)\b/;
 
+const STOP = new Set(['le', 'la', 'les', 'du', 'de', 'des', 'au', 'aux', 'sur', 'lune', 'lunaire', 'lunaires']);
+
 export class MoonFeatures {
   constructor(app) { this.app = app; this.list = null; this.loading = null; }
 
@@ -84,15 +86,39 @@ export class MoonFeatures {
     return inBest ? { f: inBest, inside: true } : near ? { f: near, inside: false, km: nd } : null;
   }
 
-  // recherche tapée (menu Chercher) : formations dont le nom contient tous les mots
+  // recherche tapée (menu Chercher) : chaque mot doit se trouver dans le nom, le genre (« cratère », « mer »…)
+  // ou le nom français. Renvoie { items, total } : nom exact, puis face visible, puis les plus grandes.
   search(text, max = 6) {
-    if (!this.list) return [];
-    const words = nrm(text).split(' ').filter((w) => w.length >= 2);
-    if (!words.length) return [];
-    const fr = FR[nrm(text)];
-    const hits = this.list.filter((f) => words.every((w) => f.n.includes(w)) || (fr && f.name === fr));
-    hits.sort((a, b) => (b.n === words.join(' ')) - (a.n === words.join(' ')) || b.size - a.size);
-    return hits.slice(0, max).map((f) => this.target(f));
+    const none = { items: [], total: 0 };
+    if (!this.list) return none;
+    const words = nrm(text).split(' ').filter((w) => w.length >= 2 && !STOP.has(w)).map((w) => (w.length > 4 ? w.replace(/s$/, '') : w));
+    if (!words.length) return none;
+    if (!this.indexed) {
+      this.indexed = true;
+      const al = {};
+      for (const [fr, n] of Object.entries(FR)) (al[nrm(n)] = al[nrm(n)] || []).push(fr);
+      for (const f of this.list) { f.kinds = nrm(TYPE_FR[f.type] || 'Formation').split(' '); f.fr = al[f.n] || []; f.extra = [...f.kinds, ...f.fr.join(' ').split(' ')]; }
+    }
+    const hits = this.list.filter((f) => words.every((w) => f.n.includes(w) || f.extra.some((x) => x.startsWith(w))));
+    const front = this.frontTest(), full = nrm(text);
+    const rank = (f) => {
+      const own = words.filter((w) => !f.kinds.some((k) => k.startsWith(w))).join(' ');
+      const exact = f.n === full || f.fr.includes(full) || (own && (f.n === own || f.n.replace(/s$/, '') === own || f.fr.includes(own)));
+      const start = !own || f.n.startsWith(own) || f.fr.some((x) => x.startsWith(own)); // « mar » : Marius avant Lamarck
+      return (exact ? 0 : start ? 4 : 8) + (front(f) ? 0 : 2) + (f.type === 'SF' ? 1 : 0); // SF : petits cratères « satellites » (Marius A, B…)
+    };
+    const ranked = hits.map((f) => [rank(f), f]).sort((a, b) => a[0] - b[0] || b[1].size - a[1].size);
+    return { items: ranked.slice(0, max).map(([, f]) => this.target(f)), total: hits.length };
+  }
+  // la recherche porte-t-elle sur un genre de formation (« cratère », « mer »…) ?
+  isKind(text) { return LUNAR_WORDS.test(nrm(text)); }
+  // formation tournée vers la Terre en ce moment ? (calcul unique pour toute la liste)
+  frontTest() {
+    const M = this.app.bodies && this.app.bodies.meshes.Moon;
+    if (!M || !this.app.sky.bodies.Moon) return () => true;
+    const e = new THREE.Vector3().setFromMatrixPosition(M.matrix).negate().normalize()
+      .applyMatrix4(new THREE.Matrix4().extractRotation(M.matrix).invert());
+    return (f) => { const L = f.lon * D2R, B = f.lat * D2R; return Math.cos(B) * Math.cos(L) * e.x + Math.sin(B) * e.y - Math.cos(B) * Math.sin(L) * e.z > 0.02; };
   }
 
   target(f) {

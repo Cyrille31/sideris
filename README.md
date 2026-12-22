@@ -46,6 +46,7 @@ Autres fonctions :
 - **Éclipse totale de Soleil** : couronne à jets en casque, plumes polaires, filaments et boucles ; côté nuit de la Lune visible à la lumière cendrée (un peu renforcée).
 - **Relief à la voix** : « enlève le relief » agit sur le relief stéréo des étoiles ; « enlève le relief du sol » (ou « à l'horizon ») sur le paysage.
 - **Ombres des satellites** de Jupiter et de Saturne sur leur planète, avec pénombre.
+- **Chercher un cratère** : « cratère », « mer », « mont »… liste les formations lunaires (les plus grandes de la face visible d'abord) ; « cratère Marius », « mer de la Tranquillité » fonctionnent aussi.
 - **Balade « Apollo 8 »** : le voyage de décembre 1968 vu de la fusée (devant = là où elle va, derrière = d'où elle vient). Trajectoire simplifiée calculée par `tools/apollo8-traj.mjs` (attraction de la Terre et de la Lune, horaires réels des allumages) ; nuages de la Terre générés (`tools/earth-clouds.py`).
 - **Molettes de date et d'heure** : jour, mois, année, heure, minute ; glisser, rouler ou toucher.
 - **Grande carte** : dans Lieu, la carte du monde s'ouvre sur presque tout l'écran, avec un champ de recherche 🔍.

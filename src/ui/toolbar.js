@@ -481,9 +481,20 @@ export class Toolbar {
       const txt = (t) => `${norm(t.name)} ${t.label ? norm(t.label) : ''} ${t.alias ? norm(t.alias) : ''}`.replace(/\n/g, ' ');
       const score = (x) => words.reduce((k, w) => k + (new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(x) ? 2 : new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(x) ? 1 : 0), 0);
       const list = n ? all.map((t) => [t, txt(t)]).filter(([, x]) => words.every((w) => x.includes(w))).map(([t, x], i) => [t, score(x), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([t]) => t) : app.searchList('best');
-      // formations lunaires (cratères, mers…) : à partir de 3 lettres, après les objets du ciel
-      if (n.length >= 3 && app.moonFeat && state.mode === 'earth') { if (app.moonFeat.ready) list.push(...app.moonFeat.search(n, Math.max(3, 16 - list.length))); else app.moonFeat.load().then(() => q.value.trim().length >= 3 && filter()); }
-      list.slice(0, 16).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
+      // formations lunaires (cratères, mers…) : à partir de 3 lettres, après les objets du ciel ;
+      // si un genre est tapé (« cratère », « mer »…), la liste est bien plus longue
+      let max = 16, more = 0;
+      if (n.length >= 3 && app.moonFeat && state.mode === 'earth') {
+        if (app.moonFeat.ready) {
+          const kind = app.moonFeat.isKind(n), room = kind ? 100 : Math.max(3, 16 - list.length);
+          const r = app.moonFeat.search(n, room);
+          if (kind) { max = 116; list.length = Math.min(list.length, 16); more = r.total - r.items.length; }
+          else if (list.length > 16 - r.items.length) list.length = 16 - r.items.length;
+          list.push(...r.items);
+        } else app.moonFeat.load().then(() => q.value.trim().length >= 3 && filter());
+      }
+      list.slice(0, max).forEach((t) => res.append(h('button', { class: app.target && app.target.name === t.name ? 'on' : '', onclick: () => go(t) }, (t.label || t.name).replace('\n', ' '))));
+      if (more > 0) res.append(h('div', { class: 'hint' }, `… et ${more.toLocaleString('fr-FR')} autres : ajoutez les premières lettres du nom.`));
     };
     q.addEventListener('input', filter);
     // en haut : annuler la recherche en cours
