@@ -471,11 +471,15 @@ export class Voice {
       .replace(/\b(\d{1,2})\s*h\s*(\d{2})\b/g, '$1 h $2').replace(/\b(\d{1,2})h\b/g, '$1 h').replace(/\s+/g, ' ').trim();
     const num = (s) => { const m = s.match(/\b(\d+)(?: (?:virgule|point) (\d+))?\b/); if (m) return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
       for (const [w, v] of Object.entries(NUMW)) if (new RegExp(`\\b${w}\\b`).test(s)) return v; return null; };
-    // relief à l'horizon (le relief « stéréo » des étoiles reste à part)
-    if (/\brelief\b/.test(n) && !/\b(etoiles?|stereo|3d|profondeur)\b/.test(n) && !/\b(transparence|opacite)\b/.test(n)) {
-      const off = /\b(des activ\w*|desactiv\w*|arret\w*|stop\w*|supprim\w*|ferme\w*|enleve\w*|cache\w*|masque\w*|retire\w*|coupe\w*|supprime\w*|sans|pas de|plus de|eteins)\b/.test(n);
-      const on = /\b(activ\w*|affiche\w*|montre\w*|remets?|mets|ajoute\w*|avec|allume\w*)\b/.test(n);
-      if (off || on) { setState({ hills: !off }); app.applyState && app.applyState(); this.say(off ? 'Relief à l\'horizon masqué.' : 'Relief à l\'horizon affiché.'); return true; }
+    // relief à l'horizon (« relief » tout court désigne le relief stéréo des étoiles)
+    if (/\brelief\b/.test(n) && !/\b(transparence|opacite)\b/.test(n)) {
+      const sol = /\b(sol|horizon|montagnes?|collines?|terrain|paysage|terrestre|terre)\b/.test(n) && !/\b(etoiles?|stereo|3d|profondeur)\b/.test(n);
+      const off = /\b(des activ\w*|desactiv\w*|arret\w*|stop\w*|supprim\w*|ferme\w*|enleve\w*|cache\w*|masque\w*|retire\w*|coupe\w*|sans|pas de|moins de|diminue\w*|eteins)\b/.test(n) || (sol && /\bplus de\b/.test(n));
+      const on = /\b(activ\w*|affiche\w*|montre\w*|remets?|mets|ajoute\w*|avec|allume\w*|plus de|augmente\w*)\b/.test(n) || n === 'relief' || /^relief (des )?etoiles$/.test(n);
+      if (off || on) {
+        setState(sol ? { hills: !off } : { relief: off ? 0 : 1 }); app.applyState && app.applyState();
+        this.say(`Relief ${sol ? 'à l\'horizon' : 'des étoiles'} ${off ? (sol ? 'masqué' : 'désactivé') : (sol ? 'affiché' : 'activé')}.`); return true;
+      }
     }
     // ---- commandes de base (avant toute recherche d'objet) ----
     // son : volume des voix de l'application (le volume du téléphone, lui, se règle avec ses boutons)

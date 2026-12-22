@@ -1,6 +1,6 @@
 // Soleil, Lune, Terre, planètes et satellites galiléens.
 import * as THREE from 'three';
-import { bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js';
+import { RADII, bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js';
 import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 import { SunRender } from './sun.js';
@@ -24,6 +24,7 @@ const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
   uniform float uEclOn; uniform vec3 uShAxis; uniform vec3 uMoonGeo; uniform vec3 uShK;
+  uniform vec4 uSat[8]; uniform float uSatN; uniform float uSunAng; // satellites (position et rayon, en rayons de la planète), demi-angle du Soleil
   uniform float uRingShadow; uniform vec3 uPole;
   uniform sampler2D uHiA; uniform vec4 uBoxA; uniform float uGainA; uniform float uOnA; uniform float uFullLit;
   uniform sampler2D uHiB; uniform vec4 uBoxB; uniform float uOnB;
@@ -75,6 +76,19 @@ const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
       float dn = dot(Ls, uPole);
       if (abs(dn) > 1e-4) { float t = -dot(P, uPole) / dn; if (t > 0.0) diff *= 1.0 - 0.85 * ringDensity(length(P + Ls * t) / R); }
     }
+    // ombres des satellites sur leur planète : on suit le rayon solaire depuis le point de la surface
+    if (uSatN > 0.0) {
+      vec3 Ls = normalize(uLight), P = normalize(vRel);
+      for (int k = 0; k < 8; k++) {
+        if (float(k) >= uSatN) break;
+        vec3 q = uSat[k].xyz - P; float t = dot(q, Ls), rm = uSat[k].w;
+        if (t <= 0.0) continue;
+        float pen = t * uSunAng, d = length(q - Ls * t);
+        if (d > rm + pen) continue;
+        float full = min(1.0, (rm * rm) / (pen * pen)); // satellite trop petit ou trop loin : pénombre seulement
+        diff *= 1.0 - full * (1.0 - smoothstep(abs(rm - pen), rm + pen, d));
+      }
+    }
     diff = mix(diff, 1.0, uFullLit); // Lune plus grande que l'écran : photo pleinement éclairée
     vec3 col = c * (diff * 1.15 + uAmbient) + c * uEmissive;
     // éclipse de Lune : ombre de la Terre, point par point (bord de l'ombre qui avance sur le disque)
@@ -99,6 +113,8 @@ const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
     gl_FragColor = vec4(col, 1.0);
   }`;
 
+const diskOf = (b, k) => b.angRadius * 2 * k; // diamètre à l'écran, en pixels
+
 export class Bodies {
   constructor(base) {
     this.group = new THREE.Group();
@@ -111,7 +127,7 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uGainA: { value: 6.4 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
+        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uSat: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uSatN: { value: 0 }, uSunAng: { value: 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uGainA: { value: 6.4 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
@@ -278,6 +294,21 @@ export class Bodies {
           this.ring.material.uniforms.uLight.value.copy(L);
           this.ring.material.uniforms.uR.value = s;
           mesh.material.uniforms.uPole.value.set(0, 1, 0).applyMatrix4(new THREE.Matrix4().extractRotation(m)).applyMatrix4(rot).normalize();
+        }
+        // satellites dont l'ombre peut tomber sur la planète
+        const kids = SATS.filter((k) => MOON_OF[k] === name && sky.bodies[k]);
+        if (kids.length && diskOf(b, pxPerRad) > 8) {
+          const U = mesh.material.uniforms, R = RADII[name], S0 = sky.bodies.Sun;
+          const c0 = b.local.clone().multiplyScalar(b.distKm);
+          const dSun = S0 ? S0.local.clone().multiplyScalar(S0.distKm).distanceTo(c0) : 1e12;
+          let n = 0;
+          for (const k of kids) {
+            if (n >= 8) break;
+            const q = sky.bodies[k], v = q.local.clone().multiplyScalar(q.distKm).sub(c0).divideScalar(R).applyMatrix4(rot);
+            if (v.dot(L) <= 0 || Math.sqrt(Math.max(0, v.lengthSq() - v.dot(L) ** 2)) > 1.1) continue; // ombre à côté de la planète
+            U.uSat.value[n++].set(v.x, v.y, v.z, RADII[k] / R);
+          }
+          U.uSatN.value = n; U.uSunAng.value = 696000 / dSun;
         }
         // satellites cachés derrière leur planète
         if (MOON_OF[name] && sky.bodies[MOON_OF[name]]) {
