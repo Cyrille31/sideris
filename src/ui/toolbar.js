@@ -508,6 +508,7 @@ export class Toolbar {
     const app = this.app;
     p.append(h('h3', {}, '✨ Balades sidérales'));
     p.append(h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Visites racontées du ciel : la vue va d\'étape en étape, le texte s\'affiche et peut être lu à voix haute. ◀ ⏸ ▶ pour naviguer, ✕ pour arrêter.'));
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.tourText !== false, onchange: (e) => (app.tours ? app.tours.showText(e.target.checked) : setState({ tourText: e.target.checked })) }), ' 💬 Afficher la fenêtre de texte (sinon, une petite barre de boutons)'));
     // voix du conteur
     const nar = app.tours && app.tours.narrator;
     const vs = frVoices(), bv = bestVoice();

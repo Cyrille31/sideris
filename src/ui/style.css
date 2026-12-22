@@ -229,3 +229,16 @@ details.blk[open] { padding-bottom: 12px; }
 #tbMap { cursor: pointer; }
 #tourInfo { font-size: 0.8rem; color: #9fd0ff; margin: 2px 0; }
 #tourInfo:empty { display: none; }
+
+#tourBox #tourT { position: absolute; top: 6px; right: 52px; }
+#tourBox .tourHead { padding-right: 84px; }
+/* texte masqué : petite barre à droite du bouton ☰ */
+#tourBox.mini { top: calc(10px + env(safe-area-inset-top)); left: calc(62px + env(safe-area-inset-left)); right: auto; padding: 3px 6px; display: flex; gap: 5px; border-radius: 10px; flex-direction: row-reverse; background: rgba(8,14,30,0.6); }
+#tourBox.mini .tourHead { margin: 0; padding: 0; gap: 5px; }
+#tourBox.mini .tourHead b, #tourBox.mini .tourHead span, #tourBox.mini #tourInfo, #tourBox.mini #tourText, #tourBox.mini #tourDiag, #tourBox.mini .tourBtns label, #tourBox.mini #tourTest { display: none; }
+#tourBox.mini #tourT, #tourBox.mini #tourX { position: static; }
+#tourBox.mini .tourBtns { margin: 0; gap: 5px; }
+#tourBox.mini button { padding: 4px 8px; }
+@media (max-width: 480px) { #tourBox.mini { top: calc(54px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); } }
+/* menu ouvert (sauf Temps, en bas) : le texte de la balade s'efface pour ne pas le recouvrir */
+body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility: hidden; }

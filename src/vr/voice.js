@@ -563,6 +563,9 @@ export class Voice {
     if (/^(le |au |va au |passe au )?(coucher|couche)( du soleil)?$/.test(n)) { this.say(app.goTime('set')); return true; }
     if (/^(le |au |va au |passe au )?(lever|leve)( du soleil)?$/.test(n)) { this.say(app.goTime('rise')); return true; }
     // le nord seul
+    if (app.tours && /\b(texte|fenetre)\b/.test(n) && /\b(cache|masque|enleve|ferme|supprime|retire|affiche|montre|remets?|ouvre)\b/.test(n)) {
+      const on = /\b(affiche|montre|remets?|ouvre)\b/.test(n); app.tours.showText(on); this.say(on ? 'Texte des balades affiché.' : 'Texte des balades masqué.'); return true;
+    }
     if (/\bnord (est |soit )?(au|a sa place au) nord\b|\b(remets?|mets?) (moi )?(bien )?(le )?nord( a sa place)?$/.test(n)) { app.head.trueNorth(); this.say('Le nord est au nord.'); return true; }
     if (/^(le )?nord$|^ou est le nord$/.test(n)) { app.head.alignYawTo(0); this.say('Le nord est maintenant devant vous.'); return true; }
     // ISS affichée ou masquée

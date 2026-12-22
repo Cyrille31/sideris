@@ -44,6 +44,7 @@ const DEFAULTS = {
   searchZoom: false,
   tourTts: 'browser',
   tourVoiceName: '',
+  tourText: true, // fenêtre de texte pendant les balades
   ttsVoice: 'fable',
   ttsKey: '',
   tourRate: 1,

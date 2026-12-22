@@ -243,7 +243,7 @@ export class Tours {
     if (this.el) return this.el;
     const el = document.createElement('div');
     el.id = 'tourBox';
-    el.innerHTML = `<div class="tourHead"><b id="tourTitle"></b><span id="tourStep"></span><button id="tourX" title="Arrêter la balade">✕</button></div>
+    el.innerHTML = `<div class="tourHead"><b id="tourTitle"></b><span id="tourStep"></span><button id="tourT" title="Afficher ou masquer le texte">💬</button><button id="tourX" title="Arrêter la balade">✕</button></div>
       <div id="tourInfo"></div><div id="tourText"></div>
       <div class="tourBtns"><button id="tourPrev">◀</button><button id="tourPlay">⏸</button><button id="tourNext">▶</button>
         <label><input type="checkbox" id="tourVoice"> 🔊 Lire</label><button id="tourTest" title="Tester la voix">Tester</button></div>
@@ -251,6 +251,7 @@ export class Tours {
     document.body.appendChild(el);
     for (const ev of ['pointerdown', 'touchstart', 'click', 'dblclick', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation());
     el.querySelector('#tourX').onclick = () => this.stop();
+    el.querySelector('#tourT').onclick = () => this.showText(state.tourText === false);
     el.querySelector('#tourPrev').onclick = () => this.go(this.i - 1);
     el.querySelector('#tourNext').onclick = () => this.next();
     el.querySelector('#tourPlay').onclick = () => (this.playing ? this.pause() : this.resume());
@@ -353,7 +354,7 @@ export class Tours {
     this.el.querySelector('#tourNext').textContent = i === tour.steps.length - 1 ? '✔' : '▶';
     this.syncBox();
     // casque : le panneau HTML n'est pas visible dans les deux yeux, le texte s'affiche dans le ciel
-    if (state.stereo && app.showToast) app.showToast(`${tour.icon} ${i + 1}/${tour.steps.length} · ${step.text}`, step.rise ? 18000 : Math.max(9000, step.text.length * 70)); // (lever de Terre : texte effacé avant qu'elle apparaisse)
+    if (state.stereo && state.tourText !== false && app.showToast) app.showToast(`${tour.icon} ${i + 1}/${tour.steps.length} · ${step.text}`, step.rise ? 18000 : Math.max(9000, step.text.length * 70)); // (lever de Terre : texte effacé avant qu'elle apparaisse)
     this.speak(step.text);
     this.schedule();
   }
@@ -372,7 +373,7 @@ export class Tours {
     if (step.zoom) {
       const b = app.bodyTarget(step.zoom), ang = app.sky.bodies[step.zoom];
       if (this.heldWide !== step.wide || !app.heldObject()) { app.holdObject({ ...b, fit: () => ang.angRadius * 2 * step.wide }, true); this.heldWide = step.wide; }
-      if (!state.stereo) { app.trackGoal = window.innerHeight > window.innerWidth ? { x: 0, y: -0.22 } : { x: 0.55, y: 0 }; app.trackCenter = true; } // sous le panneau de texte
+      if (!state.stereo) { app.trackGoal = this.goal(); app.trackCenter = true; } // sous le panneau de texte
       return;
     }
     this.heldWide = null;
@@ -380,14 +381,13 @@ export class Tours {
     app.lockZoom0 = null; app.manualZoom = app.zoomTarget = state.stereo || state.sensors2d ? 1 : step.zoomK || 1;
     const free = state.stereo || state.sensors2d; // la tête ou le téléphone oriente la vue : une flèche indique où regarder
     if (step.look) {
-      // Soleil d'environ 3,6 mm sur l'écran (2,8 mm à 100 %)
-      if (!state.stereo) app.manualZoom = app.zoomTarget = app.zoomUnit() * 1.3;
+      if (!state.stereo) app.manualZoom = app.zoomTarget = app.zoomUnit() * 0.75; // champ assez large pour voir les astres qui apparaissent à la totalité
       if (free) { if (!app.target) app.setTarget(app.bodyTarget(step.look)); return; }
       const obs = new A.Observer(state.lat, state.lon, 0), d = new Date((t0 + this.end) / 2);
       const e = A.Equator(step.look, d, obs, true, true), z = A.Horizon(d, obs, e.ra, e.dec, 'normal');
       // horizon presque en bas de l'écran, juste au-dessus des boutons, en gardant le Soleil dans la vue
       const H = window.innerHeight, wideScr = window.innerWidth > H, tv = Math.tan(app.baseFov() * Math.PI / 360) / app.manualZoom, low = 1 - 2 * Math.min(125, H * 0.17) / H;
-      this.turn = { keep: true, yaw: -z.azimuth * Math.PI / 180 + (wideScr ? Math.atan(0.55 * tv * window.innerWidth / H) : 0), pitch: Math.max(Math.atan(low * tv), (z.altitude + 1) * Math.PI / 180 - Math.atan(0.8 * tv)) };
+      this.turn = { keep: true, yaw: -z.azimuth * Math.PI / 180 + (wideScr && state.tourText !== false ? Math.atan(0.55 * tv * window.innerWidth / H) : 0), pitch: Math.max(Math.atan(low * tv), (z.altitude + 1) * Math.PI / 180 - Math.atan(0.8 * tv)) };
     } else if (step.view) {
       if (free) { app.setTarget(step.view === 'back' ? app.bodyTarget(app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon') : null); return; }
       this.turn = step.view === 'back' ? { body: app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon' } : { yaw: 0, pitch: step.pitch || 0 };
@@ -433,7 +433,18 @@ export class Tours {
   }
 
   // panneau HTML : caché en mode casque
-  syncBox() { if (this.el) this.el.style.display = this.tour && !state.stereo ? 'block' : 'none'; }
+  syncBox() { if (!this.el) return; this.el.style.display = this.tour && !state.stereo ? (state.tourText === false ? 'flex' : 'block') : 'none'; this.el.classList.toggle('mini', state.tourText === false); }
+
+  // place de l'objet zoomé : à côté du panneau de texte, ou au centre s'il est masqué
+  goal() { return state.tourText === false ? { x: 0, y: 0 } : window.innerHeight > window.innerWidth ? { x: 0, y: -0.22 } : { x: 0.55, y: 0 }; }
+
+  // fenêtre de texte affichée, ou réduite à une petite barre de boutons
+  showText(on) {
+    setState({ tourText: on }); this.syncBox();
+    if (!on && state.stereo && this.tour) this.app.toastUntil = 0; // casque : texte déjà affiché dans le ciel
+    const st = this.tour && this.tour.steps[this.i];
+    if (this.tour && this.tour.timed && st && st.zoom && !state.stereo) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
+  }
 
   next() {
     if (!this.tour) return;

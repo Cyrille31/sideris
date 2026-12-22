@@ -176,6 +176,8 @@ export class VRMenu {
       cb('tstop', 520, 300, '✖ Arrêter', () => tr.stop());
       items.push({ id: 'tvoice', x: 840, y: yb, w: 400, h: 80, label: state.tourVoice !== false ? '🔊 Lecture à voix haute' : '🔇 Sans lecture', size: 26, active: state.tourVoice !== false,
         onClick: () => { setState({ tourVoice: state.tourVoice === false }); if (state.tourVoice === false) tr && tr.hush(); this.build(); } });
+      items.push({ id: 'ttext', x: 40, y: 860, w: 460, h: 80, label: state.tourText !== false ? '💬 Texte affiché' : '💬 Texte masqué', size: 26, active: state.tourText !== false,
+        onClick: () => { if (tr) tr.showText(state.tourText === false); this.build(); } });
       items.push({ id: 'back', x: W - 360, y: 860, w: 320, h: 80, label: 'Retour', size: 32, onClick: () => { this.page = 'main'; this.build(); } });
     } else if (this.page === 'search') {
       // en haut : annuler la recherche en cours, retour
