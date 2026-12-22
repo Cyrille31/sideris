@@ -372,7 +372,7 @@ export class Tours {
     app.bodies.labels.uniforms.uCatOn.value[2] = step.zoom || step.look ? 0 : 1; // pas de noms sur le disque
     if (step.zoom) {
       const b = app.bodyTarget(step.zoom), ang = app.sky.bodies[step.zoom];
-      if (this.heldWide !== step.wide || !app.heldObject()) { app.holdObject({ ...b, fit: () => ang.angRadius * 2 * step.wide }, true); this.heldWide = step.wide; }
+      if (this.heldWide !== step.wide || !app.heldObject()) { app.holdObject({ ...b, fit: () => ang.angRadius * 2 * step.wide * (state.stereo ? 0.6 : 1) }, true); this.heldWide = step.wide; } // (casque : cadrage plus serré)
       if (!state.stereo) { app.trackGoal = this.goal(); app.trackCenter = true; } // sous le panneau de texte
       return;
     }
@@ -382,6 +382,19 @@ export class Tours {
     const free = state.stereo || state.sensors2d; // la tête ou le téléphone oriente la vue : une flèche indique où regarder
     if (step.look) {
       if (!state.stereo) app.manualZoom = app.zoomTarget = app.zoomUnit() * 0.75; // champ assez large pour voir les astres qui apparaissent à la totalité
+      if (state.stereo) {
+        // casque : champ grossi ×10 (sinon le croissant est trop petit) ; on vise 2° sous le Soleil :
+        // l'horizon reste visible et le pointeur ne recouvre pas le croissant
+        const sun = app.bodyTarget(step.look);
+        const dir = () => {
+          const d = sun.dir(); if (!d) return d;
+          const az = Math.atan2(d.x, d.z), al = Math.asin(Math.max(-1, Math.min(1, d.y))) - 2 * Math.PI / 180, c = Math.cos(al);
+          return d.clone().set(Math.sin(az) * c, Math.sin(al), Math.cos(az) * c);
+        };
+        app.holdObject({ name: 'Soleil', kind: 'scene', dir, details: () => [], radius: () => 0.001, li: -1, keepGround: true, noMark: true });
+        app.manualZoom = app.zoomTarget = 10;
+        return;
+      }
       if (free) { if (!app.target) app.setTarget(app.bodyTarget(step.look)); return; }
       const obs = new A.Observer(state.lat, state.lon, 0), d = new Date((t0 + this.end) / 2);
       const e = A.Equator(step.look, d, obs, true, true), z = A.Horizon(d, obs, e.ra, e.dec, 'normal');

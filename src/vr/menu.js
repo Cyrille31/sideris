@@ -170,7 +170,7 @@ export class VRMenu {
       });
       const yb = 170 + Math.ceil(list.length / cols) * (bh + 10) + 10;
       const cb = (id, x, w, label, fn, extra = {}) => items.push({ id, x, y: yb, w, h: 80, label, size: 28, disabled: !cur, onClick: () => { fn(); this.build(); }, ...extra });
-      cb('tprev', 40, 150, '◀', () => tr.go(tr.i - 1));
+      cb('tprev', 40, 150, '◀◀', () => tr.go(Math.max(0, tr.i - 1)));
       cb('tplay', 200, 150, tr && tr.playing ? '⏸' : '▶', () => (tr.playing ? tr.pause() : tr.resume()));
       cb('tnext', 360, 150, '▶▶', () => tr.next());
       cb('tstop', 520, 300, '✖ Arrêter', () => tr.stop());

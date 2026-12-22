@@ -429,7 +429,7 @@ export class App {
     const moon = state.mode === 'moon';
     // sol et relief s'affichent indépendamment (même transparence pour les deux)
     this._groundOn = !moon && !this.ship && (state.ground || state.hills !== false);
-    this.earthGround.group.visible = this._groundOn && !this.heldObject();
+    this.earthGround.group.visible = this._groundOn && !this.groundLifted();
     this.earthGround.disk.visible = !!state.ground;
     const hills = state.hills !== false;
     // horizon réel (relief + bâtiments) et hauteur des yeux
@@ -467,9 +467,12 @@ export class App {
     this.celLabels.uniforms.uCatMag.value[0] = state.starNameMag ?? STAR_NAME_MAGS[state.starNameLevel] ?? 2.5;
   }
 
+  // sol retiré : objet verrouillé (sauf scène de balade avec paysage)
+  groundLifted() { const o = this.heldObject(); return !!o && !o.keepGround; }
+
   // le sol cache-t-il ce qui est sous l'horizon ?
   // (objet verrouillé ou zoomé : le sol est retiré pendant ce temps, l'objet reste visible même sous l'horizon)
-  groundHides() { return !this.ship && (state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6 && !this.heldObject())); }
+  groundHides() { return !this.ship && (state.mode === 'moon' || (state.ground && (state.groundAlpha ?? 1) >= 0.6 && !this.groundLifted())); }
 
   // fondu de 2 secondes pour les éléments qu'on affiche ou masque
   updateFades(dt) {
@@ -709,9 +712,10 @@ export class App {
     const muted = !!state.muted;
     const vol = Math.round((state.volume ?? 1) * 100);
     return [
-      { id: 'stop', x: 10, y: 10, w: 280, h: 130, label: '✖ Arrêter\nla balade', size: 40, onClick: () => { tr.stop(); this.showToast('Fin de la balade', 1500); } },
-      { id: 'next', x: 310, y: 10, w: 280, h: 130, label: '⏭ Étape\nsuivante', size: 40, repeat: false, onClick: () => tr.next() },
-      { id: 'play', x: 610, y: 10, w: 280, h: 130, label: playing ? '⏸ Pause' : '▶ Reprendre', size: 44, onClick: () => (playing ? tr.pause() : tr.resume()) },
+      { id: 'stop', x: 10, y: 10, w: 214, h: 130, label: '✖ Arrêter\nla balade', size: 34, onClick: () => { tr.stop(); this.showToast('Fin de la balade', 1500); } },
+      { id: 'prev', x: 232, y: 10, w: 214, h: 130, label: '⏮ Étape\nprécédente', size: 34, repeat: false, onClick: () => tr.go(Math.max(0, tr.i - 1)) },
+      { id: 'next', x: 454, y: 10, w: 214, h: 130, label: '⏭ Étape\nsuivante', size: 34, repeat: false, onClick: () => tr.next() },
+      { id: 'play', x: 676, y: 10, w: 214, h: 130, label: playing ? '⏸ Pause' : '▶ Reprendre', size: 34, onClick: () => (playing ? tr.pause() : tr.resume()) },
       { id: 'mute', x: 10, y: 160, w: 214, h: 130, label: muted ? '🔊 Remettre\nle son' : '🔇 Couper\nle son', size: 34, active: muted, onClick: cmd(muted ? 'remets le son' : 'coupe le son') },
       { id: 'vdn', x: 232, y: 160, w: 214, h: 130, label: `🔉 Moins\nfort (${vol} %)`, size: 34, repeat: true, onClick: cmd('baisse le son') },
       { id: 'vup', x: 454, y: 160, w: 214, h: 130, label: '🔊 Plus\nfort', size: 34, repeat: true, onClick: cmd('monte le son') },
@@ -1155,7 +1159,8 @@ export class App {
     skyUniforms.uZoom.value = this.zoom;
     skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
     // en zoomant, le fond du ciel (de jour) s'assombrit vite, comme dans l'oculaire d'une lunette
-    skyUniforms.uSkyDim.value = Math.pow(Math.max(1, this.zoom / (1.35 * Math.max(1, this.zoomUnit()))), -1.4); // (rien jusqu'à 135 % : taille réelle, ciel réel)
+    const scene = this.heldObject(); // scène de balade avec paysage : le ciel garde sa luminosité, même grossi
+    skyUniforms.uSkyDim.value = scene && scene.keepGround ? 1 : Math.pow(Math.max(1, this.zoom / (1.35 * Math.max(1, this.zoomUnit()))), -1.4); // (rien jusqu'à 135 % : taille réelle, ciel réel)
     this.head.zoomScale = 1 / this.zoom;
 
     const fov0 = this.baseFov();
@@ -1205,9 +1210,9 @@ export class App {
       const far = Math.abs(this.simTime - Date.now()) > 30 * 86400e3;
       const fast = this.simRate > 10 || far;
       this.satHide = far ? 'date' : this.simRate > 10 ? 'fast' : null;
-      if (fast && (state.iss || state.satellites) && this._fastSatMsg !== this.satHide) {
+      if (far && (state.iss || state.satellites) && this._fastSatMsg !== this.satHide) {
         this._fastSatMsg = this.satHide;
-        this.showToast(far ? 'Satellites : visibles seulement à moins d’un mois de la date actuelle (bouton Maintenant)' : 'Satellites masqués pendant que le temps défile vite', 4000);
+        this.showToast('Satellites : visibles seulement à moins d’un mois de la date actuelle (bouton Maintenant)', 4000);
       }
       if (!fast) this._fastSatMsg = null;
       const so = this.heldObject() || this.target;
@@ -1707,7 +1712,7 @@ export class App {
       this.planes.hideId = o && o.kind === 'plane' ? o.pid : null;
       this.updateSpot();
       // sol retiré tant qu'un objet est verrouillé (ou zoomé)
-      if (this._groundOn !== undefined) this.earthGround.group.visible = this._groundOn && !this.heldObject(); // son propre nom ferait doublon avec l'étiquette
+      if (this._groundOn !== undefined) this.earthGround.group.visible = this._groundOn && !this.groundLifted(); // son propre nom ferait doublon avec l'étiquette
       if (li !== this._hidLbl) {
         if (this._hidLbl >= 0) this.celLabels.setVisible(this._hidLbl, true);
         if (li >= 0) this.celLabels.setVisible(li, false);
