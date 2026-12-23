@@ -208,7 +208,25 @@ export class MoonWorld {
     this.refreshGround(true);
   }
 
-  enterRover() { this.roomMode = false; this.inRover = true; this.rover.speed = 0; this.app.menu && this.app.menu.build(); }
+  wheelWalk(d) { this.walkQ = THREE.MathUtils.clamp((this.walkQ || 0) + d * 0.008, -6, 6); }
+  // conduite hors du casque : la position de la souris ou du doigt sur l'écran (haut : avancer, côtés : tourner)
+  screenDrive() {
+    const a = this.app, n = a.pointerNdc, mouse = a.pointerType === 'mouse';
+    if (!n || (mouse ? a.pointerBtn : !a.head.touching)) return null; // bouton enfoncé : on regarde autour
+    // souris : la conduite commence quand elle est passée près du centre (sinon la jeep partirait toute seule)
+    if (mouse && !this.driveOn) { if (Math.hypot(n.x, n.y) > 0.25) return null; this.driveOn = true; }
+    return { x: THREE.MathUtils.clamp(n.x * 1.15, -1, 1), y: THREE.MathUtils.clamp(-n.y * 1.25, -1, 1) };
+  }
+  // la vue tourne avec la jeep (sans casque, le siège tourne avec elle)
+  turnView(da) { const hd = this.app.head; if (hd.sensor && hd.hasRel && hd.useSensors) hd.yawOffset += da; else hd.mouse.yaw += da; }
+
+  enterRover() { this.driveOn = false;
+    if (!state.stereo) {
+      const m = this.app.head.mouse; if (this.app.manual2d) { m.yaw = this.rover.heading; m.pitch = -0.08; }
+      this.app.showToast(matchMedia('(pointer: fine)').matches ? 'Conduite : amenez la souris au centre, puis vers le haut pour avancer, vers le bas pour reculer, sur les côtés pour tourner. Bouton enfoncé : regarder autour.'
+        : 'Conduite : posez le doigt au-dessus du centre pour avancer, au-dessous pour reculer, sur les côtés pour tourner. Levez-le pour vous arrêter.', 7000);
+    }
+    this.roomMode = false; this.inRover = true; this.rover.speed = 0; this.app.menu && this.app.menu.build(); }
   exitRover(silent) {
     this.inRover = false;
     const f = this.rover.forward();
@@ -327,10 +345,12 @@ export class MoonWorld {
       const thr = pin ? -dead(pin.y) : 0, st = pin ? dead(pin.x) : 0;
       const k = this.app.head.keys;
       let kt = 0, ks = 0;
-      if (k.has('z') || k.has('w')) kt += 1; if (k.has('s')) kt -= 1;
-      if (k.has('q') || k.has('a')) ks -= 1; if (k.has('d')) ks += 1;
+      if (k.has('z') || k.has('w') || k.has('arrowup')) kt += 1; if (k.has('s') || k.has('arrowdown')) kt -= 1;
+      if (k.has('q') || k.has('a') || k.has('arrowleft')) ks -= 1; if (k.has('d') || k.has('arrowright')) ks += 1;
       const gp = this.app.gamepad;
+      const h0 = this.rover.heading;
       this.rover.update(dt, THREE.MathUtils.clamp(thr + kt - gp.y, -1, 1), THREE.MathUtils.clamp(st + ks + gp.x, -1, 1), (x, z, r) => this.collide(x, z, r));
+      if (!state.stereo) this.turnView(Math.atan2(Math.sin(this.rover.heading - h0), Math.cos(this.rover.heading - h0)));
       const last = this.lastTrack;
       if (!last || last.distanceTo(this.rover.pos) > 0.3) { this.addTrackPoint(); this.lastTrack = this.rover.pos.clone(); }
       this.player.copy(this.rover.pos);
@@ -345,14 +365,17 @@ export class MoonWorld {
       const rt = new THREE.Vector3(-f.z, 0, f.x);
       let move = new THREE.Vector3();
       const k = this.app.head.keys;
-      if (k.has('z') || k.has('w')) move.add(f);
-      if (k.has('s')) move.sub(f);
+      if (k.has('z') || k.has('w') || k.has('arrowup')) move.add(f);
+      if (k.has('s') || k.has('arrowdown')) move.sub(f);
+      if (!state.stereo) this.turnView(((k.has('arrowleft') ? 1 : 0) - (k.has('arrowright') ? 1 : 0)) * 1.2 * dt);
       if (k.has('q') || k.has('a')) move.sub(rt);
       if (k.has('d')) move.add(rt);
       const gp = this.app.gamepad;
       if (gp.x || gp.y) move.addScaledVector(f, -gp.y).addScaledVector(rt, gp.x);
       // clavier / manette : vitesse d'un marcheur
-      if (move.lengthSq() > 0) move.normalize().multiplyScalar(1.3 * dt);
+      if (move.lengthSq() > 0) move.normalize().multiplyScalar((k.has('shift') ? 4 : 1.6) * dt);
+      // molette de la souris : distance à parcourir, parcourue en douceur
+      if (this.walkQ) { const s = Math.sign(this.walkQ) * Math.min(Math.abs(this.walkQ), Math.min(4, 1 + Math.abs(this.walkQ) * 1.5) * dt); this.walkQ -= s; if (Math.abs(this.walkQ) < 1e-3) this.walkQ = 0; move.addScaledVector(f, s); }
       // pas détectés : distance exactement égale aux pas réalisés, dans la direction du regard
       // suivi par la caméra (ARCore) : on reproduit le déplacement réel dans la pièce
       const xr = this.app.xr && this.app.xr.active && this.app.xr.tracking ? this.app.xr : null;
@@ -469,8 +492,9 @@ export class MoonWorld {
   }
 
   hudInteract(dt, hit, tap) {
-    const eye = this.app.eye;
-    this.pad.mesh.visible = this.inRover;
+    const eye = this.app.eye, flat = !state.stereo;
+    if (flat) hit = null; // hors du casque : on touche les boutons, le regard ne les actionne pas
+    this.pad.mesh.visible = this.inRover && !flat;
     this.exitBtn.mesh.visible = this.inRover;
     let res = null;
     if (this.inRover) {
@@ -483,9 +507,14 @@ export class MoonWorld {
       };
       // pavé juste sous la ligne d'horizon (≈ -20°) : on voit la route au-dessus en le regardant
       place(this.pad.mesh, 0.75, 0.27, 0, 0.35);
-      place(this.exitBtn.mesh, 0.7, 0.32, -0.55, 0.4);
+      if (flat) {
+        // bouton « Descendre » en bas à gauche de l'écran, au-dessus de la barre
+        const T = Math.tan(this.app.baseFov() * Math.PI / 360), asp = window.innerWidth / Math.max(1, window.innerHeight), s = Math.min(1, T * asp * 1.2, T * 1.2), q = this.app.head.quaternion;
+        this.exitBtn.mesh.scale.setScalar(s);
+        this.exitBtn.mesh.position.copy(eye).add(new THREE.Vector3(-0.8 * T * asp + 0.17 * s, -0.8 * T * 0.62, -0.8).applyQuaternion(q)); this.exitBtn.mesh.quaternion.copy(q);
+      } else { this.exitBtn.mesh.scale.setScalar(1); place(this.exitBtn.mesh, 0.7, 0.32, -0.55, 0.4); }
       const onPad = hit && hit.object === this.pad.mesh;
-      this.padInput = onPad ? { x: hit.uv.x * 2 - 1, y: (1 - hit.uv.y) * 2 - 1 } : null;
+      this.padInput = flat ? this.screenDrive() : onPad ? { x: hit.uv.x * 2 - 1, y: (1 - hit.uv.y) * 2 - 1 } : null;
       this.drawPad(this.padInput);
       const it = this.exitBtn.update(dt, hit && hit.object === this.exitBtn.mesh ? hit.uv : null, tap && hit && hit.object === this.exitBtn.mesh);
       if (it) res = { progress: this.exitBtn.progress, active: true };

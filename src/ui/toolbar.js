@@ -1,5 +1,6 @@
 // Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage et
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
+import { MoonBox } from './moonbox.js';
 import L from 'leaflet';
 import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
 import { installApp, isStandalone } from './install.js';
@@ -82,6 +83,7 @@ export class Toolbar {
     this.root.append(this.panel, bar, this.clock);
     document.body.append(this.root);
     this.cursors = new Cursors(app, this);
+    this.moonBox = new MoonBox(app);
     guardSliders();
     window.addEventListener('popstate', (e) => { if (this.skipPop || this.bigMap) { e.stopImmediatePropagation(); if (this.skipPop) this.skipPop = false; else this.bigMap(true); return; } if (this.hist) this.close(true); }, true);
     // les clics dans la barre ne doivent pas faire tourner le ciel
@@ -115,7 +117,7 @@ export class Toolbar {
   toggleMenu() { this.toggle('mode'); document.getElementById('exitBtn')?.classList.toggle('on', this.open === 'mode'); }
   toggle(id) {
     if (this.open === id) return this.close();
-    this.open = id;
+    this.open = id; this.dateEdit = false;
     this.pushHist();
     this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
     this.panel.classList.remove('hidden');
@@ -133,6 +135,7 @@ export class Toolbar {
     const txt = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
     document.querySelectorAll('.tbTimeNow').forEach((t) => { t.textContent = txt; });
     document.querySelectorAll('.tbWheel').forEach((w) => w._draw && w._draw());
+    document.querySelectorAll('.tbDateBox').forEach((w) => w._sync && w._sync());
   }
 
   // nouveau rendu du menu ouvert en gardant la position de défilement
@@ -198,31 +201,48 @@ export class Toolbar {
       box._draw = () => { if (!drag) draw(); }; draw();
       return h('div', { class: 'tbWheelCol' }, h('small', {}, label), box);
     }));
-    // date : touchez-la pour la saisir au clavier / calendrier
+    // les molettes et la saisie au clavier n'apparaissent que lorsqu'on veut modifier la date
     // (champs jour / mois / année / heure : les années peuvent être négatives, bouton ±)
-    const d0 = new Date(app.simTime);
-    const fld = (v, w, min, max) => h('input', { type: 'number', value: v, min, max, step: 1, style: `width:${w}` });
-    const fd = fld(d0.getDate(), '2.7em', 1, 31), fm = fld(d0.getMonth() + 1, '2.7em', 1, 12), fy = fld(d0.getFullYear(), '4.6em', -99999, 99999);
-    const fh = fld(d0.getHours(), '2.7em', 0, 23), fmin = fld(d0.getMinutes(), '2.7em', 0, 59);
+    const fld = (w, len, label) => h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: len, 'aria-label': label, style: `width:${w}` });
+    const fd = fld('2.4em', 2, 'jour'), fm = fld('2.4em', 2, 'mois'), fy = fld('3.9em', 6, 'année'), fh = fld('2.4em', 2, 'heure'), fmin = fld('2.4em', 2, 'minute');
+    const F = [fd, fm, fy, fh, fmin];
+    const fill = () => { const d = new Date(app.simTime); fd.value = pad(d.getDate()); fm.value = pad(d.getMonth() + 1); fy.value = d.getFullYear(); fh.value = pad(d.getHours()); fmin.value = pad(d.getMinutes()); F.forEach((f) => f.classList.remove('bad')); };
+    let typed = false;
     const apply = () => {
-      const y = Math.round(+fy.value), m = Math.round(+fm.value), da = Math.round(+fd.value);
-      if (![y, m, da].every(Number.isFinite)) return;
+      const v = F.map((f) => (/^\s*-?\d+\s*$/.test(f.value) ? parseInt(f.value, 10) : NaN));
+      const last = new Date(0); last.setFullYear(v[2], v[1], 0);
+      const ok = [v[0] >= 1 && v[0] <= (last.getDate() || 31), v[1] >= 1 && v[1] <= 12, Math.abs(v[2]) <= 99999, v[3] >= 0 && v[3] <= 23, v[4] >= 0 && v[4] <= 59];
+      F.forEach((f, k) => f.classList.toggle('bad', !ok[k]));
+      if (!ok.every(Boolean)) return false;
       const d = new Date(0);
-      d.setFullYear(y, m - 1, da); // setFullYear : les années 0 à 99 et négatives sont prises telles quelles
-      d.setHours(Math.round(+fh.value) || 0, Math.round(+fmin.value) || 0, 0, 0);
-      if (!isNaN(d.getTime())) { app.timeAnim = null; app.simTime = d.getTime(); this.tick(); }
+      d.setFullYear(v[2], v[1] - 1, v[0]); // setFullYear : les années 0 à 99 et négatives sont prises telles quelles
+      d.setHours(v[3], v[4], 0, 0);
+      app.timeAnim = null; app.simTime = d.getTime(); typed = false; this.tick();
+      return true;
     };
-    for (const f of [fd, fm, fy, fh, fmin]) f.addEventListener('change', apply);
-    const ed = h('div', { class: 'row tbDateEd hidden' }, fd, h('span', {}, '/'), fm, h('span', {}, '/'), fy,
-      h('button', { title: 'Changer le signe de l\'année (années négatives : avant notre ère, l\'an 0 = 1 av. J.-C.)', onclick: () => { fy.value = -(+fy.value || 0); apply(); } }, '±'),
-      fh, h('span', {}, ':'), fmin);
-    const now = h('div', { class: 'big tbTimeNow', title: 'Choisir une date', onclick: () => {
-      const d = new Date(app.simTime);
-      fd.value = d.getDate(); fm.value = d.getMonth() + 1; fy.value = d.getFullYear(); fh.value = d.getHours(); fmin.value = d.getMinutes();
-      ed.classList.toggle('hidden');
-    } });
-    p.append(h('div', { class: 'tbDateRow' }, now), ed);
-    p.append(wheels);
+    F.forEach((f, k) => {
+      f.addEventListener('click', () => f.select());
+      f.addEventListener('input', () => {
+        typed = true; f.classList.remove('bad');
+        // champ rempli : on passe au suivant
+        const s = f.value.replace(/[^\d-]/g, ''); if (s !== f.value) f.value = s;
+        // (sauf l'année, qui peut avoir de 1 à 5 chiffres : espace ou « suivant »)
+        if (k < 4 && k !== 2 && /^\d\d$/.test(s)) { F[k + 1].focus(); F[k + 1].select(); }
+      });
+      f.addEventListener('keydown', (e) => { e.stopPropagation(); if (k < 4 && / |\/|:/.test(e.key) && e.key.length === 1) { e.preventDefault(); if (f.value) { F[k + 1].focus(); F[k + 1].select(); } } if (e.key === 'Enter') { e.preventDefault(); if (apply()) f.blur(); } });
+    });
+    const ed = h('div', { class: 'row tbDateEd' }, fd, h('span', {}, '/'), fm, h('span', {}, '/'), fy,
+      h('button', { title: 'Changer le signe de l\'année (années négatives : avant notre ère, l\'an 0 = 1 av. J.-C.)', onclick: () => { fy.value = -(parseInt(fy.value, 10) || 0); typed = true; } }, '±'),
+      fh, h('span', {}, ':'), fmin, h('button', { class: 'ok', title: 'Aller à cette date', onclick: () => apply() }, 'OK'));
+    const box = h('div', { class: 'tbDateBox' }, ed, wheels);
+    // les champs suivent les molettes et le temps qui passe, sauf pendant la saisie
+    box._sync = () => { if (this.dateEdit && !typed && !F.includes(document.activeElement)) fill(); };
+    const btn = h('button', { class: 'tbDateBtn' });
+    const upd = () => { box.classList.toggle('hidden', !this.dateEdit); btn.textContent = this.dateEdit ? '▴ Fermer' : '✏ Modifier'; if (this.dateEdit) { typed = false; fill(); } if (this.cursors) this.cursors.layout(); };
+    const flip = () => { this.dateEdit = !this.dateEdit; upd(); };
+    btn.onclick = flip;
+    const now = h('div', { class: 'big tbTimeNow', title: 'Modifier la date et l\'heure', onclick: flip });
+    p.append(h('div', { class: 'tbDateRow' }, now, btn), box); upd();
     p.append(h('div', { class: 'row tbGo' },
       h('button', { onclick: () => this.goTime('now') }, '⏱ Maintenant'),
       h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher'),
@@ -375,7 +395,7 @@ export class Toolbar {
       }
       sp.append(h('button', { onclick: () => this.goTime('night') }, '🌑 Nuit lunaire'));
       p.append(sp);
-      p.append(h('p', { class: 'hint' }, 'Clavier : Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, C pour s\'accroupir.'));
+      p.append(h('p', { class: 'hint' }, 'Sur ordinateur, à pied : molette de la souris ou flèches ↑ ↓ (ou Z/S) pour avancer et reculer, ← → pour tourner, Q/D pour un pas de côté, Maj pour courir, C pour s\'accroupir, Ctrl + molette pour zoomer. En jeep : la position de la souris (ou du doigt) sur l\'écran conduit : vers le haut pour avancer, vers le bas pour reculer, à gauche ou à droite pour tourner.'));
       if (app.moon && app.moon.myRoom) {
         p.append(h('div', { class: 'row wrap' },
           h('button', { onclick: () => { app.enterMyRoom(); this.close(); } }, '🛋 Entrer dans ma pièce'),
@@ -428,6 +448,7 @@ export class Toolbar {
       }
     }
     p.append(g);
+    p.append(MoonBox.options(h));
     p.append(h('label', {}, "Noms d'étoiles jusqu'à la magnitude ",
       h('select', { onchange: (e) => setState({ starNameLevel: +e.target.value, starNames: true, starNameMag: null }) },
         STAR_NAME_MAGS.map((m, i) => h('option', { value: i, selected: i === state.starNameLevel }, String(m).replace('.', ','))))));

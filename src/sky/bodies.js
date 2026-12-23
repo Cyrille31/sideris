@@ -5,7 +5,7 @@ import { RADII, bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js
 import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 import { SunRender } from './sun.js';
-import { Trails, T_END } from './voyage.js';
+import { Trails, T_END, NEAR_KM } from './voyage.js';
 
 const TEX = { Moon: 'moon.png', Mercury: 'mercury.png', Venus: 'venus.png', Mars: 'mars.png', Jupiter: 'jupiter.png', Saturn: 'saturn.png',
   Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg',
@@ -253,8 +253,9 @@ export class Bodies {
     ALL_BODIES.forEach((name, i) => {
       const b = sky.bodies[name];
       const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
-      // voyage : à un mois par seconde, la Lune et les satellites tourbillonneraient : masqués
-      const show = !!b && (!isPlanet || planetsOn) && !(this.voyage && (name === 'Moon' || MOON_OF[name]));
+      // voyage : à un mois par seconde, les satellites des planètes tourbillonneraient : masqués ; la Lune (un tour
+      // par seconde) n'est visible que près de la Terre
+      const show = !!b && (!isPlanet || planetsOn) && !(this.voyage && (MOON_OF[name] || (name === 'Moon' && sky.bodies.Earth.distKm > NEAR_KM)));
       const mesh = name === 'Sun' ? this.sun : this.meshes[name];
       mesh.visible = show;
       this.labels.setVisible(i, show);
@@ -346,7 +347,7 @@ export class Bodies {
       p.toArray(this.ptPos, i * 3);
       this.labels.setPos(i, p);
       const diskPx = b.angRadius * 2 * pxPerRad;
-      this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : !this.voyage ? b.mag : name === 'Sun' ? Math.max(b.mag, -7) : name === 'Earth' ? -2 : -1; // (voyage : planètes toujours visibles)
+      this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : !this.voyage ? b.mag : name === 'Sun' ? Math.max(b.mag, -7) : name === 'Earth' ? -2 : name === 'Moon' ? -0.5 : -1; // (voyage : planètes toujours visibles)
       // de très loin, les noms des planètes intérieures se superposent : on ne garde que la Terre
       if (this.voyage) { const d = this.voyage.info.sun; if ((d > 12 && ['Sun', 'Mercury', 'Venus', 'Mars'].includes(name))) this.labels.setVisible(i, false); }
     });

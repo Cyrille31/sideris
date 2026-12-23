@@ -72,7 +72,9 @@ const DEFAULTS = {
   eyeHeight: 1.7,           // hauteur des yeux au-dessus du sol (m)           // suivre l'accroupissement (Lune)
   dwell: 1.4,               // secondes de fixation pour « cliquer »
   sunUpOnMoon: true,
-  moonTimeSpeed: 3600,      // vitesse du temps à l'arrivée sur la Lune (1 h par seconde)
+  moonTimeSpeed: 1,         // vitesse du temps à l'arrivée sur la Lune (temps réel)
+  moonTimeV: 2,
+  moonBox: 'tr',            // encart « état de la Lune » : coin de l'écran, '' = masqué
   autoZoom: false,          // (option retirée : seul « zoom sur… » zoome automatiquement)
   crewChatOn: false,        // dialogue avec l'équipage lunaire (Claude, clé API)
   claudeKey: '',            // clé API Claude (dialogue avec l'équipage), stockée sur l'appareil
@@ -90,7 +92,8 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const st = { ...DEFAULTS, ...JSON.parse(raw) };
+      const old = JSON.parse(raw), st = { ...DEFAULTS, ...old };
+      if (!(old.moonTimeV >= 2)) st.moonTimeSpeed = 1; // (v1.32 : temps réel par défaut sur la Lune)
       // écart des yeux recalibré (v1.3.3) : une valeur réglée « trop petite » pour compenser devient la vraie
       if (!st.ipdCal) { if (st.ipd < 0.052) st.ipd = Math.min(0.08, +(st.ipd / IPD_GAIN).toFixed(3)); st.ipdCal = true; }
       return st;

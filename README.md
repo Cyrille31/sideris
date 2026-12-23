@@ -49,7 +49,9 @@ Autres fonctions :
 - **Ombres des satellites** de Jupiter et de Saturne sur leur planète, avec pénombre.
 - **Chercher un cratère** : « cratère », « mer », « mont »… liste les formations lunaires (les plus grandes de la face visible d'abord) ; « cratère Marius », « mer de la Tranquillité » fonctionnent aussi.
 - **Balade « Apollo 8 »** : le voyage de décembre 1968 vu de la fusée (devant = là où elle va, derrière = d'où elle vient). Trajectoire simplifiée calculée par `tools/apollo8-traj.mjs` (attraction de la Terre et de la Lune, horaires réels des allumages) ; nuages de la Terre générés (`tools/earth-clouds.py`).
-- **Molettes de date et d'heure** : jour, mois, année, heure, minute ; glisser, rouler ou toucher.
+- **Date et heure** (menu Temps) : « ✏ Modifier » (ou toucher la date) affiche la saisie au clavier — jour / mois / année (± pour les années négatives), heure : minute, OK ou Entrée — et les molettes (glisser, rouler ou toucher).
+- **État de la Lune** : petit encart dans un coin de l'écran (phase, part éclairée, hauteur, dernière magnitude visible) ; le toucher explique son effet sur les étoiles visibles. Coin au choix, ou masqué, dans ▸ Affichage.
+- **Sortie du système solaire** : la Lune et son tracé sont visibles près de la Terre ; glisser le doigt ou la souris fait tourner le point de vue autour de la Terre, qui reste au centre.
 - **Grande carte** : dans Lieu, la carte du monde s'ouvre sur presque tout l'écran, avec un champ de recherche 🔍.
 - **Nord** : le passage en mode capteurs remet le nord au nord ; bouton « 🧭 Mets le nord au nord » (menu ☰) et commande vocale. Le retour en manuel garde la vue.
 - **Commande non comprise** : « Non compris » s'affiche brièvement ; l'aide n'est proposée que si la demande est répétée.
@@ -116,7 +118,7 @@ Autres fonctions :
 - **S'accroupir** : en vous baissant, la hauteur des yeux suit votre mouvement (accélération verticale ramenée dans le repère du monde grâce au gyroscope ; seuls les mouvements complets et cohérents sont pris en compte, ce qui évite la dérive) et, en regardant le sol, l'image se grossit comme lorsqu'on s'approche (touche C au clavier).
 - **Marche** : marchez sur place, le téléphone détecte vos pas (accélération verticale, seuil adapté au bruit mesuré, recalage automatique à l'arrêt) et vous avancez dans la direction du regard d'exactement une foulée (0,72 m) par pas, à la cadence de vos pas. Sans pas, vous restez immobile. Chaque pas laisse une **empreinte de botte**. Le nombre de pas détectés s'affiche dans le menu ▸ 👓 Casque.
 - **Jeep** : modèle détaillé du Lunar Roving Vehicle d'Apollo 15-17 (dimensions réelles, pneus en maille d'acier à chevrons de titane, garde-boue en fibre de verre, châssis en aluminium à plancher nervuré, couvertures thermiques et isolant doré, console à cadrans, sièges à sangles, antenne parabolique toujours tournée vers la Terre, caméra de télévision, porte-outils). Regardez-la et fixez « Monter dans la jeep ». Un pavé tactile translucide est fixé devant vous, juste sous l'horizon (on voit la route au-dessus) : placez le pointeur dessus — haut = avancer, bas = reculer, gauche/droite = tourner. Les roues laissent des **traces**.
-- **Le temps passe** : un jour lunaire dure 29,5 jours terrestres, et à vitesse réelle les ombres ne bougent presque pas. À l'arrivée, le temps est donc accéléré (1 h par seconde par défaut : les ombres des cailloux s'allongent, la nuit lunaire arrive en quelques minutes). Menu Lune : temps réel, 10 min/s, 1 h/s, 6 h/s, 1 j/s, ou « 🌑 Nuit lunaire ».
+- **Le temps passe** : un jour lunaire dure 29,5 jours terrestres, et à vitesse réelle les ombres ne bougent presque pas. À l'arrivée, le temps est réel ; pour voir les ombres s'allonger et la nuit arriver, on l'accélère dans le menu Lune : temps réel, 10 min/s, 1 h/s, 6 h/s, 1 j/s, ou « 🌑 Nuit lunaire ».
 - **Parler à l'équipage (Claude)** : Malik (ingénieur) et Léa (géologue) répondent grâce à Claude, l'IA d'Anthropic. Ajoutez votre clé API (menu ☰ ou écran de lancement ; elle reste sur l'appareil et n'est envoyée qu'à api.anthropic.com, usage facturé par Anthropic). Dans le casque, approchez-vous d'eux et parlez, ou commencez par « Malik, … » / « Léa, … » ; en 2D, menu Lune ▸ Parler à l'équipage. Ils connaissent la situation (site, date, hauteur du Soleil et de la Terre, intérieur ou extérieur) et répondent à voix haute, chacun avec sa voix.
 - Sites : Mer de la Tranquillité (Apollo 11), Copernic, Mer des Pluies, pôle Sud (Terre rasant l'horizon).
 
@@ -137,7 +139,7 @@ Commandes de base reconnues sous leurs formes courtes ou usuelles : « manuel »
 - **Quitter le casque** : bouton « 📱 Quitter le casque » du menu pour revenir à l'écran 2D.
 - Manette Bluetooth : le stick sert à marcher ou conduire.
 
-Sur ordinateur : glisser la souris (ou flèches) pour regarder, Z/Q/S/D (ou W/A/S/D) pour marcher ou conduire, clic pour valider, Échap pour revenir au menu.
+Sur ordinateur : glisser la souris pour regarder. À pied sur la Lune : molette ou flèches ↑ ↓ (ou Z/S) pour avancer et reculer, ← → pour tourner, Q/D pour un pas de côté, Maj pour courir, Ctrl + molette pour zoomer. En jeep, hors du casque : la position de la souris (ou du doigt posé) sur l'écran conduit ; clic pour valider, Échap pour revenir au menu.
 
 ## Installation / lancement
 

@@ -130,12 +130,12 @@ export const TOURS = [
     sub: 'À un mois par seconde, jusqu\'à 5 fois la distance de Neptune, puis retour sur Terre',
     show: { constLines: false, constNames: false, constArt: false, planets: true, realSun: false, gridAz: false, gridEq: false, ecliptic: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false, starNames: false, dso: false, placeName: 'Espace' },
     steps: [
-      { view: 'front', at: 0, to: 14, text: 'Nous quittons la Terre, de plus en plus vite. Chaque seconde dure un mois : voyez-la tourner autour du Soleil. Derrière chaque planète, un tracé lumineux montre le chemin parcouru.' },
-      { view: 'front', at: 14, to: 27, text: 'Nous montons au-dessus du plan des planètes. Mercure, Vénus, la Terre et Mars se serrent déjà autour du Soleil. Voici les géantes : Jupiter, puis Saturne et Uranus.' },
-      { view: 'front', at: 27, to: 39, text: 'Tout au bord, Neptune. À notre rythme, Mercure fait le tour du Soleil en trois secondes. Neptune, elle, mettrait trente-trois minutes.' },
-      { view: 'front', at: 39, to: 50, text: 'Arrêtons-nous. Nous sommes à cinq fois la distance de Neptune : la lumière du Soleil met près de vingt et une heures à venir jusqu\'ici. La Terre se perd dans son éclat.' },
-      { view: 'front', at: 50, to: 70, text: 'Il est temps de rentrer. Nous redescendons vers le plan des planètes, de plus en plus vite. Les orbites des géantes s\'ouvrent autour de nous.' },
-      { view: 'front', at: 70, to: 88, text: 'Le Soleil grandit, et la Terre reparaît, un point bleu parmi les autres. Notre voyage a duré plus de sept ans. Nous voici de retour à la maison.' },
+      { view: 'front', at: 0, to: 16, text: 'Nous quittons la Terre, de plus en plus vite. Chaque seconde dure un mois : la Lune fait donc un tour par seconde. Derrière chaque astre, un tracé lumineux montre le chemin parcouru.' },
+      { view: 'front', at: 16, to: 29, text: 'Nous montons au-dessus du plan des planètes. Mercure, Vénus, la Terre et Mars se serrent déjà autour du Soleil. Voici les géantes : Jupiter, puis Saturne et Uranus.' },
+      { view: 'front', at: 29, to: 41, text: 'Tout au bord, Neptune. À notre rythme, Mercure fait le tour du Soleil en trois secondes. Neptune, elle, mettrait trente-trois minutes.' },
+      { view: 'front', at: 41, to: 52, text: 'Arrêtons-nous. Nous sommes à cinq fois la distance de Neptune : la lumière du Soleil met près de vingt et une heures à venir jusqu\'ici. La Terre se perd dans son éclat.' },
+      { view: 'front', at: 52, to: 73, text: 'Il est temps de rentrer. Nous redescendons vers le plan des planètes, de plus en plus vite. Les orbites des géantes s\'ouvrent autour de nous.' },
+      { view: 'front', at: 73, to: 92, text: 'Le Soleil grandit, et la Terre reparaît, un point bleu parmi les autres. Notre voyage a duré plus de sept ans. Nous voici de retour à la maison.' },
     ],
   },
   {

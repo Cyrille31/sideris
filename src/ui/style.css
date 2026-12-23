@@ -89,7 +89,7 @@ button.primary:disabled { opacity: 0.6; }
 #tbPanel.atBottom .tbClose { top: 6px; right: 6px; }
 .tbDateRow { position: relative; padding-right: 40px; }
 .tbDateRow .big { margin: 2px 0 4px !important; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,0.35); text-underline-offset: 4px; }
-#tbPanel .tbDateEd.hidden, .tbEmbed .tbDateEd.hidden { display: none; }
+.tbDateBox.hidden { display: none; }
 #tbPanel .tbDateEd, .tbEmbed .tbDateEd { gap: 3px; }
 #tbPanel .tbDateEd button, .tbEmbed .tbDateEd button { padding: 6px 7px; }
 #tbPanel .tbDateEd input, .tbEmbed .tbDateEd input { flex: 0 0 auto; padding: 6px 3px; -moz-appearance: textfield; border-radius: 8px; border: 1px solid #2c3d6b; background: #0a1124; color: #e4ecff; font-size: 0.95rem; }
@@ -117,7 +117,7 @@ button.primary:disabled { opacity: 0.6; }
 #curOverlay .curDate { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 #curOverlay .curVal { font-size: 0.95rem; color: #ffd166; margin-top: 2px; }
 body.curDragging #curOverlay { display: block; }
-body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo, body.curDragging #toast, body.curDragging .curTrack:not(.active) { visibility: hidden; }
+body.curDragging #toolbar, body.curDragging #exitBtn, body.curDragging #zoomInfo, body.curDragging #moonBox, body.curDragging #toast, body.curDragging .curTrack:not(.active) { visibility: hidden; }
 .tbSteps2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin: 8px 0; }
 #tbPanel .tbDateEd input::-webkit-inner-spin-button, .tbEmbed .tbDateEd input::-webkit-inner-spin-button, #tbPanel .tbDateEd input::-webkit-outer-spin-button, .tbEmbed .tbDateEd input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 /* paysage : boutons, date, heure et lieu sur une seule ligne, boutons plus bas (icône à côté du texte) */
@@ -250,3 +250,19 @@ body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility:
 #bigMap .find .tbResults:empty { display: none; }
 #bigMap .find .tbResults button { display: block; width: 100%; text-align: left; padding: 11px 12px; border: 0; border-bottom: 1px solid #2c3d6b; background: none; color: #e4ecff; font-size: 0.95rem; }
 #bigMap .find .hint { padding: 8px 12px; margin: 0; }
+
+.tbDateRow { display: flex; align-items: center; gap: 10px; }
+#tbPanel .tbDateBtn, .tbEmbed .tbDateBtn { padding: 6px 9px; font-size: 0.85rem; }
+#tbPanel .tbDateEd input, .tbEmbed .tbDateEd input { text-align: center; }
+#tbPanel .tbDateEd input.bad, .tbEmbed .tbDateEd input.bad { border-color: #ff6b5a; background: #3a1418; }
+#tbPanel .tbDateEd button.ok, .tbEmbed .tbDateEd button.ok { background: #3f8cff; border-color: #3f8cff; }
+/* état de la Lune */
+#moonBox { position: fixed; z-index: 4; display: none; align-items: center; gap: 8px; max-width: 200px; padding: 5px 9px 5px 6px; border-radius: 10px; border: 1px solid rgba(140,170,230,0.25); background: rgba(10,20,40,0.72); color: #dfe7fb; font: 12px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; }
+#moonBox.open { max-width: 270px; }
+#moonBox canvas { width: 32px; height: 32px; flex: none; }
+#moonBox span > * { display: block; font-style: normal; }
+#moonBox i:empty { display: none; }
+#moonBox[data-c=tr] { right: calc(12px + env(safe-area-inset-right)); top: calc(52px + env(safe-area-inset-top)); }
+#moonBox[data-c=tl] { left: calc(10px + env(safe-area-inset-left)); top: calc(58px + env(safe-area-inset-top)); }
+#moonBox[data-c=br] { right: calc(12px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); }
+#moonBox[data-c=bl] { left: calc(10px + env(safe-area-inset-left)); bottom: calc(112px + env(safe-area-inset-bottom)); }

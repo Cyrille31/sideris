@@ -78,18 +78,21 @@ export class App {
     // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
     canvas.addEventListener('pointermove', (e) => {
 
+      this.pointerType = e.pointerType; this.pointerBtn = e.buttons;
       this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       if (this.lockPx && Math.hypot(e.clientX - this.lockPx.x, e.clientY - this.lockPx.y) > 25) this.lockPx = null; // la souris a bougé depuis le zoom
       this.lastPx = { x: e.clientX, y: e.clientY };
     });
-    canvas.addEventListener('pointerdown', (e) => { this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; });
+    canvas.addEventListener('pointerdown', (e) => { this.pointerType = e.pointerType; this.pointerBtn = e.buttons; this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; });
     canvas.addEventListener('pointerleave', () => { this.pointerNdc = null; });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      // à pied sur la Lune : la molette fait marcher (Ctrl + molette, ou pincement du pavé tactile : zoom)
+      if (state.mode === 'moon' && this.moon && !this.moon.inRover && !state.stereo && !e.ctrlKey) { this.moon.wheelWalk(-e.deltaY * (e.deltaMode ? 30 : 1)); return; }
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
       const z0 = this.zoom;
       this.zoomBy(Math.exp(-e.deltaY * 0.0015));
-      if (!state.stereo) { this.zoom = this.zoomTarget; if (!this.zoomLockedAbout(e.clientX, e.clientY, this.zoom / z0) && this.manual2d) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
+      if (!state.stereo) { this.zoom = this.zoomTarget; if (!this.zoomLockedAbout(e.clientX, e.clientY, this.zoom / z0) && this.manual2d && !(this.ship && this.ship.voyage)) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
       this.fly = null;
     }, { passive: false });
     // pincement : zoom centré entre les deux doigts (le déplacement des doigts fait aussi glisser le ciel)
@@ -98,11 +101,16 @@ export class App {
       this.target = this.target && !this.target.auto ? this.target : null;
       const z0 = this.zoom;
       this.zoomBy(r); this.zoom = this.zoomTarget;
-      if (!this.zoomLockedAbout(mx, my, this.zoom / z0) && this.manual2d) this.head.zoomAbout(mx, my, this.zoom / z0);
+      if (!this.zoomLockedAbout(mx, my, this.zoom / z0) && this.manual2d && !(this.ship && this.ship.voyage)) this.head.zoomAbout(mx, my, this.zoom / z0);
       this.fly = null;
     };
     // objet verrouillé : glisser le doigt déplace l'objet sur l'écran (au lieu de tourner la vue librement)
+    canvas.addEventListener('pointerup', (e) => { this.pointerBtn = e.buttons; });
     this.head.panHook = (dx, dy) => {
+      // jeep : le doigt conduit (il ne fait pas tourner la vue)
+      if (state.mode === 'moon' && this.moon && this.moon.inRover && !state.stereo && this.pointerType !== 'mouse') return true;
+      // sortie du système solaire : le doigt ou la souris fait tourner le point de vue autour de la Terre
+      if (this.ship && this.ship.voyage && !state.stereo) { this.ship.turn(-dx * Math.PI / window.innerWidth, dy * Math.PI / window.innerHeight); return true; }
       const n = this.track && !state.stereo && this.trackNdc;
       if (!n) return false;
       this.trackCenter = false;
@@ -110,7 +118,7 @@ export class App {
       this.clampTrackNdc();
       return true;
     };
-    this.head.onDragStart = () => { if (this.tours) this.tours.turn = null; this.fly = null; this.followSky = false; };
+    this.head.onDragStart = () => { if (this.tours && !(this.ship && this.ship.voyage)) this.tours.turn = null; this.fly = null; this.followSky = false; };
   }
 
   // objet verrouillé (2D) : le zoom au doigt ou à la molette se fait autour du point visé, et l'objet
@@ -1026,7 +1034,7 @@ export class App {
     // économie d'énergie : hors casque, quand rien ne bouge, on redessine moins souvent
     if (state.eco && !xr && !state.stereo) {
       const idle = now - this.lastInput > 1500 && !this.timeAnim && !this.fly;
-      const lively = (!state.paused && Math.abs(state.timeSpeed) > 1) || state.aurora || (this.tours && this.tours.tour) || state.sensors2d;
+      const lively = (!state.paused && Math.abs(state.timeSpeed) > 1) || state.aurora || state.mode === 'moon' || (this.tours && this.tours.tour) || state.sensors2d;
       const minDt = !idle ? 0 : (lively ? 1000 / 30 : 1000 / 10);
       if (now - this.lastDraw < minDt - 3) return;
       this.lastDraw = now;

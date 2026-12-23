@@ -110,7 +110,8 @@ export class HeadTracker {
       vel.x += (dx / dtm - vel.x) * a; vel.y += (dy / dtm - vel.y) * a; vel.t = now;
     });
     this.keys = new Set();
-    window.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
+    window.addEventListener('keydown', (e) => { if (!/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') && !e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase()); });
+    window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
   }
 
