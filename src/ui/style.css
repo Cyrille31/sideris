@@ -266,3 +266,12 @@ body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility:
 #moonBox[data-c=tl] { left: calc(10px + env(safe-area-inset-left)); top: calc(58px + env(safe-area-inset-top)); }
 #moonBox[data-c=br] { right: calc(12px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); }
 #moonBox[data-c=bl] { left: calc(10px + env(safe-area-inset-left)); bottom: calc(112px + env(safe-area-inset-bottom)); }
+#tbClock button { padding: 3px 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+#tbClock button:not(:last-child)::after { content: ' · '; white-space: pre; }
+#tbClock button:hover { color: #fff; text-decoration: underline; }
+.tbWheels.fDate .tbWheelCol:nth-child(-n+3) .tbWheel, .tbWheels.fHour .tbWheelCol:nth-child(n+4) .tbWheel { border-color: #3f8cff; box-shadow: 0 0 0 1px #3f8cff; }
+/* menu du clic droit / appui long */
+#ctxMenu { position: fixed; z-index: 30; display: none; min-width: 190px; max-width: min(320px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 5px; border-radius: 11px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.95); box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+#ctxMenu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: #e4ecff; font: 14px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; }
+#ctxMenu button:hover, #ctxMenu button:focus-visible { background: #22366b; }
+.tbClose { z-index: 2; }

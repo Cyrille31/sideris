@@ -1,6 +1,7 @@
 // Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage et
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import { MoonBox } from './moonbox.js';
+import { CtxMenu } from './ctxmenu.js';
 import L from 'leaflet';
 import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
 import { installApp, isStandalone } from './install.js';
@@ -47,7 +48,11 @@ export class Toolbar {
     this.open = null;
     this.root = h('div', { id: 'toolbar', class: 'hidden' });
     this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
-    this.clock = h('div', { id: 'tbClock' });
+    // ligne d'état : toucher la date, l'heure, la vitesse ou le lieu ouvre le menu correspondant
+    const part = (title, fn) => h('button', { title, onclick: fn });
+    this.clockParts = [part('Modifier la date', () => this.openTime('date')), part('Modifier l\'heure', () => this.openTime('hour')),
+      part('Vitesse du temps', () => this.openTime('speed')), part('Changer de lieu', () => { const id = state.mode === 'moon' ? 'moon' : 'place'; if (this.open !== id) this.toggle(id); })];
+    this.clock = h('div', { id: 'tbClock' }, this.clockParts);
     // clavier ouvert (saisie d'une recherche) : le menu remonte en haut de l'écran, au-dessus du clavier,
     // pour que les résultats et les boutons restent visibles
     const vv = window.visualViewport;
@@ -84,6 +89,7 @@ export class Toolbar {
     document.body.append(this.root);
     this.cursors = new Cursors(app, this);
     this.moonBox = new MoonBox(app);
+    this.ctx = new CtxMenu(app, this);
     guardSliders();
     window.addEventListener('popstate', (e) => { if (this.skipPop || this.bigMap) { e.stopImmediatePropagation(); if (this.skipPop) this.skipPop = false; else this.bigMap(true); return; } if (this.hist) this.close(true); }, true);
     // les clics dans la barre ne doivent pas faire tourner le ciel
@@ -115,9 +121,15 @@ export class Toolbar {
     this.open = null; this.panel.classList.add('hidden'); if (this.cursors) this.cursors.layout(); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
   // bouton ☰ : menu général (mode, voix, clé Claude, écran d'accueil)
   toggleMenu() { this.toggle('mode'); document.getElementById('exitBtn')?.classList.toggle('on', this.open === 'mode'); }
+  // menu Temps ouvert directement sur la date, l'heure ou la vitesse
+  openTime(focus) {
+    if (this.open !== 'time') this.toggle('time');
+    this.timeFocus = focus; this.dateEdit = focus !== 'speed';
+    this.render(); if (this.cursors) this.cursors.layout();
+  }
   toggle(id) {
     if (this.open === id) return this.close();
-    this.open = id; this.dateEdit = false;
+    this.open = id; this.dateEdit = false; this.timeFocus = null;
     this.pushHist();
     this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
     this.panel.classList.remove('hidden');
@@ -130,9 +142,9 @@ export class Toolbar {
   tick() {
     const d = this.app.simDate;
     const moon = state.mode === 'moon';
-    this.clock.textContent = `${fmtDate(d)} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-      + ` · ${state.paused ? '⏸' : fmtSpeed(state.timeSpeed)} · ${moon ? this.app.siteName() : state.placeName || 'Lieu'}`;
-    const txt = this.clock.textContent.split(' · ').slice(0, 2).join(' · ');
+    const T = [fmtDate(d), `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, state.paused ? '⏸' : fmtSpeed(state.timeSpeed), moon ? this.app.siteName() : state.placeName || 'Lieu'];
+    this.clockParts.forEach((b, i) => { if (b.textContent !== T[i]) b.textContent = T[i]; });
+    const txt = `${T[0]} · ${T[1]}`;
     document.querySelectorAll('.tbTimeNow').forEach((t) => { t.textContent = txt; });
     document.querySelectorAll('.tbWheel').forEach((w) => w._draw && w._draw());
     document.querySelectorAll('.tbDateBox').forEach((w) => w._sync && w._sync());
@@ -154,7 +166,14 @@ export class Toolbar {
   // panneau compact posé en bas de l'écran (il recouvre les boutons) : le ciel reste dégagé
   // pour voir le temps passer
   render_time(p) {
-    const app = this.app;
+    const app = this.app, focus = p === this.panel ? this.timeFocus : null;
+    if (focus === 'speed') {
+      p.append(h('h3', {}, 'Vitesse du temps'));
+      p.append(h('div', { class: 'row wrap' }, h('button', { class: state.paused ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ paused: !state.paused }); } }, state.paused ? '▶ Reprendre' : '⏸ Pause'),
+        SPEEDS.map((v) => h('button', { class: !state.paused && Math.abs(v - state.timeSpeed) < 1e-6 ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ timeSpeed: v, paused: false }); } }, fmtSpeed(v)))));
+      p.append(h('div', { class: 'row' }, h('button', { onclick: () => { this.timeFocus = null; this.refresh(); if (this.cursors) this.cursors.layout(); } }, '🕒 Date et heure')));
+      return;
+    }
     // une molette par unité : on fait glisser (ou rouler) chaque colonne, un toucher en haut ou en bas = un pas
     const COLS = [['d', 'Jour', 'Date', 1], ['mo', 'Mois', 'Month', 1], ['y', 'Année', 'FullYear', 1], ['h', 'Heure', 'Hours', 1], ['mi', 'Min', 'Minutes', 1]];
     const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -243,6 +262,8 @@ export class Toolbar {
     btn.onclick = flip;
     const now = h('div', { class: 'big tbTimeNow', title: 'Modifier la date et l\'heure', onclick: flip });
     p.append(h('div', { class: 'tbDateRow' }, now, btn), box); upd();
+    // ouvert en touchant la date ou l'heure : les molettes concernées sont mises en avant
+    if (focus) wheels.classList.add(focus === 'hour' ? 'fHour' : 'fDate');
     p.append(h('div', { class: 'row tbGo' },
       h('button', { onclick: () => this.goTime('now') }, '⏱ Maintenant'),
       h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher'),
@@ -457,8 +478,7 @@ export class Toolbar {
       p.append(h('label', {}, label, ' ', out, h('input', { type: 'range', min, max, step, value: state[key], oninput: (e) => { out.textContent = fmt(+e.target.value); setState({ [key]: +e.target.value }); } })));
     };
     range('Pollution lumineuse (Bortle)', 'bortle', 1, 9, 1, (v) => `${v}`);
-    range('Luminosité des photos (nébuleuses, amas, galaxies)', 'photoBright', 0.2, 4, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
-    range('Gain de luminosité des photos en zoomant (×1 : aucun)', 'photoZoomB', 1, 3.5, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')}`);
+    range('Luminosité des photos (nébuleuses, amas, galaxies)', 'photoBright', 0.05, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Cran du zoom (petit arrêt en zoomant)', 'zoomStop', 20, 150, 5, (v) => `${Math.round(v)} %`);
     range('Pas du zoom (« zoom » / « dézoome » à la voix)', 'zoomStep', 1.2, 10, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')} (${Math.round(v * 100)} %)`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);

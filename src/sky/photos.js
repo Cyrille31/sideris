@@ -27,6 +27,9 @@ export class Photos {
     // mosaïques (plusieurs photos jointives pour un même objet) : bords droits ; sinon bords ronds estompés
     const count = new Map(); for (const t of this.tiles) count.set(t.n, (count.get(t.n) || 0) + 1);
     for (const t of this.tiles) t.mosaic = count.get(t.n) > 1;
+    // diamètre de l'objet entier (toutes ses photos)
+    const grp = new Map(); for (const t of this.tiles) { const g = t.n || t.u; if (!grp.has(g)) grp.set(g, []); grp.get(g).push(t); }
+    for (const l of grp.values()) { const c = l.reduce((a, t) => a.add(t.center), new THREE.Vector3()).normalize(), D = 2 * Math.max(...l.map((t) => t.center.angleTo(c) + t.radius * 0.7)); for (const t of l) t.size = D; }
     this.byKey = new Map();
     for (const t of this.tiles) if (t.k) { if (!this.byKey.has(t.k)) this.byKey.set(t.k, []); this.byKey.get(t.k).push(t); }
     this.loaded = 0;
@@ -56,28 +59,26 @@ export class Photos {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uHi: { value: 0 }, uMaxB: { value: t.mb }, uRound: { value: t.mosaic ? 0 : 1 } },
+      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uHi: { value: 0 }, uMaxB: { value: t.mb }, uSize: { value: t.size }, uRound: { value: t.mosaic ? 0 : 1 } },
       vertexShader: `${SKY_GLSL}
-        uniform float uMaxB; varying vec2 vUv; varying float vVis; varying vec3 vW;
+        uniform float uMaxB; uniform float uSize; varying float vK; varying vec2 vUv; varying float vVis; varying vec3 vW;
         void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz); vW = w.xyz;
+          vK = photoK(uSize);
           float B = skyB(d);
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0);
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uPhotoB; uniform float uZoomB; uniform float uZoom; uniform float uRound; uniform vec4 uOcc; varying vec2 vUv; varying float vVis; varying vec3 vW;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; varying float vK; uniform float uRound; uniform vec4 uOcc; varying vec2 vUv; varying float vVis; varying vec3 vW;
         void main(){ if (dot(normalize(vW), uOcc.xyz) > uOcc.w) discard; // derrière le disque du Soleil
           vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
-          // en zoomant, l'objet devient plus lumineux (comme dans un instrument) : les parties faibles surtout
-          float zb = clamp(1.0 + 0.45 * log2(max(uZoom / 1.5, 1.0)), 1.0, uZoomB);
-          c = c * zb / (1.0 + c * (zb - 1.0) * 0.35);
           // bords adoucis pour que l'image se fonde dans le ciel : en disque estompé (photo isolée)
           // ou juste sur les bords (mosaïque, pour que les photos voisines se raccordent)
           vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
           if (uRound > 0.5) { float r = length(vUv - 0.5) * 2.0; edge = 1.0 - smoothstep(0.55, 1.0, r); edge *= edge; }
-          float k = uPhotoB * vVis;
-          if (uHi > 0.5) k = max(k * 1.5, 1.0); // objet verrouillé : bien visible quel que soit le réglage, sans brûler les détails
+          float k = vK * vVis;
+          if (uHi > 0.5) k = max(k, 1.0); // objet verrouillé : bien visible quel que soit le réglage, sans brûler les détails
           gl_FragColor = vec4(c * k * uAlpha * edge, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));

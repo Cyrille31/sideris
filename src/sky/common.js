@@ -17,7 +17,7 @@ export const skyUniforms = {
   uNoGround: { value: 0 },
   uSunVis: { value: 1 },       // éclipse de Soleil : fraction du disque visible
   uMoonLight: { value: 1 },    // éclipse de Lune : lumière reçue par la Lune
-  uStarSize: { value: 0.7 }, uPhotoB: { value: 1 }, uZoomB: { value: 2 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
+  uStarSize: { value: 0.7 }, uPhotoB: { value: 1 }, uFit: { value: 1 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
 };
 
 const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];
@@ -42,7 +42,10 @@ uniform float uSkyDim;
 uniform float uNoGround;
 uniform float uStarSize;
 uniform float uPhotoB;
-uniform float uZoomB;
+uniform float uFit; // plus petite dimension du champ (radians)
+// luminosité d'une photo de diamètre D (radians) : le réglage, puis, s'il est inférieur à 1, remontée progressive
+// jusqu'à 1 quand l'objet occupe l'écran
+float photoK(float D) { return uPhotoB >= 1.0 ? uPhotoB : pow(max(uPhotoB, 0.01), 1.0 - clamp(log(max(D / uFit, 1e-6) / 0.05) / log(0.55 / 0.05), 0.0, 1.0)); }
 uniform float uSunVis;
 uniform float uMoonLight;
 float altY(vec3 d) { return uNoGround > 0.5 ? abs(d.y) : d.y; }

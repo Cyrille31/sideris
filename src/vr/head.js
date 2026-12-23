@@ -65,7 +65,11 @@ export class HeadTracker {
     let pinch0 = null, mid0 = null, downT = 0, moved = 0, vel = null, multi = false;
     const two = () => { const [p, q] = [...ptrs.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
     dom.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return; // clic droit : menu
       if (e.pointerType !== 'mouse' && !this.touchLook) return;
+      clearTimeout(this.lpT);
+      // doigt immobile une demi-seconde : même menu que le clic droit
+      if (e.pointerType !== 'mouse') this.lpT = setTimeout(() => { if (ptrs.size === 1 && moved < 10 && !multi && !(this.noLongPress && this.noLongPress())) this.onLongPress && this.onLongPress(e.clientX, e.clientY); }, 550);
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.touching = true;
       this.fling = null; // toucher le ciel arrête l'élan
@@ -74,7 +78,7 @@ export class HeadTracker {
     });
     const up = (e) => {
       if (!ptrs.has(e.pointerId)) return;
-      ptrs.delete(e.pointerId);
+      ptrs.delete(e.pointerId); clearTimeout(this.lpT);
       this.touching = ptrs.size > 0;
       if (ptrs.size < 2) { pinch0 = null; mid0 = null; }
       if (ptrs.size === 0 && moved < 10 && performance.now() - downT < 400) { this.dragged = false; this.onTap && this.onTap(e.clientX, e.clientY, e.pointerType); }

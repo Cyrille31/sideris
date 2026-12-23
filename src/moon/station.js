@@ -335,8 +335,13 @@ export function buildStation() {
     put(new THREE.BoxGeometry(0.8, 0.6, 0.6), i % 2 ? M.gold : M.white, x, base + 0.3, z, 0, i * 0.3, 0);
   }
   circles.push({ x: -5.6, z: 6.6, r: 1.3 });
-  put(new THREE.CylinderGeometry(0.025, 0.025, 2.6, 6), M.grey, -3.5, base + 1.3, 8.0);
-  put(new THREE.PlaneGeometry(1.2, 0.8), M.flag, -2.9, base + 2.2, 8.0);
+  // drapeau à la manière d'Apollo : pas de vent sur la Lune, la toile est tendue par une traverse et garde ses plis
+  put(new THREE.CylinderGeometry(0.0125, 0.0125, 1.35, 12), M.grey, -3.5, base + 2.0, 8.0);
+  put(new THREE.CylinderGeometry(0.018, 0.018, 1.4, 12), M.grey, -3.5, base + 0.65, 8.0);
+  put(new THREE.CylinderGeometry(0.024, 0.024, 0.05, 12), M.steel, -3.5, base + 1.34, 8.0);
+  put(new THREE.SphereGeometry(0.022, 12, 8), M.steel, -3.5, base + 2.68, 8.0);
+  put(new THREE.CylinderGeometry(0.009, 0.009, 1.32, 8), M.grey, -2.84, base + 2.64, 8.0, 0, 0, Math.PI / 2 - 0.012);
+  put(flagCloth(1.35, 0.9), M.flag, -3.485, base + 2.645, 8.0);
   circles.push({ x: -3.5, z: 8.0, r: 0.1 });
 
   // ---------- fusion ----------
@@ -593,10 +598,40 @@ function posterTexture() {
     g.font = '16px sans-serif'; g.fillText('20 juillet 1969', w / 2, 68);
   });
 }
+// toile : origine en haut côté hampe ; plis verticaux qui partent de la traverse et s'ouvrent vers le bas,
+// côté libre un peu affaissé, marques du pliage de transport
+function flagCloth(W, H) {
+  const g = new THREE.PlaneGeometry(W, H, 90, 48), p = g.attributes.position;
+  const crease = (t) => Math.exp(-((t - Math.round(t)) ** 2) * 900) * 0.006;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) / W + 0.5, v = 0.5 - p.getY(i) / H; // u : hampe -> bord libre ; v : haut -> bas
+    const amp = (0.012 + 0.04 * v ** 0.8) * Math.min(1, u * 5) * (0.75 + 0.45 * u);
+    let z = amp * (Math.sin(u * 21 + 0.7 + 1.3 * v) + 0.5 * Math.sin(u * 37 - 2.2 * v + 2) + 0.25 * Math.sin(u * 63 + 4 * v));
+    z += 0.012 * Math.sin(v * 9 + u * 5) * u;
+    if (u > 0.02 && u < 0.98) z += crease(u * 4) - crease(v * 3 + 0.0);
+    const x = u * W * (0.965 + 0.012 * Math.sin(v * 7)), sag = 0.02 * u + 0.014 * v * Math.sin(u * 16 + 1) + 0.03 * v * u * u;
+    p.setXYZ(i, x, -v * H - sag, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 function flagTexture() {
-  return canvasTex(96, 64, (g) => {
-    g.fillStyle = '#002395'; g.fillRect(0, 0, 32, 64);
-    g.fillStyle = '#ffffff'; g.fillRect(32, 0, 32, 64);
-    g.fillStyle = '#ed2939'; g.fillRect(64, 0, 32, 64);
+  return canvasTex(768, 512, (g, w, h) => {
+    ['#1b2f7d', '#e9e6df', '#c8252f'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * w / 3, 0, w / 3 + 1, h); });
+    // trame du nylon, coutures, ourlets
+    g.globalAlpha = 0.05; g.fillStyle = '#000';
+    for (let x = 0; x < w; x += 3) g.fillRect(x, 0, 1, h);
+    for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
+    g.globalAlpha = 0.16; for (const x of [w / 3, 2 * w / 3]) g.fillRect(x - 2, 0, 4, h);
+    g.fillRect(0, 0, w, 14); g.fillRect(0, h - 9, w, 9); g.fillRect(w - 9, 0, 9, h); g.fillRect(0, 0, 14, h);
+    g.globalAlpha = 0.35; g.strokeStyle = '#fff'; g.setLineDash([5, 4]); g.lineWidth = 1.2;
+    for (const y of [15, h - 10]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    for (const x of [15, w - 10]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    // marques de pliage et poussière au bas de la toile
+    g.setLineDash([]); g.globalAlpha = 0.1; g.fillStyle = '#000';
+    for (const k of [1, 2, 3]) g.fillRect(w * k / 4 - 1, 0, 3, h);
+    for (const k of [1, 2]) g.fillRect(0, h * k / 3 - 1, w, 3);
+    const d = g.createLinearGradient(0, h * 0.7, 0, h); d.addColorStop(0, 'rgba(120,112,100,0)'); d.addColorStop(1, 'rgba(120,112,100,0.5)');
+    g.globalAlpha = 0.6; g.fillStyle = d; g.fillRect(0, 0, w, h);
   });
 }

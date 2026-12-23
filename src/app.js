@@ -118,6 +118,7 @@ export class App {
       this.clampTrackNdc();
       return true;
     };
+    this.head.noLongPress = () => state.mode === 'moon' && this.moon && this.moon.inRover;
     this.head.onDragStart = () => { if (this.tours && !(this.ship && this.ship.voyage)) this.tours.turn = null; this.fly = null; this.followSky = false; };
   }
 
@@ -254,7 +255,8 @@ export class App {
         if (d.angleTo(prev) < Math.max(b.angRadius * 1.3, 2e-5)) { q = new THREE.Quaternion().setFromUnitVectors(prev, this.sky.localToWorldDir(b.local)); break; }
       }
       // sinon : les étoiles
-      if (!q) q = cur.clone().multiply(this.prevCelQ.clone().invert());
+      // (sur la Lune, sans zoom : le sol ne bouge pas, la Terre non plus)
+      if (!q) q = state.mode === 'moon' && this.zoom < 4 ? new THREE.Quaternion() : cur.clone().multiply(this.prevCelQ.clone().invert());
       d.applyQuaternion(q);
       m.yaw = Math.atan2(-d.x, -d.z);
       m.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)), -1.55, 1.55);
@@ -467,7 +469,6 @@ export class App {
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uStarSize.value = state.starSize ?? 0.7;
     skyUniforms.uPhotoB.value = state.photoBright ?? 1;
-    skyUniforms.uZoomB.value = state.photoZoomB ?? 2;
     uGroundA.value = state.groundAlpha ?? 1;
     if (this.realHorizon && this.realHorizon.bMat) this.realHorizon.bMat.opacity = uGroundA.value;
     // sans le sol (ou sol transparent), le ciel sous l'horizon est rendu comme au-dessus
@@ -566,7 +567,9 @@ export class App {
     // un astre près de l'endroit touché ?
     this.skyCam.updateMatrixWorld();
     rc.setFromCamera(ndc, this.skyCam);
-    const o = this.labelAt(x, y) || this.pickHover(rc.ray.direction.clone().normalize(), 4);
+    const td = rc.ray.direction.clone().normalize();
+    let o = this.skyHidden(td) ? null : this.labelAt(x, y) || this.pickHover(td, 4);
+    if (o && this.skyHidden(o.dir())) o = null;
     // clic : sélection (caractéristiques affichées) ; double-clic : verrouillage (la vue suit l'objet)
     const now = performance.now();
     const prev = this.lastTap;
@@ -733,21 +736,21 @@ export class App {
   // direction visée : le pointeur (souris, doigt) en 2D manuel, sinon le centre de la vue
   aimDir() { return this.pointerDir() || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView); }
   // constellation visée (limites officielles de l'UAI) : { fr, la }
-  pointedConstellation() {
-    const loc = this.aimDir().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert());
+  pointedConstellation(dir = this.aimDir()) {
+    const loc = dir.clone().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert());
     const x = loc.x, y = -loc.z, z = loc.y; // local céleste -> équatorial J2000
     const ra = ((Math.atan2(y, x) / D2R + 360) % 360) / 15, dec = Math.asin(Math.max(-1, Math.min(1, z))) / D2R;
     const c = A.Constellation(ra, dec);
     const d = (this.cons && this.cons.data || []).find((k) => k.abbr === c.symbol);
-    return { fr: d ? d.fr : c.name, la: d ? d.la : c.name, below: this.groundHides() && this.aimDir().y < -0.02 };
+    return { fr: d ? d.fr : c.name, la: d ? d.la : c.name, below: this.groundHides() && dir.y < -0.02 };
   }
   // formation lunaire visée : rayon de visée -> point de la Lune affichée -> latitude, longitude
-  pointedLunarFeature() {
+  pointedLunarFeature(dir = this.aimDir()) {
     if (state.mode !== 'earth') return { err: 'Depuis la Lune, je ne peux pas nommer les cratères.' };
     const mf = this.moonFeat, mesh = this.bodies && this.bodies.meshes.Moon, b = this.sky.bodies.Moon;
     if (!mf || !mf.ready) { mf && mf.load(); return { err: 'La liste des cratères se charge, redemandez dans un instant.' }; }
     if (!mesh || !b) return { err: 'La Lune n\'est pas affichée.' };
-    const d = this.aimDir().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert()).normalize();
+    const d = dir.clone().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert()).normalize();
     const C = new THREE.Vector3().setFromMatrixPosition(mesh.matrix), R = new THREE.Vector3().setFromMatrixScale(mesh.matrix).x;
     const tc = C.dot(d), h2 = R * R - (C.lengthSq() - tc * tc);
     if (h2 < 0 || tc < 0) return { err: 'Le pointeur n\'est pas sur la Lune.' };
@@ -1056,7 +1059,8 @@ export class App {
     const site = this.site();
     // au-delà d'un jour par seconde, le ciel est figé par rapport aux étoiles lointaines :
     // seuls le Soleil, la Lune et les planètes se déplacent
-    const fast = !this.ship && !state.paused && Math.abs(state.timeSpeed) >= 86400;
+    // (sauf sur la Lune : la Terre doit y rester à sa place dans le ciel, ce sont les étoiles qui tournent)
+    const fast = !this.ship && !moonMode && !state.paused && Math.abs(state.timeSpeed) >= 86400;
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
     // mouvement propre des étoiles : visible sur des siècles (les dessins des constellations restent fixes)
@@ -1165,6 +1169,7 @@ export class App {
     const qHead = this.head.update(dt).clone();
     this.updateZoomAndView(dt, qHead);
     skyUniforms.uZoom.value = this.zoom;
+    skyUniforms.uFit.value = (this.baseFov() * D2R / this.zoom) * (state.stereo ? 1 : Math.min(1, window.innerWidth / Math.max(1, window.innerHeight)));
     skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
     // en zoomant, le fond du ciel (de jour) s'assombrit vite, comme dans l'oculaire d'une lunette
     const scene = this.heldObject(); // scène de balade avec paysage : le ciel garde sa luminosité, même grossi
@@ -1706,8 +1711,9 @@ export class App {
     const menuOpen = mp.visible || hits.length > 0;
     if (!menuOpen) {
       this.hoverClock += dt;
-      if (this.hoverClock > 0.12 || !this.hoverObj) {
+      if (this.hoverClock > 0.12 || (!this.hoverObj && !moon)) {
         this.hoverClock = 0;
+        { const s = !state.stereo ? (this.track || this.selected) : null; this.selHidden = !!(moon && s && this.skyHidden(s.dir())); }
         const pd = this.pointerDir();
         this.hoverObj = this.manual2d && !pd ? null : this.pickHover(pd);
       }
@@ -1726,7 +1732,7 @@ export class App {
         if (li >= 0) this.celLabels.setVisible(li, false);
         this._hidLbl = li;
       }
-      if (o) {
+      if (o && !(sel && this.selHidden)) {
         const wd = o.dir();
         if (wd) {
           const lines = [(this.track === o ? '🔒 ' : '') + o.name, ...(sel || state.hoverDetails ? o.details().filter(Boolean) : [])];
@@ -1819,8 +1825,13 @@ export class App {
     return c;
   }
 
-  pickHover(dirOverride = null, limDeg = 2.6) {
+  // sur la Lune : cette direction du ciel est-elle cachée par le sol, un rocher, la station ou la jeep ?
+  skyHidden(d) { return !!(d && state.mode === 'moon' && this.moon && this.moon.hidesSky(this.eye, d)); }
+
+  // (all : tableau où ranger tous les objets proches, avec leur score)
+  pickHover(dirOverride = null, limDeg = 2.6, all = null) {
     const fwd = dirOverride || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
+    if (this.skyHidden(fwd)) return null;
     const rot = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld);
     const lim = THREE.MathUtils.degToRad(limDeg) / this.zoom; // ≈ 2,6° à l'écran
     let best = null, bestScore = Infinity;
@@ -1833,6 +1844,7 @@ export class App {
       // pointeur à l'intérieur d'une galaxie ou d'une nébuleuse : elle passe avant les étoiles faibles qu'elle contient
       if (o.kind === 'dso' && a < radius * 0.9) score = Math.min(score, 0.05);
       if (o.kind === 'photo' && a < radius) score = Math.min(score, 0.3);
+      if (all) all.push({ o, score });
       if (score < bestScore) { bestScore = score; best = o; }
     };
     for (const o of this.hoverCandidates()) {
@@ -1873,6 +1885,7 @@ export class App {
             `À ${fmt(p.dist / 1000, 1)} km · données ${this.planes.source || 'ADS-B'}`] }, w, 3, 0);
       }
     }
+    if (all) for (const { o } of all) if (o.local && !o.dir) { const l = o.local; o.dir = () => this.sky.localToWorldDir(l); }
     if (best && best.local && !best.dir) {
       const loc = best.local;
       best.dir = () => this.sky.localToWorldDir(loc);

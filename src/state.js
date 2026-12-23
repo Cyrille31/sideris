@@ -26,7 +26,7 @@ const DEFAULTS = {
   ground: true,
   hills: true,              // relief à l'horizon (collines, ou vrai relief), indépendant du sol
   bortle: 3,                // 1..9 pollution lumineuse
-  starSize: 0.7, photoBright: 1, photoZoomB: 2, zoomStep: 2,            // diamètre apparent des étoiles et planètes (facteur)
+  starSize: 0.7, photoBright: 1, zoomStep: 2,            // diamètre apparent des étoiles et planètes (facteur)
   labelSize: 1,             // taille des noms des astres (facteur)
   starNameMag: null,        // magnitude limite des étoiles nommées (réglée au curseur ; sinon starNameLevel)
   groundAlpha: 1,           // opacité du sol (0 = transparent)
@@ -103,6 +103,7 @@ function load() {
 }
 
 export const state = load();
+delete state.photoZoomB; if (state.photoBright > 2) state.photoBright = 2; // (v1.33 : luminosité des photos de ×0,05 à ×2)
 if (!state.v2) { state.voiceReply = false; state.v2 = true; }
 if (state.relief > 0 && state.relief < 1) state.relief = 1;
 // nouvelle valeur par défaut : 200 étoiles au plus à l'écran

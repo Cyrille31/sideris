@@ -55,9 +55,9 @@ export function cursorParams(app) {
       set: (f) => live({ bortle: Math.round(lerp(1, 9, f) * 10) / 10 }),
       text: () => num(state.bortle) },
     photoBright: { label: 'Luminosité des photos',
-      // échelle logarithmique : ×0,2 … ×4
-      get: () => clamp01(Math.log((state.photoBright ?? 1) / 0.2) / Math.log(20)),
-      set: (f) => live({ photoBright: Math.round(0.2 * Math.pow(20, f) * 100) / 100 }),
+      // échelle logarithmique : ×0,05 … ×2
+      get: () => clamp01(Math.log((state.photoBright ?? 1) / 0.05) / Math.log(40)),
+      set: (f) => live({ photoBright: Math.round(0.05 * Math.pow(40, f) * 100) / 100 }),
       text: () => `×${num(state.photoBright ?? 1, 2)}` },
     starSize: { label: 'Diamètre des étoiles et planètes',
       get: () => (state.starSize - 0.3) / 1.7,

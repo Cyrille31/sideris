@@ -453,11 +453,13 @@ export class MoonWorld {
   }
 
   // distance de ce qui est sous le regard (sol, station, jeep, gros rochers), ou Infinity
-  pickDistance(eye, dir) {
+  // le ciel est-il caché dans cette direction ? (les vitres ne cachent rien)
+  hidesSky(eye, dir) { return this.pickDistance(eye, dir, true) < Infinity; }
+  pickDistance(eye, dir, sky = false) {
     let best = Infinity;
     // sol : marche le long du rayon puis affinage par dichotomie
     let t0 = 0, t = 0.3;
-    while (t < 400) {
+    while (t < (sky ? 5000 : 400)) {
       const x = eye.x + dir.x * t, y = eye.y + dir.y * t, z = eye.z + dir.z * t;
       if (heightAt(x, z) > y) {
         for (let k = 0; k < 10; k++) { const m = (t0 + t) / 2; if (heightAt(eye.x + dir.x * m, eye.z + dir.z * m) > eye.y + dir.y * m) t = m; else t0 = m; }
@@ -468,7 +470,9 @@ export class MoonWorld {
     // objets : station et jeep (et rochers proches)
     this._rc = this._rc || new THREE.Raycaster();
     this._rc.set(eye, dir); this._rc.far = Math.min(best, 200);
-    const hits = this._rc.intersectObjects([this.station.group, this.rover.group], true);
+    if (sky && best < Infinity) return best;
+    let hits = this._rc.intersectObjects([this.station.group, this.rover.group], true);
+    if (sky) hits = hits.filter((h) => h.object.visible && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.6));
     if (hits.length) best = Math.min(best, hits[0].distance);
     // rochers : approximés par des sphères (beaucoup plus rapide que les triangles)
     for (const set of this.rocks.sets.slice(1)) for (const c of set.list || []) {
