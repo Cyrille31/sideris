@@ -44,6 +44,7 @@ function lev(a, b) {
 
 // éléments affichables : expression -> clé d'état (du plus précis au plus général)
 const FEATURES = [
+  [/etoiles? (faibles?|telescopiques?)/, 'deepStars', 'les étoiles faibles, en zoomant'],
   [/orbites? (des |d )?(etoiles?( doubles?)?|doubles?)/, 'starOrbits', 'les orbites des étoiles doubles'],
   [/noms? des etoiles|noms? d etoiles|etiquettes des etoiles/, 'starNames', "les noms d'étoiles"],
   [/noms? des constellations/, 'constNames', 'les noms des constellations'],

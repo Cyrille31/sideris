@@ -83,6 +83,8 @@ suivantes, incorporées à l'application, restent sous leur propre licence :
   à 3 clauses.
 · Bibliothèques — three.js (MIT), astronomy-engine (Don Cross, MIT),
   satellite.js (MIT).
+· Étoiles faibles (magnitude 7,5 à 10,5) — catalogues Hipparcos et Tycho-2 (ESA ; Høg et al. 2000), NOMAD, d'après les fichiers
+  d'étoiles compilés par le projet Stellarium (Johannes Gajdosik), paquet stellarium-data 23.4.
 · Orbites des étoiles doubles — éléments publiés (Bond et al. 2015 et 2017, Akeson et al. 2021, Torres et al. 2015 et 2022,
   Pourbaix 2000, Scardia et al., catalogue WDS-ORB6) ; valeurs recopiées, arrondies.
 · Éléments orbitaux des satellites — CelesTrak, téléchargés à l'exécution.

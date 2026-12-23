@@ -39,6 +39,7 @@ const DEFAULTS = {
   satNames: false,
   aurora: false,
   realSun: true,
+  deepStars: true,          // étoiles faibles (magnitude 7,5 à 10,5) chargées en zoomant
   starOrbits: true,         // tracé des orbites des étoiles doubles (zoom)
   eco: true, // économie d'énergie
   zoomStop: 100,

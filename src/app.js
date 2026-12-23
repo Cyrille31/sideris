@@ -4,6 +4,7 @@ import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, IPD_GAIN } from '
 import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight, A } from './astro.js';
 import { skyUniforms, bortleToNl } from './sky/common.js';
 import { Stars, SKY_R } from './sky/stars.js';
+import { DeepStars } from './sky/deepstars.js';
 import { Binaries } from './sky/binaries.js';
 import { Constellations } from './sky/constellations.js';
 import { CultureSky } from './sky/cultures.js';
@@ -321,6 +322,8 @@ export class App {
     // étoiles doubles
     this.binaries = new Binaries(this);
     this.celestial.add(this.binaries.group, this.binaries.labels.mesh);
+    this.deep = new DeepStars(BASE, this.stars, this.binaries); // étoiles faibles, en zoomant
+    this.celestial.add(this.deep.group);
     const prevRelief = this.stars.onRelief;
     this.stars.onRelief = () => {
       prevRelief && prevRelief();
@@ -1293,6 +1296,7 @@ export class App {
       const inv = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert();
       const vl = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView).applyMatrix4(inv).normalize(), ul = new THREE.Vector3(0, 1, 0).applyQuaternion(this.qView).applyMatrix4(inv);
       this.binaries.update((this.simTime - 946728000000) / (365.25 * 86400e3), vl, ul, fov * D2R * Math.max(1, vw / vh), (fov * D2R * pr) / vh, state.starOrbits !== false, state.starNames);
+      this.deep.update(state.deepStars !== false && !this.ship, this.zoom / Math.max(1, this.zoomUnit()), vl, Math.atan(Math.tan(fov * D2R / 2) * Math.hypot(1, vw / vh)), state.stereo);
     }
     // labels : viewport
     const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
@@ -1409,7 +1413,8 @@ export class App {
   updateStarCap() {
     const u = this.stars.points.material.uniforms.uMagCap;
     const N = state.maxStars || 0;
-    if (!N) { u.value = 99; return; }
+    const du = this.deep && this.deep.material.uniforms.uMagCap;
+    if (!N) { u.value = 99; if (du) du.value = 99; return; }
     const now = performance.now();
     if (now - (this.capT || 0) < 400 && this.capN === N) return;
     this.capT = now; this.capN = N;
@@ -1420,6 +1425,7 @@ export class App {
     const P = cam.projectionMatrix.elements;
     const ground = this.groundHides();
     u.value = this.stars.capFor(N, M, 1 / P[0], 1 / P[5], Mw, ground);
+    if (du) du.value = u.value < 99 ? 0 : this.deep.capFor(Math.floor(N - this.stars.inView), M, 1 / P[0], 1 / P[5], Mw, ground);
   }
 
   // bandeau de messages sous le pointeur : jusqu'à 4 lignes (réponses de l'équipage)

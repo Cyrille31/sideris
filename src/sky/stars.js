@@ -109,6 +109,7 @@ export class Stars {
       if (ground && w[1] * x + w[5] * y + w[9] * z < -0.01) continue;
       buf[n++] = m[i];
     }
+    this.inView = n;
     if (N >= n) return 99;
     // magnitude exacte de la N-ième étoile la plus brillante du champ (de 1 étoile à toutes, en continu)
     const v = buf.subarray(0, n).sort();
