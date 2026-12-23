@@ -90,7 +90,7 @@ export function buildStation() {
   const fl2 = new THREE.Mesh(new THREE.PlaneGeometry(LOCK.x1 - LOCK.x0, LOCK.z1 - LOCK.z0).rotateX(-Math.PI / 2), M.dark);
   fl2.position.set(0, y0 + 0.01, (LOCK.z0 + LOCK.z1) / 2); fl2.receiveShadow = true; g.add(fl2);
   // marche devant le sas
-  put(new THREE.BoxGeometry(1.6, FLOOR * 0.5, 0.6), M.grey, 0, base + FLOOR * 0.25, LOCK.z1 + 0.4);
+  put(new THREE.BoxGeometry(2.1, FLOOR * 0.5, 0.6), M.grey, 0, base + FLOOR * 0.25, LOCK.z1 + 0.4);
   // toit : dalle + couche de régolithe (protection contre les radiations), sacs empilés sur les bords
   box(M.white, MAIN.x0 - 0.15, MAIN.x1 + 0.15, H, H + 0.25, MAIN.z0 - 0.15, MAIN.z1 + 0.15);
   box(M.white, LOCK.x0 - 0.15, LOCK.x1 + 0.15, H - 0.3, H - 0.05, LOCK.z0, LOCK.z1 + 0.15);
@@ -140,19 +140,19 @@ export function buildStation() {
   const D = (c, w = 1.0) => [c, w, DOOR.b, DOOR.t];
   const W = (c, w = 1.4) => [c, w, WIN.b, WIN.t];
   // façade sud (côté arrivée) : fenêtres et porte intérieure du sas
-  wall(true, MAIN.z1, MAIN.x0 - WT / 2, MAIN.x1 + WT / 2, [W(-8.5), W(-4), D(0, 1.0), W(4), W(9.5)]);
+  wall(true, MAIN.z1, MAIN.x0 - WT / 2, MAIN.x1 + WT / 2, [W(-8.5), W(-4), D(0, 1.6), W(4), W(9.5)]);
   // façade nord
   wall(true, MAIN.z0, MAIN.x0 - WT / 2, MAIN.x1 + WT / 2, [W(-8.5), W(3.5, 1.0)]);
   wall(false, MAIN.x0, MAIN.z0, MAIN.z1);
   wall(false, MAIN.x1, MAIN.z0, MAIN.z1, [W(0, 1.8)]);
   // cloisons
-  wall(false, -6, MAIN.z0, MAIN.z1, [D(2, 0.9), D(-2, 0.9)], M.inner);
+  wall(false, -6, MAIN.z0, MAIN.z1, [D(2, 1.5), D(-2, 1.5)], M.inner);
   wall(true, 0, MAIN.x0, -6, [], M.inner);
-  wall(false, 6, MAIN.z0, MAIN.z1, [D(0, 1.1)], M.inner);
+  wall(false, 6, MAIN.z0, MAIN.z1, [D(0, 1.7)], M.inner);
   // sas
   wall(false, LOCK.x0, LOCK.z0, LOCK.z1 + WT / 2);
   wall(false, LOCK.x1, LOCK.z0, LOCK.z1 + WT / 2);
-  wall(true, LOCK.z1, LOCK.x0, LOCK.x1, [D(0, 1.0)]);
+  wall(true, LOCK.z1, LOCK.x0, LOCK.x1, [D(0, 1.6)]);
   // nervures extérieures et plinthe
   // (pas de nervure sur une fenêtre ni derrière l'enseigne)
   for (let x = MAIN.x0 + 2; x < MAIN.x1; x += 2) {
@@ -357,19 +357,21 @@ export function buildStation() {
 
   // ---------- portes coulissantes ----------
   const doors = [];
-  const slider = (x, z, alongX, w, mat) => {
+  // (deux battants qui s'écartent, pour des ouvertures larges)
+  const slider = (x, z, alongX, W2, mat) => { for (const side of [-1, 1]) leaf(x + (alongX ? side * W2 / 4 : 0), z + (alongX ? 0 : side * W2 / 4), alongX, W2 / 2, mat, side, x, z); };
+  const leaf = (x, z, alongX, w, mat, side, cx, cz) => {
     const m = new THREE.Mesh(alongX ? new THREE.BoxGeometry(w, DOOR.t, 0.06) : new THREE.BoxGeometry(0.06, DOOR.t, w), mat);
     m.castShadow = true; m.receiveShadow = true;
     m.position.set(x, y0 + DOOR.t / 2, z); g.add(m);
     const win = new THREE.Mesh(alongX ? new THREE.BoxGeometry(w * 0.4, 0.4, 0.07) : new THREE.BoxGeometry(0.07, 0.4, w * 0.4), M.glass);
     win.position.y = 0.45; m.add(win);
-    doors.push({ m, x, z, alongX, w, x0: x, z0: z, open: 0 });
+    doors.push({ m, x, z, alongX, w, x0: x, z0: z, open: 0, side, cx, cz });
   };
   const doorMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd3, roughness: 0.45, metalness: 0.5 });
-  slider(0, LOCK.z1, true, 1.0, doorMat);       // porte extérieure du sas
-  slider(0, LOCK.z0, true, 1.0, doorMat);       // porte intérieure
-  slider(-6, 2, false, 0.9, M.inner); slider(-6, -2, false, 0.9, M.inner);
-  slider(6, 0, false, 1.1, M.inner);
+  slider(0, LOCK.z1, true, 1.6, doorMat);       // porte extérieure du sas
+  slider(0, LOCK.z0, true, 1.6, doorMat);       // porte intérieure
+  slider(-6, 2, false, 1.5, M.inner); slider(-6, -2, false, 1.5, M.inner);
+  slider(6, 0, false, 1.7, M.inner);
 
   // ---------- équipage ----------
   const crew = [
@@ -390,7 +392,7 @@ export function buildStation() {
     floorAt(x, z) {
       if (inRect(x, z, { x0: MAIN.x0 - WT / 2, x1: MAIN.x1 + WT / 2, z0: MAIN.z0 - WT / 2, z1: MAIN.z1 + WT / 2 })) return y0;
       if (inRect(x, z, { x0: LOCK.x0 - WT / 2, x1: LOCK.x1 + WT / 2, z0: LOCK.z0, z1: LOCK.z1 + 0.15 })) return y0;
-      if (inRect(x, z, { x0: -0.8, x1: 0.8, z0: LOCK.z1, z1: LOCK.z1 + 0.7 })) return base + FLOOR * 0.5;
+      if (inRect(x, z, { x0: -1.05, x1: 1.05, z0: LOCK.z1, z1: LOCK.z1 + 0.7 })) return base + FLOOR * 0.5;
       return null;
     },
     isInside(x, z) { return inRect(x, z, MAIN) || inRect(x, z, LOCK); },
@@ -408,11 +410,11 @@ export function buildStation() {
     update(dt, t, player, eyeY, say) {
       let moved = false;
       for (const d of doors) {
-        const near = Math.hypot(player.x - d.x0, player.z - d.z0) < 1.9;
+        const near = Math.hypot(player.x - d.cx, player.z - d.cz) < 2.2;
         const o = THREE.MathUtils.clamp(d.open + (near ? dt : -dt) * 1.6, 0, 1);
         if (o !== d.open) {
           d.open = o; moved = true;
-          const s = THREE.MathUtils.smoothstep(o, 0, 1) * (d.w * 0.95);
+          const s = THREE.MathUtils.smoothstep(o, 0, 1) * (d.w * 0.95) * d.side;
           if (d.alongX) d.m.position.x = d.x0 + s; else d.m.position.z = d.z0 + s;
         }
       }

@@ -78,17 +78,14 @@ export class App {
     // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
     canvas.addEventListener('pointermove', (e) => {
 
-      this.pointerType = e.pointerType; this.pointerBtn = e.buttons;
       this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       if (this.lockPx && Math.hypot(e.clientX - this.lockPx.x, e.clientY - this.lockPx.y) > 25) this.lockPx = null; // la souris a bougé depuis le zoom
       this.lastPx = { x: e.clientX, y: e.clientY };
     });
-    canvas.addEventListener('pointerdown', (e) => { this.pointerType = e.pointerType; this.pointerBtn = e.buttons; this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; });
+    canvas.addEventListener('pointerdown', (e) => { this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; });
     canvas.addEventListener('pointerleave', () => { this.pointerNdc = null; });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      // à pied sur la Lune : la molette fait marcher (Ctrl + molette, ou pincement du pavé tactile : zoom)
-      if (state.mode === 'moon' && this.moon && !this.moon.inRover && !state.stereo && !e.ctrlKey) { this.moon.wheelWalk(-e.deltaY * (e.deltaMode ? 30 : 1)); return; }
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
       const z0 = this.zoom;
       this.zoomBy(Math.exp(-e.deltaY * 0.0015));
@@ -105,10 +102,7 @@ export class App {
       this.fly = null;
     };
     // objet verrouillé : glisser le doigt déplace l'objet sur l'écran (au lieu de tourner la vue librement)
-    canvas.addEventListener('pointerup', (e) => { this.pointerBtn = e.buttons; });
     this.head.panHook = (dx, dy) => {
-      // jeep : le doigt conduit (il ne fait pas tourner la vue)
-      if (state.mode === 'moon' && this.moon && this.moon.inRover && !state.stereo && this.pointerType !== 'mouse') return true;
       // sortie du système solaire : le doigt ou la souris fait tourner le point de vue autour de la Terre
       if (this.ship && this.ship.voyage && !state.stereo) { this.ship.turn(-dx * Math.PI / window.innerWidth, dy * Math.PI / window.innerHeight); return true; }
       const n = this.track && !state.stereo && this.trackNdc;
@@ -118,7 +112,6 @@ export class App {
       this.clampTrackNdc();
       return true;
     };
-    this.head.noLongPress = () => state.mode === 'moon' && this.moon && this.moon.inRover;
     this.head.onDragStart = () => { if (this.tours && !(this.ship && this.ship.voyage)) this.tours.turn = null; this.fly = null; this.followSky = false; };
   }
 

@@ -2,6 +2,7 @@
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import { MoonBox } from './moonbox.js';
 import { CtxMenu } from './ctxmenu.js';
+import { Joystick } from './joystick.js';
 import L from 'leaflet';
 import { listScenarios, saveScenario, deleteScenario, applyScenario, exportScenario, importScenarios } from './scenarios.js';
 import { installApp, isStandalone } from './install.js';
@@ -90,6 +91,7 @@ export class Toolbar {
     this.cursors = new Cursors(app, this);
     this.moonBox = new MoonBox(app);
     this.ctx = new CtxMenu(app, this);
+    app.joystick = new Joystick(app);
     guardSliders();
     window.addEventListener('popstate', (e) => { if (this.skipPop || this.bigMap) { e.stopImmediatePropagation(); if (this.skipPop) this.skipPop = false; else this.bigMap(true); return; } if (this.hist) this.close(true); }, true);
     // les clics dans la barre ne doivent pas faire tourner le ciel
@@ -416,7 +418,7 @@ export class Toolbar {
       }
       sp.append(h('button', { onclick: () => this.goTime('night') }, '🌑 Nuit lunaire'));
       p.append(sp);
-      p.append(h('p', { class: 'hint' }, 'Sur ordinateur, à pied : molette de la souris ou flèches ↑ ↓ (ou Z/S) pour avancer et reculer, ← → pour tourner, Q/D pour un pas de côté, Maj pour courir, C pour s\'accroupir, Ctrl + molette pour zoomer. En jeep : la position de la souris (ou du doigt) sur l\'écran conduit : vers le haut pour avancer, vers le bas pour reculer, à gauche ou à droite pour tourner.'));
+      p.append(h('p', { class: 'hint' }, 'Se déplacer, à pied ou en jeep : le petit joystick en bas à droite, au doigt ou à la souris (vers le haut pour avancer, sur les côtés pour tourner). Au clavier : Z/Q/S/D (ou W/A/S/D), Maj pour courir, C pour s\'accroupir.'));
       if (app.moon && app.moon.myRoom) {
         p.append(h('div', { class: 'row wrap' },
           h('button', { onclick: () => { app.enterMyRoom(); this.close(); } }, '🛋 Entrer dans ma pièce'),

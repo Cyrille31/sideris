@@ -69,7 +69,7 @@ export class HeadTracker {
       if (e.pointerType !== 'mouse' && !this.touchLook) return;
       clearTimeout(this.lpT);
       // doigt immobile une demi-seconde : même menu que le clic droit
-      if (e.pointerType !== 'mouse') this.lpT = setTimeout(() => { if (ptrs.size === 1 && moved < 10 && !multi && !(this.noLongPress && this.noLongPress())) this.onLongPress && this.onLongPress(e.clientX, e.clientY); }, 550);
+      if (e.pointerType !== 'mouse') this.lpT = setTimeout(() => { if (ptrs.size === 1 && moved < 10 && !multi) this.onLongPress && this.onLongPress(e.clientX, e.clientY); }, 550);
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.touching = true;
       this.fling = null; // toucher le ciel arrête l'élan

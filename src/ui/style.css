@@ -275,3 +275,12 @@ body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility:
 #ctxMenu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: #e4ecff; font: 14px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; }
 #ctxMenu button:hover, #ctxMenu button:focus-visible { background: #22366b; }
 .tbClose { z-index: 2; }
+/* joystick de déplacement (Lune) */
+#joystick { position: fixed; z-index: 3; display: none; right: calc(18px + env(safe-area-inset-right)); bottom: calc(130px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; border: 1px solid rgba(140,170,230,0.45); background: rgba(10,20,40,0.5); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+#joystick.on { background: rgba(20,40,80,0.6); cursor: grabbing; }
+#joystick b { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(120,165,255,0.75); border: 1px solid rgba(220,232,255,0.7); pointer-events: none; }
+#joystick i { position: absolute; font: normal 11px/1 system-ui, sans-serif; color: rgba(220,232,255,0.65); pointer-events: none; }
+#joystick .u { top: 7px; left: 50%; transform: translateX(-50%); } #joystick .d { bottom: 7px; left: 50%; transform: translateX(-50%); }
+#joystick .l { left: 8px; top: 50%; transform: translateY(-50%); } #joystick .r { right: 8px; top: 50%; transform: translateY(-50%); }
+@media (orientation: landscape) { #joystick { bottom: calc(64px + env(safe-area-inset-bottom)); } }
+body.curDragging #joystick { visibility: hidden; }
