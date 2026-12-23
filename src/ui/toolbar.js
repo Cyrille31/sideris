@@ -1,6 +1,7 @@
 // Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage et
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import { MoonBox } from './moonbox.js';
+import { timeWheel, quickWheels } from './wheels.js';
 import { CtxMenu } from './ctxmenu.js';
 import { Joystick } from './joystick.js';
 import L from 'leaflet';
@@ -49,10 +50,9 @@ export class Toolbar {
     this.open = null;
     this.root = h('div', { id: 'toolbar', class: 'hidden' });
     this.panel = h('div', { id: 'tbPanel', class: 'hidden' });
-    // ligne d'état : toucher la date, l'heure, la vitesse ou le lieu ouvre le menu correspondant
-    const part = (title, fn) => h('button', { title, onclick: fn });
-    this.clockParts = [part('Modifier la date', () => this.openTime('date')), part('Modifier l\'heure', () => this.openTime('hour')),
-      part('Vitesse du temps', () => this.openTime('speed')), part('Changer de lieu', () => { const id = state.mode === 'moon' ? 'moon' : 'place'; if (this.open !== id) this.toggle(id); })];
+    // ligne d'état : toucher la date, l'heure, la vitesse ou le lieu fait apparaître ses molettes à cet endroit
+    this.clockParts = [['date', 'Changer la date'], ['hour', 'Changer l\'heure'], ['speed', 'Vitesse du temps'], ['place', 'Changer de lieu']]
+      .map(([k, title]) => h('button', { title, 'data-q': k, onclick: (e) => this.openQuick(k, e.currentTarget) }));
     this.clock = h('div', { id: 'tbClock' }, this.clockParts);
     // clavier ouvert (saisie d'une recherche) : le menu remonte en haut de l'écran, au-dessus du clavier,
     // pour que les résultats et les boutons restent visibles
@@ -98,6 +98,9 @@ export class Toolbar {
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
     // toucher le ciel à côté du menu le ferme
     document.getElementById('view').addEventListener('pointerdown', () => { if (this.open) this.close(); });
+    // toucher ailleurs que sur les molettes les ferme (sauf la ligne d'état : on passe à un autre élément)
+    window.addEventListener('pointerdown', (e) => { if (this.quick && !this.quick.contains(e.target) && !this.clock.contains(e.target) && !e.target.closest('.tbButtons')) this.close(); }, true);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.quick) { e.stopImmediatePropagation(); this.close(); } }, true);
     onState(() => { if (this.pauseBtn) this.pauseBtn.textContent = state.paused ? '▶' : '⏸'; });
     // un réglage changé ailleurs (voix, curseur…) met le menu ouvert à jour, à la même position de défilement ;
     // pas pendant qu'un doigt touche le menu (la jauge en cours de glissement serait remplacée)
@@ -120,18 +123,31 @@ export class Toolbar {
   close(fromBack = false) {
     if (this.hist && !fromBack) { this.hist = false; history.back(); }
     if (fromBack) this.hist = false;
+    this.closeQuick(); this.hidePanel(); }
+  hidePanel() {
     this.open = null; this.panel.classList.add('hidden'); if (this.cursors) this.cursors.layout(); this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.remove('on')); document.getElementById('exitBtn')?.classList.remove('on'); }
   // bouton ☰ : menu général (mode, voix, clé Claude, écran d'accueil)
   toggleMenu() { this.toggle('mode'); document.getElementById('exitBtn')?.classList.toggle('on', this.open === 'mode'); }
-  // menu Temps ouvert directement sur la date, l'heure ou la vitesse
-  openTime(focus) {
+  // menu Temps ouvert sur la saisie de la date
+  openTime() {
     if (this.open !== 'time') this.toggle('time');
-    this.timeFocus = focus; this.dateEdit = focus !== 'speed';
-    this.render(); if (this.cursors) this.cursors.layout();
+    this.dateEdit = true; this.render(); if (this.cursors) this.cursors.layout();
+  }
+  closeQuick() { if (this.quick) { this.quick.remove(); this.quick = this.quickKind = null; } }
+  openQuick(kind, anchor) {
+    if (this.quickKind === kind) return this.close();
+    this.closeQuick(); this.hidePanel();
+    this.quick = quickWheels(this, kind, anchor); this.quickKind = kind;
+    this.pushHist();
+  }
+  goHere() {
+    if (!navigator.geolocation) return this.toast('Géolocalisation indisponible');
+    navigator.geolocation.getCurrentPosition((p) => { setState({ lat: +p.coords.latitude.toFixed(4), lon: +p.coords.longitude.toFixed(4), placeName: 'Ma position' }); this.close(); }, () => this.toast('Position refusée ou indisponible'));
   }
   toggle(id) {
     if (this.open === id) return this.close();
-    this.open = id; this.dateEdit = false; this.timeFocus = null;
+    this.closeQuick();
+    this.open = id; this.dateEdit = false;
     this.pushHist();
     this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
     this.panel.classList.remove('hidden');
@@ -168,60 +184,8 @@ export class Toolbar {
   // panneau compact posé en bas de l'écran (il recouvre les boutons) : le ciel reste dégagé
   // pour voir le temps passer
   render_time(p) {
-    const app = this.app, focus = p === this.panel ? this.timeFocus : null;
-    if (focus === 'speed') {
-      p.append(h('h3', {}, 'Vitesse du temps'));
-      p.append(h('div', { class: 'row wrap' }, h('button', { class: state.paused ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ paused: !state.paused }); } }, state.paused ? '▶ Reprendre' : '⏸ Pause'),
-        SPEEDS.map((v) => h('button', { class: !state.paused && Math.abs(v - state.timeSpeed) < 1e-6 ? 'on' : '', onclick: () => { app.timeAnim = null; setState({ timeSpeed: v, paused: false }); } }, fmtSpeed(v)))));
-      p.append(h('div', { class: 'row' }, h('button', { onclick: () => { this.timeFocus = null; this.refresh(); if (this.cursors) this.cursors.layout(); } }, '🕒 Date et heure')));
-      return;
-    }
-    // une molette par unité : on fait glisser (ou rouler) chaque colonne, un toucher en haut ou en bas = un pas
-    const COLS = [['d', 'Jour', 'Date', 1], ['mo', 'Mois', 'Month', 1], ['y', 'Année', 'FullYear', 1], ['h', 'Heure', 'Hours', 1], ['mi', 'Min', 'Minutes', 1]];
-    const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-    const at = (u, n) => {
-      const d = new Date(app.simTime);
-      if (u === 'y' || u === 'mo') {
-        // même jour du mois, ramené au dernier jour si le mois est plus court (31 → 30)
-        const day = d.getDate(); d.setDate(1);
-        if (u === 'y') d.setFullYear(d.getFullYear() + n); else d.setMonth(d.getMonth() + n);
-        const last = new Date(d); last.setMonth(last.getMonth() + 1, 0); d.setDate(Math.min(day, last.getDate()));
-      } else if (u === 'd') d.setDate(d.getDate() + n);
-      else d.setTime(d.getTime() + n * (u === 'h' ? 3600e3 : 60e3));
-      return d;
-    };
-    const show = (u, d) => (u === 'd' ? pad(d.getDate()) : u === 'mo' ? MO[d.getMonth()] : u === 'y' ? String(d.getFullYear()) : u === 'h' ? `${pad(d.getHours())} h` : pad(d.getMinutes()));
-    const ROW = 26;
-    const wheels = h('div', { class: 'tbWheels' }, COLS.map(([u, label]) => {
-      const rows = [-2, -1, 0, 1, 2].map((k) => h('div', { class: k ? '' : 'cur' }));
-      const strip = h('div', { class: 'strip' }, rows), box = h('div', { class: 'tbWheel', 'data-u': u, title: label }, strip);
-      let off = 0, drag = null, raf = 0;
-      const draw = () => { rows.forEach((r, i) => { const d = at(u, i - 2); r.textContent = isNaN(d.getTime()) ? '' : show(u, d); }); strip.style.transform = `translateY(${off - ROW}px)`; };
-      const turn = (n) => { const d = at(u, n); if (isNaN(d.getTime())) return; app.timeAnim = null; app.simTime = d.getTime(); this.tick(); };
-      const move = (dy) => { off += dy; const n = -Math.round(off / ROW); if (n) { off += n * ROW; turn(n); } draw(); };
-      const settle = () => { cancelAnimationFrame(raf); const f = () => { off *= 0.7; if (Math.abs(off) < 0.5) { off = 0; draw(); return; } draw(); raf = requestAnimationFrame(f); }; f(); };
-      box.addEventListener('pointerdown', (e) => { e.preventDefault(); cancelAnimationFrame(raf); box.setPointerCapture(e.pointerId); drag = { y: e.clientY, y0: e.clientY, t: e.timeStamp, v: 0, moved: false }; });
-      box.addEventListener('pointermove', (e) => {
-        if (!drag) return;
-        const dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
-        drag.v = 0.6 * drag.v + 0.4 * (dy / dt); drag.y = e.clientY; drag.t = e.timeStamp;
-        if (Math.abs(e.clientY - drag.y0) > 5) drag.moved = true;
-        if (drag.moved) move(dy);
-      });
-      const end = (e) => {
-        if (!drag) return;
-        const g = drag; drag = null;
-        if (!g.moved) { const r = box.getBoundingClientRect(), k = Math.round((e.clientY - r.top - r.height / 2) / ROW); if (k && e.type === 'pointerup') turn(k); return; }
-        // élan : la molette continue en ralentissant
-        let v = e.timeStamp - g.t > 80 ? 0 : g.v, t = performance.now();
-        const f = (now) => { const dt = Math.min(50, now - t); t = now; v *= Math.exp(-dt / 350); if (Math.abs(v) < 0.03) { settle(); return; } move(v * dt); raf = requestAnimationFrame(f); };
-        raf = requestAnimationFrame(f);
-      };
-      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
-      box.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); turn(Math.sign(e.deltaY)); }, { passive: false });
-      box._draw = () => { if (!drag) draw(); }; draw();
-      return h('div', { class: 'tbWheelCol' }, h('small', {}, label), box);
-    }));
+    const app = this.app;
+    const wheels = h('div', { class: 'tbWheels' }, ['d', 'mo', 'y', 'h', 'mi'].map((u) => timeWheel(this, u)));
     // les molettes et la saisie au clavier n'apparaissent que lorsqu'on veut modifier la date
     // (champs jour / mois / année / heure : les années peuvent être négatives, bouton ±)
     const fld = (w, len, label) => h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: len, 'aria-label': label, style: `width:${w}` });
@@ -264,8 +228,6 @@ export class Toolbar {
     btn.onclick = flip;
     const now = h('div', { class: 'big tbTimeNow', title: 'Modifier la date et l\'heure', onclick: flip });
     p.append(h('div', { class: 'tbDateRow' }, now, btn), box); upd();
-    // ouvert en touchant la date ou l'heure : les molettes concernées sont mises en avant
-    if (focus) wheels.classList.add(focus === 'hour' ? 'fHour' : 'fDate');
     p.append(h('div', { class: 'row tbGo' },
       h('button', { onclick: () => this.goTime('now') }, '⏱ Maintenant'),
       h('button', { onclick: () => this.goTime('set') }, '🌇 Coucher'),
@@ -302,7 +264,11 @@ export class Toolbar {
     p.append(h('div', { class: 'row' }, h('button', { onclick: () => {
       if (!navigator.geolocation) return this.toast('Géolocalisation indisponible');
       navigator.geolocation.getCurrentPosition((pos) => setLoc(pos.coords.latitude, pos.coords.longitude, 'Ma position'), () => this.toast('Position refusée ou indisponible'));
-    } }, '📍 Ici (ma position)')));
+    } }, '📍 Ici (ma position)'),
+      // aller sur la Lune / en revenir (l'écran d'accueil a déjà son propre choix)
+      p !== this.panel ? [] : state.mode === 'moon'
+        ? [h('button', { onclick: () => { this.app.switchMode('earth'); this.refresh(); } }, '🌍 Revenir sur Terre'), h('button', { onclick: () => this.toggle('moon') }, '🌙 Sites, station, jeep')]
+        : h('button', { onclick: () => { this.close(); this.app.switchMode('moon'); } }, '🌙 Lune')));
     const { q, res, search } = this.placeSearch((lat, lon, name) => { setLoc(lat, lon, name); this.toast(`Lieu : ${name}`); });
     p.append(h('label', {}, 'Entrez le lieu désiré :'), h('div', { class: 'row' }, q, h('button', { onclick: () => search(true) }, 'Chercher')), res);
     // … ou une ville de la liste

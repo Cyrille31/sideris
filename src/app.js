@@ -395,10 +395,28 @@ export class App {
     progress('');
   }
 
+  // décor lunaire : chargé d'avance peu après le lancement, il reste ainsi disponible même si une nouvelle
+  // version est publiée entre-temps
+  loadMoon() { return (this._moonMod ||= import('./moon/world.js').catch((e) => { this._moonMod = null; throw e; })); }
+
   async enterMode(mode) {
     if (mode === 'moon') {
       if (!this.moon) {
-        const { MoonWorld } = await import('./moon/world.js');
+        let mod;
+        try { mod = await this.loadMoon(); } catch (e) {
+          // fichier disparu (nouvelle version publiée pendant que l'application était ouverte) ou réseau coupé
+          let tried = 0; try { tried = +sessionStorage.getItem('sideris.moonReload') || 0; } catch (e2) { /* stockage indisponible */ }
+          if (navigator.onLine !== false && Date.now() - tried > 60e3) {
+            try { sessionStorage.setItem('sideris.moonReload', Date.now()); } catch (e2) { /* idem */ }
+            this.showToast('Nouvelle version de Sideris : la page se recharge pour afficher la Lune…', 4000);
+            setTimeout(() => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u); }, 1200);
+            return;
+          }
+          this.showToast('Le décor lunaire n’a pas pu être chargé (réseau ?). Retour sur Terre.', 6000);
+          setState({ mode: 'earth' }); this.applyState({}); this.menu.build();
+          return;
+        }
+        const { MoonWorld } = mod;
         this.moon = new MoonWorld(this);
         this.worldScene.add(this.moon.group);
         this.hudScene.add(this.moon.hud);

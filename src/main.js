@@ -186,6 +186,7 @@ async function launch() {
   toolbar && toolbar.show(!state.stereo);
   $('exitBtn').style.display = 'block';
   await app.enterMode(state.mode);
+  setTimeout(() => app.loadMoon().catch(() => {}), 5000);
   app.resize();
   if (!running) { if (!arStarted) app.start(); running = true; }
   launchT = performance.now();

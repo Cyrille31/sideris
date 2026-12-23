@@ -213,7 +213,7 @@ details.blk[open] { padding-bottom: 12px; }
 /* molettes de date et d'heure */
 .tbWheels { display: flex; gap: 5px; margin: 4px 0; }
 .tbWheelCol { flex: 1; min-width: 0; text-align: center; }
-.tbWheelCol:nth-child(3) { flex: 1.25; }
+.tbWheelCol.wide { flex: 1.25; }
 .tbWheelCol small { display: block; font-size: 0.7rem; color: #9fb0d8; }
 .tbWheel { position: relative; height: 78px; overflow: hidden; border-radius: 9px; border: 1px solid #2c3d6b; background: linear-gradient(#0a1124, #13214a 38%, #1b2d63 50%, #13214a 62%, #0a1124); touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
 .tbWheel .strip div { height: 26px; line-height: 26px; font-size: 0.92rem; color: #8397c9; white-space: nowrap; pointer-events: none; }
@@ -269,7 +269,6 @@ body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility:
 #tbClock button { padding: 3px 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 #tbClock button:not(:last-child)::after { content: ' · '; white-space: pre; }
 #tbClock button:hover { color: #fff; text-decoration: underline; }
-.tbWheels.fDate .tbWheelCol:nth-child(-n+3) .tbWheel, .tbWheels.fHour .tbWheelCol:nth-child(n+4) .tbWheel { border-color: #3f8cff; box-shadow: 0 0 0 1px #3f8cff; }
 /* menu du clic droit / appui long */
 #ctxMenu { position: fixed; z-index: 30; display: none; min-width: 190px; max-width: min(320px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 5px; border-radius: 11px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.95); box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
 #ctxMenu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: #e4ecff; font: 14px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; }
@@ -284,3 +283,12 @@ body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility:
 #joystick .l { left: 8px; top: 50%; transform: translateY(-50%); } #joystick .r { right: 8px; top: 50%; transform: translateY(-50%); }
 @media (orientation: landscape) { #joystick { bottom: calc(64px + env(safe-area-inset-bottom)); } }
 body.curDragging #joystick { visibility: hidden; }
+/* molettes de la ligne d'état */
+#tbQuick { position: fixed; z-index: 8; box-sizing: border-box; max-width: calc(100vw - 8px); left: 0; top: 0; width: max-content; padding: 6px 8px 5px; border-radius: 12px; border: 1px solid #3f8cff; background: rgba(8,14,30,0.95); box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
+#tbQuick .row { display: flex; gap: 6px; margin: 0 0 3px; }
+#tbQuick .row button { flex: 1 1 auto; padding: 6px 9px; border-radius: 8px; border: 1px solid #2c3d6b; background: #13214a; color: #e4ecff; font: 0.82rem system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+#tbQuick .tbWheels { margin: 0; }
+#tbQuick .tbWheelCol { flex: 1 0 56px; } #tbQuick .w120 { min-width: 130px; } #tbQuick .w200 { min-width: 200px; } #tbQuick .w230 { min-width: min(300px, calc(100vw - 40px)); }
+#tbQuick .strip div { overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+#tbQuick .tbWheelCol.wide { flex-basis: 66px; }
+body.curDragging #tbQuick { visibility: hidden; }
