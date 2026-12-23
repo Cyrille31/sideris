@@ -44,6 +44,7 @@ function lev(a, b) {
 
 // éléments affichables : expression -> clé d'état (du plus précis au plus général)
 const FEATURES = [
+  [/orbites? (des |d )?(etoiles?( doubles?)?|doubles?)/, 'starOrbits', 'les orbites des étoiles doubles'],
   [/noms? des etoiles|noms? d etoiles|etiquettes des etoiles/, 'starNames', "les noms d'étoiles"],
   [/noms? des constellations/, 'constNames', 'les noms des constellations'],
   [/dessins?( des constellations)?|illustrations?|figures?( des constellations)?|personnages/, 'constArt', 'les dessins des constellations'],
@@ -347,7 +348,8 @@ export class Voice {
       add(t, [t.name, t.label || t.name, ...extra]);
     }
     const ALIAS = { Polaris: ['etoile polaire', 'polaire', 'la polaire'], Vega: ['vega'], Sirius: ['sirius'], Betelgeuse: ['betelgeuse'], Arcturus: ['arcturus'] };
-    for (const t of app.searchList('stars')) add(t, [t.name, 'etoile ' + t.name, ...(ALIAS[t.name] || [])]);
+    const STAR2 = { 'Rigil Kentaurus': ['alpha centauri', 'alpha du centaure', 'alpha centaure'], '61 du Cygne': ['61 cygni', 'soixante et un du cygne', '61 cygne'], '70 d’Ophiuchus': ['70 ophiuchi', 'soixante dix ophiuchus', '70 ophiuchus'] };
+    for (const t of app.searchList('stars')) add(t, [t.name, 'etoile ' + t.name, ...(ALIAS[t.name] || []), ...(t.alias ? [...t.alias.split(', '), ...(STAR2[t.name] || [])] : [])]);
     const venus = app.searchList('planets').find((x) => x.key === 'Venus');
     if (venus) add(venus, ['etoile du berger']);
     // noms usuels supplémentaires
@@ -360,7 +362,7 @@ export class Voice {
       // « Sh2-129 — Nébuleuse du Calmar volant (Sh2-129) » : sans le tiret ni la parenthèse
       let nm = rest.join(' ').replace(/^[—–-]\s*/, '').replace(/\s*\([^)]*\)\s*$/, '');
       if (DSO_ALIAS[id]) add(t, DSO_ALIAS[id]);
-      if (t.alias) { add(t, [t.alias]); }
+      if (t.alias) { add(t, t.alias.split(', ')); }
       if (/^\d/.test(nm)) nm = nm.replace(/^\d+\s*/, ''); // « IC 434 … » : le numéro fait partie de l'identifiant
       if (/^\d/.test(rest[0] || '')) add(t, [`${id} ${rest[0]}`]);
       add(t, [t.name, id, nm, id && nm ? `${id} ${nm}` : ''].filter(Boolean));

@@ -39,6 +39,7 @@ const DEFAULTS = {
   satNames: false,
   aurora: false,
   realSun: true,
+  starOrbits: true,         // tracé des orbites des étoiles doubles (zoom)
   eco: true, // économie d'énergie
   zoomStop: 100,
   searchZoom: false,

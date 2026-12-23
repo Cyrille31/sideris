@@ -9,7 +9,7 @@ export const CITIES = [
 
 export const TOGGLES = [
   ['constLines', 'Lignes des constellations'], ['constArt', 'Dessins des constellations'], ['constNames', 'Noms des constellations'],
-  ['starNames', "Noms des étoiles"], ['gridEq', 'Grille équatoriale (pôles)'], ['gridAz', 'Grille azimutale (zénith)'],
+  ['starNames', "Noms des étoiles"], ['starOrbits', 'Orbites des étoiles doubles (en zoomant)'], ['gridEq', 'Grille équatoriale (pôles)'], ['gridAz', 'Grille azimutale (zénith)'],
   ['ecliptic', "Plan de l'écliptique"], ['milkyWay', 'Voie lactée'], ['planets', 'Planètes'], ['ground', 'Sol (la Terre)'], ['hills', "Relief à l'horizon"],
   ['atmosphere', 'Atmosphère'], ['aurora', 'Aurore boréale'], ['realSun', 'Vraies images du Soleil (NASA)'], ['iss', 'Station spatiale (ISS)'], ['satellites', 'Satellites'], ['satNames', 'Noms des satellites'], ['starlink', 'Starlink (des milliers)'], ['aircraft', 'Avions (temps réel)'], ['dso', 'Galaxies, nébuleuses et amas'], ['dsoNames', 'Noms des galaxies et nébuleuses'],
 ];

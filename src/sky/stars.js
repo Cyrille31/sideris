@@ -115,6 +115,6 @@ export class Stars {
     return (v[N - 1] + v[N]) / 2; // à mi-chemin entre la N-ième et la suivante
   }
 
-  dir(i, out = new THREE.Vector3()) { return out.fromArray(this.dirs, i * 3); }
+  dir(i, out = new THREE.Vector3()) { const b = this.bin && this.bin.dir(i); return b ? out.copy(b) : out.fromArray(this.dirs, i * 3); }
   pos(i, out = new THREE.Vector3()) { return out.fromArray(this.positions, i * 3); }
 }

@@ -83,6 +83,8 @@ suivantes, incorporées à l'application, restent sous leur propre licence :
   à 3 clauses.
 · Bibliothèques — three.js (MIT), astronomy-engine (Don Cross, MIT),
   satellite.js (MIT).
+· Orbites des étoiles doubles — éléments publiés (Bond et al. 2015 et 2017, Akeson et al. 2021, Torres et al. 2015 et 2022,
+  Pourbaix 2000, Scardia et al., catalogue WDS-ORB6) ; valeurs recopiées, arrondies.
 · Éléments orbitaux des satellites — CelesTrak, téléchargés à l'exécution.
 · Images de la Terre (vue sous l'ISS) — NASA GIBS / EOSDIS (VIIRS, Black Marble) ; Esri World Imagery (Esri, Maxar, Earthstar Geographics)
 · Positions des avions — OpenSky Network, adsb.lol (ODbL), adsb.fi,

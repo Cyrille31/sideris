@@ -97,9 +97,9 @@ export class Toolbar {
     // les clics dans la barre ne doivent pas faire tourner le ciel
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.root.addEventListener(ev, (e) => e.stopPropagation());
     // toucher le ciel à côté du menu le ferme
-    document.getElementById('view').addEventListener('pointerdown', () => { if (this.open) this.close(); });
+    document.getElementById('view').addEventListener('pointerdown', () => { if (this.open) { app.menuShutT = performance.now(); this.close(); } });
     // toucher ailleurs que sur les molettes les ferme (sauf la ligne d'état : on passe à un autre élément)
-    window.addEventListener('pointerdown', (e) => { if (this.quick && !this.quick.contains(e.target) && !this.clock.contains(e.target) && !e.target.closest('.tbButtons')) this.close(); }, true);
+    window.addEventListener('pointerdown', (e) => { if (this.quick && !this.quick.contains(e.target) && !this.clock.contains(e.target) && !e.target.closest('.tbButtons')) { if (e.target.id === 'view') app.menuShutT = performance.now(); this.close(); } }, true);
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.quick) { e.stopImmediatePropagation(); this.close(); } }, true);
     onState(() => { if (this.pauseBtn) this.pauseBtn.textContent = state.paused ? '▶' : '⏸'; });
     // un réglage changé ailleurs (voix, curseur…) met le menu ouvert à jour, à la même position de défilement ;

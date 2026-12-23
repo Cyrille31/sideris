@@ -4,6 +4,7 @@ import { state, setState, onState, STAR_NAME_MAGS, MOON_SITES, IPD_GAIN } from '
 import { Sky, radecToLocal, FR_NAMES, PLANETS, findLunarDaylight, A } from './astro.js';
 import { skyUniforms, bortleToNl } from './sky/common.js';
 import { Stars, SKY_R } from './sky/stars.js';
+import { Binaries } from './sky/binaries.js';
 import { Constellations } from './sky/constellations.js';
 import { CultureSky } from './sky/cultures.js';
 import { LabelSet } from './sky/labels.js';
@@ -74,7 +75,7 @@ export class App {
     screen.orientation && screen.orientation.addEventListener && screen.orientation.addEventListener('change', later);
     // casque : toucher l'écran = cliquer sous le pointeur ; 2D : cliquer à l'endroit touché
     canvas.addEventListener('pointerup', (e) => { if (state.stereo && e.pointerType !== 'mouse') this.tap = true; });
-    this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else this.tapAt = { x, y }; };
+    this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else if (performance.now() - (this.menuShutT || -1e9) > 450) this.tapAt = { x, y }; }; // un toucher qui ferme un menu ne déverrouille pas l'objet
     // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
     canvas.addEventListener('pointermove', (e) => {
 
@@ -317,6 +318,9 @@ export class App {
     this.cultures = new CultureSky(this);
     this.celLabels = new LabelSet(items, { renderOrder: 9 });
     this.celestial.add(this.celLabels.mesh);
+    // étoiles doubles
+    this.binaries = new Binaries(this);
+    this.celestial.add(this.binaries.group, this.binaries.labels.mesh);
     const prevRelief = this.stars.onRelief;
     this.stars.onRelief = () => {
       prevRelief && prevRelief();
@@ -656,6 +660,7 @@ export class App {
     };
   }
 
+  starName(i, s) { const n = this.stars.names.find((x) => x[0] === i); return n && n[2] <= 3.2 ? n[1] : s.name; }
   searchList(cat) {
     const moon = state.mode === 'moon';
     if (cat === 'best') { // les incontournables
@@ -680,8 +685,10 @@ export class App {
       return l;
     }
     if (cat === 'stars') {
-      return this.stars.names.filter((n) => n[2] <= 3.2).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([i, name]) => ({
-        name, kind: 'star', dir: () => this.sky.localToWorldDir(this.stars.dir(i)), fit: () => null, size: () => 0.004,
+      const bin = this.binaries, dbl = (i) => { const s = bin && bin.byIdx.get(i); return s ? { fit: () => bin.fit(i), radius: () => bin.markRadius(i), details: () => [`Étoile double (${s.b})`, bin.info(i)], label: `${s.ia === i ? this.starName(i, s) : s.name + ' B'} (étoile double)`, alias: `${s.name}, ${s.name} B, étoile double ${s.name}` } : {}; };
+      const more = bin ? bin.list.filter((s) => !this.stars.names.some((n) => n[0] === s.ia && n[2] <= 3.2)).map((s) => [s.ia, s.name, s.m[0]]) : [];
+      return [...this.stars.names.filter((n) => n[2] <= 3.2), ...more].sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([i, name]) => ({
+        name, kind: 'star', dir: () => this.sky.localToWorldDir(this.stars.dir(i)), fit: () => null, size: () => 0.004, ...dbl(i),
       }));
     }
     if (cat === 'dso') {
@@ -908,6 +915,7 @@ export class App {
     const d = o && o.dir && o.dir();
     const ds = o && (o.kind === 'dso' || o.kind === 'photo');
     this.spot.visible = !!(d && o.kind === 'star');
+    if (this.binaries && this.binaries.active && this.spot.visible && d.angleTo(this.sky.localToWorldDir(this.binaries.active.c)) < 1e-4) this.spot.visible = false; // les deux étoiles sont déjà dessinées
     if (this.spot.visible) { this.spot.position.copy(d).multiplyScalar(SKY_R * 0.97); this.spot.updateMatrixWorld(); }
     const local = d && ds ? d.clone().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert()).normalize() : null;
     const U = this.dso.uniforms;
@@ -1078,6 +1086,7 @@ export class App {
     if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
     // mouvement propre des étoiles : visible sur des siècles (les dessins des constellations restent fixes)
     const years = (this.simTime - 946728000000) / (365.25 * 86400e3);
+    if (this.binaries) this.binaries.years = years;
     if (Math.abs(years - this.stars.epoch) > 5) this.stars.setEpoch(Math.abs(years) < 5 ? 0 : years);
     if (!this.frameLock || !this.sky.toWorldFn) this.sky.update(date, state.mode, site);
     else this.sky.update(date, state.mode, site, this.frameLock);
@@ -1279,9 +1288,14 @@ export class App {
     // HUD : menu, interactions
     this.updateHud(dt, qHead);
 
+    if (this.binaries) {
+      const inv = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert();
+      const vl = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView).applyMatrix4(inv).normalize(), ul = new THREE.Vector3(0, 1, 0).applyQuaternion(this.qView).applyMatrix4(inv);
+      this.binaries.update((this.simTime - 946728000000) / (365.25 * 86400e3), vl, ul, fov * D2R * Math.max(1, vw / vh), (fov * D2R * pr) / vh, state.starOrbits !== false, state.starNames);
+    }
     // labels : viewport
     const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
-    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
+    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.binaries && this.binaries.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
       if (ls) {
         if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
         ls.uniforms.uScale.value = (xrT ? xrScale : pr) * (state.labelSize ?? 1);
@@ -1808,8 +1822,8 @@ export class App {
     for (const [i, name, mag, bayer] of this.stars.names) {
       const ci = this.stars.ci ? this.stars.ci[i] : 0.6;
       const col = ci < 0 ? 'bleue' : ci < 0.3 ? 'blanc-bleu' : ci < 0.6 ? 'blanche' : ci < 0.9 ? 'jaune' : ci < 1.4 ? 'orangée' : 'rouge';
-      c.push({ kind: 'star', name, mag, li: this.labelOfStar && this.labelOfStar.get(name), get local() { return st.dir(i); }, dir: () => this.sky.localToWorldDir(st.dir(i)), radius: () => 0.003, // position à l'époque affichée
-        details: () => [`Étoile ${col} · magnitude ${fmt(mag)}`, `${ly(this.stars.dist[i])}${bayer ? ' · ' + bayer : ''}`] });
+      c.push({ kind: 'star', name, mag, li: this.labelOfStar && this.labelOfStar.get(name), get local() { return st.dir(i); }, dir: () => this.sky.localToWorldDir(st.dir(i)), radius: () => this.binaries.markRadius(i), ...(this.binaries.byIdx.has(i) ? { fit: () => this.binaries.fit(i) } : {}), // position à l'époque affichée
+        details: () => [`Étoile ${col} · magnitude ${fmt(mag)}`, this.binaries.info(i) || `${ly(this.stars.dist[i])}${bayer ? ' · ' + bayer : ''}`] });
     }
     const TYPES = { s: 'Galaxie spirale', s0: 'Galaxie lenticulaire', sd: 'Galaxie naine', e: 'Galaxie elliptique', i: 'Galaxie irrégulière', g: 'Galaxie', gg: 'Amas de galaxies',
       oc: 'Amas ouvert', gc: 'Amas globulaire', pn: 'Nébuleuse planétaire', snr: 'Rémanent de supernova', rn: 'Nébuleuse par réflexion', sfr: 'Région de formation d\'étoiles', en: 'Nébuleuse en émission', pos: 'Groupe d\'étoiles' };
