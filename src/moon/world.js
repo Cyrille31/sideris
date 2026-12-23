@@ -209,7 +209,9 @@ export class MoonWorld {
   }
 
   // la vue tourne avec la jeep (sans casque, le siège tourne avec elle)
-  turnView(da) { const hd = this.app.head; if (hd.sensor && hd.hasRel && hd.useSensors) hd.yawOffset += da; else hd.mouse.yaw += da; }
+  turnView(da) { const hd = this.app.head; if (hd.sensor && hd.hasRel && hd.useSensors) hd.yawOffset += da; else hd.mouse.yaw += da;
+    // la vue de l'image en cours aussi : sinon elle a une image de retard sur la jeep, qui semble trembler en virage
+    if (this.viewQs) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), da); for (const v of this.viewQs) v.premultiply(q); } }
 
   enterRover() {
     if (!state.stereo) {
@@ -285,7 +287,8 @@ export class MoonWorld {
     });
   }
 
-  update(dt, qHead) {
+  update(dt, qHead, qView) {
+    this.viewQs = [...new Set([qHead, qView])].filter(Boolean);
     const sky = this.app.sky;
     // lumière solaire
     const sunDir = sky.sunWorld;
@@ -337,7 +340,7 @@ export class MoonWorld {
       let kt = 0, ks = 0;
       if (k.has('z') || k.has('w')) kt += 1; if (k.has('s')) kt -= 1;
       if (k.has('q') || k.has('a')) ks -= 1; if (k.has('d')) ks += 1;
-      const js = this.app.joystick; if (js && !state.stereo) { kt += js.y; ks += js.x; }
+      const js = this.app.joystick; if (js && !state.stereo) { kt += js.y; ks += js.x * (0.4 + 0.6 * Math.abs(js.x)); }
       const gp = this.app.gamepad;
       const h0 = this.rover.heading;
       this.rover.update(dt, THREE.MathUtils.clamp(thr + kt - gp.y, -1, 1), THREE.MathUtils.clamp(st + ks + gp.x, -1, 1), (x, z, r) => this.collide(x, z, r));
@@ -368,7 +371,7 @@ export class MoonWorld {
       // souris) ou l'on fait un pas de côté (capteurs : c'est le téléphone qui donne la direction)
       const js = this.app.joystick;
       if (js && !state.stereo && (js.x || js.y)) {
-        move.addScaledVector(f, js.y * 2.6 * dt);
+        move.addScaledVector(f, js.y * (1.6 + 2.4 * Math.abs(js.y)) * dt);
         if (this.app.manual2d) this.turnView(-js.x * Math.abs(js.x) * 1.8 * dt); else move.addScaledVector(rt, js.x * 1.6 * dt);
       }
       // pas détectés : distance exactement égale aux pas réalisés, dans la direction du regard

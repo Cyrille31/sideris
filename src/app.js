@@ -1047,6 +1047,8 @@ export class App {
     const now = performance.now();
     // économie d'énergie : hors casque, quand rien ne bouge, on redessine moins souvent
     if (state.eco && !xr && !state.stereo) {
+      // déplacement en cours sur la Lune (joystick tenu, jeep qui roule) : pleine cadence
+      if (state.mode === 'moon' && this.moon && ((this.joystick && this.joystick.id !== null) || (this.moon.inRover && Math.abs(this.moon.rover.speed) > 0.02))) this.lastInput = now;
       const idle = now - this.lastInput > 1500 && !this.timeAnim && !this.fly;
       const lively = (!state.paused && Math.abs(state.timeSpeed) > 1) || state.aurora || state.mode === 'moon' || (this.tours && this.tours.tour) || state.sensors2d;
       const minDt = !idle ? 0 : (lively ? 1000 / 30 : 1000 / 10);

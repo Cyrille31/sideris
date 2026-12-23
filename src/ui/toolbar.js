@@ -384,7 +384,7 @@ export class Toolbar {
       }
       sp.append(h('button', { onclick: () => this.goTime('night') }, '🌑 Nuit lunaire'));
       p.append(sp);
-      p.append(h('p', { class: 'hint' }, 'Se déplacer, à pied ou en jeep : le petit joystick en bas à droite, au doigt ou à la souris (vers le haut pour avancer, sur les côtés pour tourner). Au clavier : Z/Q/S/D (ou W/A/S/D), Maj pour courir, C pour s\'accroupir.'));
+      p.append(h('p', { class: 'hint' }, 'Se déplacer, à pied ou en jeep : le petit joystick en bas à droite, au doigt ou à la souris (vers le haut pour avancer, sur les côtés pour tourner). Prenez le rond bleu et éloignez-vous : plus vous êtes loin, plus ça va vite, même hors du cercle. La poignée ✥ déplace le joystick sur l\'écran. Au clavier : Z/Q/S/D (ou W/A/S/D), Maj pour courir, C pour s\'accroupir.'));
       if (app.moon && app.moon.myRoom) {
         p.append(h('div', { class: 'row wrap' },
           h('button', { onclick: () => { app.enterMyRoom(); this.close(); } }, '🛋 Entrer dans ma pièce'),

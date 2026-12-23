@@ -74,6 +74,7 @@ const DEFAULTS = {
   sunUpOnMoon: true,
   moonTimeSpeed: 1,         // vitesse du temps à l'arrivée sur la Lune (temps réel)
   moonTimeV: 2,
+  joyPos: null,            // position du joystick (fractions de l'écran), null : en bas à droite
   moonBox: 'tr',            // encart « état de la Lune » : coin de l'écran, '' = masqué
   autoZoom: false,          // (option retirée : seul « zoom sur… » zoome automatiquement)
   crewChatOn: false,        // dialogue avec l'équipage lunaire (Claude, clé API)

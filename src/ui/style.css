@@ -292,3 +292,4 @@ body.curDragging #joystick { visibility: hidden; }
 #tbQuick .strip div { overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
 #tbQuick .tbWheelCol.wide { flex-basis: 66px; }
 body.curDragging #tbQuick { visibility: hidden; }
+#joystick em { position: absolute; left: -12px; top: -12px; width: 36px; height: 36px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(140,170,230,0.6); background: rgba(12,24,50,0.85); color: #dbe6ff; font: normal 18px/34px system-ui, sans-serif; text-align: center; cursor: move; touch-action: none; }

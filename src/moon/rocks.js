@@ -1,9 +1,21 @@
 // Cailloux, rochers et blocs dispersés de façon déterministe (plus nombreux près des cratères).
 import * as THREE from 'three';
-import { heightAt, rockiness, hash2 } from './terrain.js';
+import { heightAt, rockiness } from './terrain.js';
 import { lunarize } from './materials.js';
 import { rockTextures } from './textures.js';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+// Tirage pseudo-aléatoire (0 à 1) de la pierre n° k d'une cellule : chaque entrée est bien mélangée avant la
+// suivante, sinon les positions x et z d'une même pierre sont liées et les pierres s'alignent.
+export function rnd(ix, iz, s) {
+  let h = 0x9e3779b9;
+  for (const v of [ix, iz, s]) {
+    h = Math.imul(h ^ v, 0x85ebca6b); h ^= h >>> 15;
+    h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 13;
+  }
+  h = Math.imul(h, 0x27d4eb2f); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
 
 // Forme de roche : sphère bosselée (bruit sur plusieurs octaves), tronquée par des plans de fracture,
 // arêtes légèrement émoussées (normales lissées) comme les roches érodées par les micrométéorites.
@@ -166,18 +178,19 @@ export class Rocks {
       if (Math.hypot(cx - px, cz - pz) > cl.radius) continue;
       yield;
       const rk = rockiness(cx, cz);
-      const n = Math.floor(cl.base * rk * (0.5 + hash2(gx, gz, 900 + cl.cell)) * 2 + hash2(gx, gz, 77));
+      const R = (j) => rnd(gx, gz, j + cl.cell * 100000);
+      const n = Math.floor(cl.base * rk * (0.5 + R(900)) * 2 + R(901));
       for (let k = 0; k < n; k++) {
-        const x = (gx + hash2(gx, gz, k * 3 + 1)) * cl.cell, z = (gz + hash2(gx, gz, k * 3 + 2)) * cl.cell;
+        const x = (gx + R(k * 9)) * cl.cell, z = (gz + R(k * 9 + 1)) * cl.cell;
         if (avoid && avoid(x, z)) continue;
-        const r = hash2(gx, gz, k * 3 + 3);
+        const r = R(k * 9 + 2);
         const size = cl.smin + (cl.smax - cl.smin) * r * r * r;
-        const v = (((k + gx * 7 + gz * 13) % 4) + 4) % 4;
+        const v = Math.floor(R(2000 + k) * 4);
         if (counts[v] >= cl.max) continue;
         const h = heightAt(x, z);
-        e.set(hash2(gx, gz, k + 50) * 6.3, hash2(gx, gz, k + 51) * 6.3, hash2(gx, gz, k + 52) * 6.3);
+        e.set(R(k * 9 + 3) * 6.3, R(k * 9 + 4) * 6.3, R(k * 9 + 5) * 6.3);
         q.setFromEuler(e);
-        sc.set(size * (0.85 + 0.3 * hash2(gx, gz, k + 53)), size * (0.6 + 0.35 * hash2(gx, gz, k + 54)), size * (0.85 + 0.3 * hash2(gx, gz, k + 55)));
+        sc.set(size * (0.85 + 0.3 * R(k * 9 + 6)), size * (0.6 + 0.35 * R(k * 9 + 7)), size * (0.85 + 0.3 * R(k * 9 + 8)));
         p.set(x, h + sc.y * 0.18, z); // en partie enfoui dans le régolithe
         m4.compose(p, q, sc);
         mats[v].push(m4.clone()); counts[v]++;

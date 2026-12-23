@@ -141,7 +141,7 @@ Commandes de base reconnues sous leurs formes courtes ou usuelles : « manuel »
 - **Quitter le casque** : bouton « 📱 Quitter le casque » du menu pour revenir à l'écran 2D.
 - Manette Bluetooth : le stick sert à marcher ou conduire.
 
-Sur ordinateur : glisser la souris pour regarder. Molette pour zoomer, flèches pour regarder. Sur la Lune, à pied ou en jeep (hors du casque) : petit joystick en bas à droite, au doigt ou à la souris (haut : avancer, bas : reculer, côtés : tourner), ou Z/Q/S/D (W/A/S/D), Maj pour courir ; clic pour valider, Échap pour revenir au menu.
+Sur ordinateur : glisser la souris pour regarder. Molette pour zoomer, flèches pour regarder. Sur la Lune, à pied ou en jeep (hors du casque) : petit joystick en bas à droite, au doigt ou à la souris (haut : avancer, bas : reculer, côtés : tourner ; la vitesse dépend de la distance au rond bleu, jusqu'à 5 fois le rayon du joystick ; la poignée ✥ le déplace sur l'écran, un double toucher le remet à sa place), ou Z/Q/S/D (W/A/S/D), Maj pour courir ; clic pour valider, Échap pour revenir au menu.
 
 ## Installation / lancement
 

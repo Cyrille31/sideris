@@ -329,7 +329,7 @@ export class Rover {
     this.group.updateMatrixWorld(true);
     for (const w of this.wheels) {
       w.w.rotation.x = -this.roll;
-      w.pivot.rotation.y = (w.front ? 1 : -1) * this.steer * 0.4;
+      w.pivot.rotation.y = (w.front ? -1 : 1) * this.steer * 0.4; // braquer à droite : roues avant vers la droite
     }
     // l'antenne grand gain reste pointée vers la Terre
     if (this.earthDir && this.hga) {
