@@ -101,6 +101,7 @@ Autres fonctions :
 - **Scénarios** (menu ☰ ▸ 📁 Scénarios) : l'environnement (réglages, date, vitesse du temps, direction de la vue, zoom) enregistré sous un nom, puis rechargé d'un toucher. 📤 exporte un scénario en fichier .json (Android : dossier Téléchargements, à ranger ensuite dans Documents/sideris ; sur ordinateur, on choisit le dossier) ; 📥 importe des fichiers (par exemple depuis Documents/sideris). Les clés personnelles ne sont jamais enregistrées.
 - **Zoom sur une constellation** : elle est centrée et affichée en entier, aussi en largeur écran en portrait.
 - **Grilles** : les heures et les degrés s'écrivent là où les lignes rencontrent les bords de l'écran (en retrait des boutons).
+- **Sortie du système solaire dans le casque** : planètes et trajectoires en relief (maquette à l'échelle, relief accentué au loin).
 - **Étoiles doubles** : 11 couples liés (Sirius, Procyon, Alpha du Centaure, Castor, Porrima, Capella, 61 du Cygne…) se séparent au zoom et tournent à la date affichée (accélérer à 1 an/s) ; tracé des orbites réglable dans ▸ Affichage. Données : `src/sky/binarydata.js`.
 - **Chercher ▸ « 🔍 Zoom sur »** : case dans la ligne du titre ; cochée, l'objet choisi est verrouillé puis zoomé jusqu'à occuper l'écran (comme « zoom sur… » à la voix). Elle est retenue d'une fois sur l'autre. Ça marche même quand elle est sous l'horizon (on la voit alors à travers la Terre). La maquette est simplifiée.
 - **Déverrouiller** : quand un objet est verrouillé, un simple toucher (ou clic) n'importe où le libère.

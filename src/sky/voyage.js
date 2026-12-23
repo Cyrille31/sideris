@@ -57,6 +57,11 @@ const ORB = [['Mercury', 87.97, 0xb9b2a8], ['Venus', 224.7, 0xffe3a0], ['Earth',
   ['Jupiter', 4332.6, 0xf0c090], ['Saturn', 10759.2, 0xf2dc8c], ['Uranus', 30688.5, 0x8fe8e8], ['Neptune', 60182, 0x5b7cff]];
 const N = 200, TAB = 360, R = 600;
 
+// relief (casque) : le système solaire est une maquette dont le Soleil est à « base » mètres de l'observateur, toutes les
+// distances étant à l'échelle ; ce qui passe tout près est retenu à 0,6 × base pour ne pas faire loucher
+// (de très loin, tout serait presque à la même distance : le relief est accentué jusqu'à 3 fois)
+export const depthOf = (au, sunAu, base) => base * Math.hypot((au / Math.max(1e-6, sunAu)) ** (1 + 2 * smooth(sunAu, 20, 150)), 0.6);
+
 export const NEAR_KM = 6e7; // en deçà, la Lune est visible à côté de la Terre
 
 export class Trails {
@@ -87,7 +92,7 @@ export class Trails {
         attribute vec4 aA, aB; attribute vec3 aCol; uniform vec2 uView; uniform float uW; varying vec4 vC; varying float vS;
         void main() {
           vec4 a = projectionMatrix * modelViewMatrix * vec4(aA.xyz, 1.0), b = projectionMatrix * modelViewMatrix * vec4(aB.xyz, 1.0);
-          float e = 1.0;
+          float e = 0.05;
           vS = position.y;
           if (aA.w < 0.0 || aB.w < 0.0 || (a.w < e && b.w < e)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = vec4(0.0); return; }
           if (a.w < e) a = mix(b, a, (b.w - e) / (b.w - a.w)); else if (b.w < e) b = mix(a, b, (a.w - e) / (a.w - b.w)); // passe derrière l'observateur
@@ -101,10 +106,11 @@ export class Trails {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6.8;
   }
 
-  update(sky, vw, vh, px) {
+  update(sky, vw, vh, px, base = 0) {
     const S = sky.bodies.Sun; if (!S) return;
     const day = sky.time.date.getTime() / 86400e3, o = this.buf.array;
     const sun = S.local.clone().multiplyScalar(S.distKm / AU_KM);
+    const dS = S.distKm / AU_KM;
     const w = [0, 0, 0, 0], at = [0, 0, 0];
     const look = (T, x) => { // interpolation cubique dans la table
       x = ((x % 1) + 1) % 1 * TAB; const i = Math.floor(x), f = x - i, f2 = f * f, f3 = f2 * f;
@@ -122,7 +128,7 @@ export class Trails {
       for (let i = 0; i <= N; i++) {
         const u = (i / N) ** 2.5, c = Math.exp(-u * 12);
         look(T, x0 - u * 2 / 3);
-        const x = at[0] + dx * c + sun.x, y = at[1] + dy * c + sun.y, z = at[2] + dz * c + sun.z, k = R / Math.max(1e-12, Math.hypot(x, y, z));
+        const x = at[0] + dx * c + sun.x, y = at[1] + dy * c + sun.y, z = at[2] + dz * c + sun.z, h3 = Math.max(1e-12, Math.hypot(x, y, z)), k = (base ? depthOf(h3, dS, base) : R) / h3;
         o[q++] = x * k; o[q++] = y * k; o[q++] = z * k; o[q++] = b ? (1 - u) ** 1.2 : -1;
       }
       // coupure entre deux planètes : le dernier point (transparent) n'est pas relié au suivant
@@ -137,7 +143,7 @@ export class Trails {
         const u = i / N * 2 / 3 * M, j = Math.floor(u), f = u - j, f2 = f * f, f3 = f2 * f, m = this.moon, p = [0, 0, 0];
         const W = [(-f3 + 2 * f2 - f) / 2, (3 * f3 - 5 * f2 + 2) / 2, (-3 * f3 + 4 * f2 + f) / 2, (f3 - f2) / 2];
         for (let k = 0; k < 4; k++) { const e = ((j + k - 1 + M) % M) * 3; p[0] += W[k] * m[e]; p[1] += W[k] * m[e + 1]; p[2] += W[k] * m[e + 2]; }
-        const x = p[0] + c.x, y = p[1] + c.y, z = p[2] + c.z, k = R / Math.max(1e-12, Math.hypot(x, y, z));
+        const x = p[0] + c.x, y = p[1] + c.y, z = p[2] + c.z, h3 = Math.max(1e-12, Math.hypot(x, y, z)), k = (base ? depthOf(h3, dS, base) : R) / h3;
         o[q++] = x * k; o[q++] = y * k; o[q++] = z * k; o[q++] = (1 - i / N) ** 1.2;
       }
     } else for (let i = 0; i <= N; i++) { q += 3; o[q++] = -1; }

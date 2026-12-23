@@ -472,7 +472,7 @@ export class App {
       gridEq: state.gridEq, gridAz: state.gridAz, ecliptic: state.ecliptic, milkyWay: state.milkyWay, dso: state.dso, dsoNames: state.dsoNames,
     };
     if (!this.fades) { this.fades = {}; for (const k in this.fadeTarget) this.fades[k] = this.fadeTarget[k] ? 1 : 0; this.updateFades(0); }
-    if (this.stars.relief !== state.relief) this.stars.setRelief(state.relief);
+    this.syncRelief();
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
     skyUniforms.uAtmo.value = !moon && !this.ship && state.atmosphere ? 1 : 0;
     this.menu && this.menu.build();
@@ -1211,7 +1211,8 @@ export class App {
     if (xrT) skyUniforms.uPx.value = xrScale;
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
-    this.bodies.update(this.sky, this.celestial, { zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
+    this.syncRelief();
+    this.bodies.update(this.sky, this.celestial, { depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
     if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
@@ -1344,7 +1345,7 @@ export class App {
       // ciel
       this.skyCam.fov = fovFor(fov); this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix();
       this.skyCam.quaternion.copy(this.qView); offAxis(this.skyCam);
-      this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + state.relief * 2));
+      this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + this.stars.relief * 2));
       r.render(this.skyScene, this.skyCam);
       if (this.issRange && state.mode !== 'moon') this.issModel.render(r, this.skyCam, this.issRange);
       r.clearDepth();
@@ -1401,6 +1402,10 @@ export class App {
 
   // « nombre maximum d'étoiles à l'écran » : toutes les 0,4 s, on cherche la magnitude de la N-ième étoile
   // la plus brillante dans le champ, et seules les étoiles plus brillantes sont dessinées
+  // sortie du système solaire dans le casque : relief sur les planètes et leurs trajectoires (distance apparente du
+  // Soleil réglée pour environ 1,7° d'écart entre les deux yeux) ; les étoiles restent au fond
+  voyageDepth() { return state.stereo && this.ship && this.ship.voyage ? (state.ipd * IPD_GAIN) / 0.03 : 0; }
+  syncRelief() { const r = this.voyageDepth() ? 0 : state.relief; if (this.stars.relief !== r) this.stars.setRelief(r); }
   updateStarCap() {
     const u = this.stars.points.material.uniforms.uMagCap;
     const N = state.maxStars || 0;

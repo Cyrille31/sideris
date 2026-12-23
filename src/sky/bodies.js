@@ -5,7 +5,7 @@ import { RADII, bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js
 import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 import { SunRender } from './sun.js';
-import { Trails, T_END, NEAR_KM } from './voyage.js';
+import { Trails, T_END, NEAR_KM, depthOf } from './voyage.js';
 
 const TEX = { Moon: 'moon.png', Mercury: 'mercury.png', Venus: 'venus.png', Mars: 'mars.png', Jupiter: 'jupiter.png', Saturn: 'saturn.png',
   Uranus: 'uranus.png', Neptune: 'neptune.png', Io: 'io.png', Europa: 'europa.png', Ganymede: 'ganymede.png', Callisto: 'callisto.png', Earth: 'earth.jpg',
@@ -242,9 +242,11 @@ export class Bodies {
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
   static renderDist(km) { return 500 + 120 * Math.log10(Math.max(km, 1e4) / 1e4); }
 
-  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt, viewQ, viewportW }) {
+  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt, viewQ, viewportW, depthBase }) {
     const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
     const tmp = new THREE.Vector3();
+    const base = this.voyage && sky.bodies.Sun ? depthBase || 0 : 0;
+    const rd = (km) => (base ? depthOf(km / 149597870.7, sky.bodies.Sun.distKm / 149597870.7, base) : Bodies.renderDist(km));
     const pxPerRad = viewportH / fovRad;
     skyUniforms.uOcc.value.w = 2; // pas de Soleil : rien n'est occulté
     // vaisseau : l'astre survolé (Terre ou Lune) cache tout ce qui est derrière lui
@@ -271,7 +273,7 @@ export class Bodies {
         if (name === 'Sun') { this.sunHalo.visible = false; this.glareK = 0; }
         return;
       }
-      const D = Bodies.renderDist(b.distKm);
+      const D = rd(b.distKm);
       const p = tmp.copy(b.local).multiplyScalar(D);
       const s = D * Math.sin(b.angRadius); // rayon d'une sphère vue sous ce demi-angle à la distance D
       if (name === 'Sun') {
@@ -351,10 +353,10 @@ export class Bodies {
       // de très loin, les noms des planètes intérieures se superposent : on ne garde que la Terre
       if (this.voyage) { const d = this.voyage.info.sun; if ((d > 12 && ['Sun', 'Mercury', 'Venus', 'Mars'].includes(name))) this.labels.setVisible(i, false); }
     });
-    if (this.trails) this.trails.update(sky, viewportW || viewportH, viewportH, skyUniforms.uPx.value);
+    if (this.trails) this.trails.update(sky, viewportW || viewportH, viewportH, skyUniforms.uPx.value, base);
     if (big) {
       const dw = big.local.clone().applyMatrix4(rot).normalize();
-      skyUniforms.uOcc.value.set(dw.x, dw.y, dw.z, Math.cos(big.angRadius)); skyUniforms.uOccD.value = Bodies.renderDist(big.distKm);
+      skyUniforms.uOcc.value.set(dw.x, dw.y, dw.z, Math.cos(big.angRadius)); skyUniforms.uOccD.value = rd(big.distKm);
     }
     this.ptGeo.attributes.position.needsUpdate = true;
     this.ptGeo.attributes.aMag.needsUpdate = true;
