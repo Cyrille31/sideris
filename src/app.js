@@ -1658,16 +1658,23 @@ export class App {
     // balade en cours (casque, sur Terre) : en baissant un peu la tête, le panneau de la balade ;
     // le menu complet ne s'ouvre que par son bouton « ☰ Menu »
     const tp = this.tourPanelMesh, trs0 = this.tours && this.tours.tour && state.stereo && !moon ? this.tours : null;
-    if (!trs0) { tp.visible = false; this.fullMenu = false; }
+    if (!trs0) { tp.visible = false; this.fullMenu = false; this.tpHint = false; }
     else {
-      if (this.fullMenu && pitch > -0.3) this.fullMenu = false;
-      const show = !this.fullMenu && (tp.visible ? pitch < -0.17 : pitch < -0.27);
+      // Apollo 8 : rien ne doit cacher la vue de l'avant ; le panneau reste à droite, à 85° de la route de la fusée
+      const side = trs0.tour.id === 'apollo8';
+      if (!this.fullMenu) this.fmSeen = null;
+      else if (side && this.fmSeen === null) { this.fmSeen = false; this.fmT = performance.now(); }
+      if (this.fullMenu && pitch < -0.4) this.fmSeen = true;
+      // (menu complet ouvert depuis le panneau de côté : on laisse le temps de baisser la tête)
+      if (this.fullMenu && pitch > -0.3 && !(side && !this.fmSeen && performance.now() - this.fmT < 8000)) this.fullMenu = false;
+      if (side && !this.fullMenu && !this.tpHint && pitch < -0.35 && Math.abs(yaw) < 0.8) { this.tpHint = true; this.showToast('Boutons de la balade : tournez la tête vers la droite.', 3500); }
+      const show = !this.fullMenu && (side || (tp.visible ? pitch < -0.17 : pitch < -0.27));
       if (show && !tp.visible) { this.tpYaw = yaw; this.tpClock = 1; }
       tp.visible = show;
       want = !!this.fullMenu;
       if (show) {
         if ((this.tpClock += dt) > 0.4) { this.tpClock = 0; this.tourPanel.setItems(this.tourPanelItems()); }
-        const a = 0.5, d = 1.05;
+        const a = side ? 0.2 : 0.5, d = 1.05; if (side) this.tpYaw = -1.48;
         tp.position.copy(this.eye).add(new THREE.Vector3(0, -Math.sin(a) * d, -Math.cos(a) * d).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.tpYaw));
         tp.quaternion.setFromEuler(new THREE.Euler(-a, this.tpYaw, 0, 'YXZ'));
       }
@@ -1804,7 +1811,8 @@ export class App {
       this.track2d(dt);
       this.dwellZoom(dt);
       const sel = !state.stereo ? (this.track || this.selected) : null;
-      const o = sel || (state.hoverId && this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null);
+      const o = sel || (state.hoverId && !(this.tours && this.tours.tour) && // (pas de noms sous le pointeur pendant une balade)
+         this.hoverObj && !(this.target && this.locked && this.hoverObj.name === (this.target.label || this.target.name).replace('\n', ' ')) ? this.hoverObj : null);
       // l'étiquette verte / rose de l'objet désigné ferait double emploi avec son repère : on la masque
       const li = o && o.li !== undefined ? o.li : -1;
       this.planes.hideId = o && o.kind === 'plane' ? o.pid : null;
