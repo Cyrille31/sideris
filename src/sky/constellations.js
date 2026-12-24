@@ -25,22 +25,30 @@ export class Constellations {
   }
 
   buildLines() {
-    const pairs = [];
-    for (const c of this.data) for (const l of c.lines) for (let k = 0; k < l.length - 1; k++) {
+    const pairs = [], own = [];
+    for (const [ci, c] of this.data.entries()) for (const l of c.lines) for (let k = 0; k < l.length - 1; k++) {
       const a = this.stars.hipIndex.get(l[k]), b = this.stars.hipIndex.get(l[k + 1]);
-      if (a !== undefined && b !== undefined) pairs.push(a, b);
+      if (a !== undefined && b !== undefined) { pairs.push(a, b); own.push(ci, ci); }
     }
     this.pairs = pairs;
     this.linePos = new Float32Array(pairs.length * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.linePos, 3));
+    // une intensité par constellation (balades des saisons)
+    this.lineOwn = own; geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(own.length * 3).fill(1), 3));
     this.lineGeo = geo;
     this.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-      color: 0x4f86c6, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: 0x4f86c6, vertexColors: true, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 5;
     this.updateLines();
+  }
+
+  // intensité (0..1) des lignes et des dessins de chaque constellation
+  mask(L, A) {
+    const c = this.lineGeo.attributes.color; this.lineOwn.forEach((k, i) => c.setXYZ(i, L[k], L[k], L[k])); c.needsUpdate = true;
+    const a = this.art.geometry.attributes.aOn; this.artOwn.forEach((k, i) => a.setX(i, A[k])); a.needsUpdate = true;
   }
 
   updateLines() {
@@ -62,9 +70,9 @@ export class Constellations {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     const N = 6;
-    const pos = [], uv = [], idx = [];
+    const pos = [], uv = [], idx = [], own = [];
     const [AW, AH] = atlasSize;
-    for (const c of this.data) {
+    for (const [ci, c] of this.data.entries()) {
       if (!c.art) continue;
       const an = c.art.anchors.map(([px, py, hip]) => ({ px, py, i: this.stars.hipIndex.get(hip) })).filter((x) => x.i !== undefined);
       if (an.length < 3) continue;
@@ -88,7 +96,7 @@ export class Constellations {
         const u = M[0] * px + M[1] * py + M[2];
         const v = M[3] * px + M[4] * py + M[5];
         const d = new THREE.Vector3().copy(cen).addScaledVector(e, u).addScaledVector(nn, v).normalize().multiplyScalar(SKY_R * 0.98);
-        pos.push(d.x, d.y, d.z);
+        pos.push(d.x, d.y, d.z); own.push(ci);
         uv.push((tx + (i / N) * tw) / AW, 1 - (ty + (j / N) * th) / AH);
       }
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -99,12 +107,13 @@ export class Constellations {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    this.artOwn = own; geo.setAttribute('aOn', new THREE.BufferAttribute(new Float32Array(own.length).fill(1), 1));
     geo.setIndex(idx);
     this.art = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: { map: { value: tex }, uOpacity: { value: 1.0 } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform sampler2D map; uniform float uOpacity; varying vec2 vUv;
-        void main(){ float l = pow(texture2D(map, vUv).r, 0.7); gl_FragColor = vec4(vec3(0.62,0.78,1.0) * l * uOpacity * 0.85, 1.0); }`,
+      vertexShader: `attribute float aOn; varying float vOn; varying vec2 vUv; void main(){ vUv = uv; vOn = aOn; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform sampler2D map; uniform float uOpacity; varying float vOn; varying vec2 vUv;
+        void main(){ float l = pow(texture2D(map, vUv).r, 0.7); gl_FragColor = vec4(vec3(0.62,0.78,1.0) * l * uOpacity * vOn * 0.85, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     this.art.frustumCulled = false;

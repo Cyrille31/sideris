@@ -557,6 +557,8 @@ export class Toolbar {
     p.append(h('div', { class: 'row' }, h('span', {}, 'Débit'), h('input', { type: 'range', min: 0.7, max: 1.2, step: 0.05, value: state.tourRate || 1, oninput: (e) => setState({ tourRate: +e.target.value }) })));
     let grp = null;
     for (const t of TOURS) {
+      if (t.group === 'saison' && !grp) { grp = 'saison'; p.append(h('h3', { style: 'margin-top:14px' }, '👁 Découvrir le ciel à l\'œil nu'), h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Un soir de chaque saison : les étoiles et les constellations pour se repérer.')); }
+      if (!t.group && grp === 'saison') { grp = 'autres'; p.append(h('h3', { style: 'margin-top:14px' }, '✨ Légendes, planètes et voyages')); }
       if (t.group === 'monde' && grp !== 'monde') { grp = 'monde'; p.append(h('h3', { style: 'margin-top:14px' }, '🌍 Le ciel des autres peuples'), h('div', { class: 'tbNote', style: 'margin-left:0' }, 'Les constellations de chaque culture sont tracées en doré, avec leurs noms et, quand ils existent, leurs dessins.')); }
       p.append(h('button', { class: 'tourItem', onclick: () => { this.close(); app.tours && app.tours.start(t.id); } }, h('b', {}, `${t.icon} ${t.title}`), h('small', {}, t.sub)));
     }

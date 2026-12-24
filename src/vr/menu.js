@@ -162,10 +162,10 @@ export class VRMenu {
       const tr = app.tours, cur = tr && tr.tour;
       items.push({ kind: 'text', x: 40, y: 100, h: 60, label: cur ? `En cours : ${cur.icon} ${cur.title} (${tr.i + 1}/${cur.steps.length})` : 'Balades sidérales : choisissez une visite racontée', size: 28, color: '#ffd166', bold: true });
       const list = TOURS.filter((t) => !t.moon);
-      const cols = 3, bw = (W - 80 - 2 * 14) / cols, bh = 74;
+      const cols = 3, bw = (W - 80 - 2 * 14) / cols, bh = 62;
       list.forEach((t, i) => {
         const c = i % cols, r = Math.floor(i / cols);
-        items.push({ id: 'tour_' + t.id, x: 40 + c * (bw + 14), y: 170 + r * (bh + 10), w: bw, h: bh, label: `${t.icon} ${t.title.length > 30 ? t.title.slice(0, 29) + '…' : t.title}`, size: 21, active: cur === t,
+        items.push({ id: 'tour_' + t.id, x: 40 + c * (bw + 14), y: 170 + r * (bh + 10), w: bw, h: bh, label: `${t.icon} ${t.title.length > 32 ? t.title.slice(0, 31) + '…' : t.title}`, size: 21, active: cur === t,
           onClick: () => { tr.start(t.id); app.closeMenu && app.closeMenu(); this.page = 'main'; this.build(); } });
       });
       const yb = 170 + Math.ceil(list.length / cols) * (bh + 10) + 10;

@@ -7,8 +7,12 @@ import { Voyage, MONTH, T_END } from '../sky/voyage.js';
 import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
 
+import { SEASONS } from './seasons.js';
+import { SkyGuide } from '../sky/guide.js';
+
 // step : { t: nom de l'objet, k: 'const' | 'star' | 'dso' | 'body', z: zoom en % (sinon cadrage auto), text }
 export const TOURS = [
+  ...SEASONS,
   {
     id: 'andromede', title: 'Andromède, Persée et le monstre marin', icon: '⛓',
     sub: 'Le grand mythe du ciel d\'automne : Cassiopée, Céphée, Andromède, Persée, Pégase…',
@@ -266,6 +270,7 @@ export class Tours {
     this.timer = null;
     this.el = null;
     this.narrator = new Narrator();
+    this.narrator.onPhrase = (s, dur) => this.cue(s, dur);
     // étape à horaire : on attend aussi que le temps simulé soit arrivé à la fin de la scène
     this.adv = () => { if (this.end) this.timer = setTimeout(this.adv, 400); else if (this.tour && this.tour.voyage && this.i === this.tour.steps.length - 1 && !this.landed) { this.landed = true; this.timer = setTimeout(this.adv, 5000); } // (un moment devant la Terre avant de finir)
       else { this.auto = true; this.next(); this.auto = false; } };
@@ -343,9 +348,12 @@ export class Tours {
       this.keep = { sim: app.simTime, off: real ? app.simTime - Date.now() : null, yaw: app.head.mouse.yaw, pitch: app.head.mouse.pitch, yo: app.head.yawOffset, zoom: app.manualZoom };
     }
     this.tour = tour;
+    if (this.oldGuide) { this.oldGuide.dispose(); this.oldGuide = null; } // (balade relancée pendant le fondu de la précédente)
+    if (tour.guide) this.guide = new SkyGuide(app, state);
+    app.bodies.nakedEye = !!tour.guide; document.body.classList.toggle('guideTour', !!tour.guide);
     // tracés, noms et dessins des constellations pendant la balade (rétablis à la fin)
     const west = !tour.cultures;
-    const set = { constLines: west, constNames: west, constArt: west, ...(tour.place || {}), ...(tour.show || {}) };
+    const set = { constLines: west, constNames: west, constArt: west, ...(tour.place || {}), ...(tour.show || {}), ...(tour.guide ? { bortle: Math.min(state.bortle, 4), ...(state.lat < 30 || state.lat > 60 ? { lat: 43.6045, lon: 1.444, placeName: 'Toulouse' } : {}) } : {}) };
     this.saved = {}; for (const k in set) this.saved[k] = state[k];
     if (tour.timed) { this.saved.timeSpeed = state.timeSpeed; this.saved.paused = state.paused; }
     try { localStorage.setItem('sideris.tourSaved', JSON.stringify(this.saved)); } catch (e) { /* ignore */ } // page fermée en pleine balade
@@ -363,6 +371,10 @@ export class Tours {
     this.zoom0 = app.manualZoom;
     this.ui(); this.syncBox();
     this.el.querySelector('#tourTitle').textContent = `${tour.icon} ${tour.title}`;
+    if (tour.guide) {
+      app.simTime = this.seasonNight(tour);
+      if (set.placeName && app.showToast) app.showToast('Ce ciel est montré depuis Toulouse.', 4000);
+    }
     this.setPlaying(true, true);
     if (tour.cultures && app.cultures) {
       this.el.querySelector('#tourText').textContent = 'Chargement du ciel…';
@@ -408,6 +420,7 @@ export class Tours {
   // étape à horaire : date, vitesse, direction de la vue
   enter(step) {
     const app = this.app;
+    if (this.tour.guide) { this.enterGuide(step); return; }
     if (this.tour.pairs || step.sky) { this.enterPair(step); return; }
     if (this.tour.hole) { this.enterHole(step); return; }
     if (this.tour.voyage) {
@@ -468,6 +481,90 @@ export class Tours {
     } else if (step.view) {
       if (free) { app.setTarget(step.view === 'back' ? app.bodyTarget(app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon') : null); return; }
       this.turn = step.view === 'back' ? { body: app.simTime < Date.parse('1968-12-24T00:00:00Z') ? 'Earth' : 'Moon' } : { yaw: 0, pitch: step.pitch || 0 };
+    }
+  }
+
+  // soirée de la saison où le ciel est dans la position voulue (heure sidérale), nuit noire et si possible sans Lune
+  seasonNight(tour) {
+    const now = new Date(this.app.simTime), y = now.getUTCFullYear(), Y = y < 1900 || y > 2100 ? new Date().getUTCFullYear() : y;
+    const obs = new A.Observer(state.lat, state.lon, 0), mod = (x) => ((x % 24) + 36) % 24 - 12;
+    const alt = (b, d) => { const e = A.Equator(b, d, obs, true, true); return A.Horizon(d, obs, e.ra, e.dec, 'normal').altitude; };
+    let best = null;
+    for (let k = -18; k <= 8; k++) {
+      const m = Date.UTC(Y, tour.date[0] - 1, tour.date[1] + k + 1) - state.lon * 240e3; // minuit solaire
+      const d = new Date(m + mod(tour.lst - A.SiderealTime(new Date(m)) - state.lon / 15) * 3590.17e3);
+      const s = Math.max(0, alt('Sun', d) + 17) * 3 + (alt('Moon', d) > -2 ? 1 + 20 * A.Illumination('Moon', d).phase_fraction : 0) + Math.abs(k) * 0.03;
+      if (!best || s < best.s) best = { s, t: d.getTime() };
+    }
+    return best.t;
+  }
+
+  // étape d'une balade de saison : l'affichage repart de celui de la fin de l'étape précédente
+  enterGuide(step) {
+    const app = this.app, G = this.guide;
+    this.end = null; this.turn = null; app.timeAnim = null; app.zoomUser = false;
+    setState({ timeSpeed: 1, paused: false });
+    G.want = G.empty();
+    for (let k = 0; k < this.i; k++) for (const m of this.tour.steps[k].marks) G.apply(m.cmd);
+    this.cueC = 0; this.cueK = 0; this.cueT = 0; this.cued = false;
+    // (le panneau, en bas de l'écran, doit avoir sa hauteur définitive avant de cadrer le ciel)
+    this.syncBox(); this.el.querySelector('#tourText').textContent = step.text; this.placeBox();
+    this.aimGuide(step.v);
+  }
+
+  // panneau posé juste au-dessus de la barre de boutons : le haut du ciel reste dégagé
+  placeBox() { const t = document.getElementById('toolbar'), h = t && t.offsetHeight ? window.innerHeight - t.getBoundingClientRect().top : 70; document.body.style.setProperty('--tbTop', `${Math.round(h + 8)}px`); }
+
+  aimGuide(v) {
+    const app = this.app, F = this.guide.frame(v), base = Math.tan(app.baseFov() * Math.PI / 360), tr = Math.tan(Math.min(1.1, F.r * 1.08 + 0.03));
+    const o = { name: this.tour.title, kind: 'scene', dir: () => app.sky.localToWorldDir(F.dir), details: () => [], radius: () => 0.001, li: -1, keepGround: true, noMark: true };
+    const H = Math.max(1, window.innerHeight), asp = window.innerWidth / H, top = 46;
+    const low = !state.stereo && state.tourText !== false ? this.el.getBoundingClientRect().top : H - 80;
+    const goal = { x: 0, y: 1 - (top + low) / H }, tv = Math.max(tr / (0.92 * asp), tr / Math.max(0.2, 0.92 * (low - top) / H));
+    // (jamais au-delà de 100 % : le ciel garde la taille qu'il a à l'œil nu)
+    const z = state.stereo ? Math.max(0.7, Math.min(1, base * 0.8 / tr)) : Math.min(app.zoomUnit(), base / Math.min(2.2, tv));
+    this.gz = { a: app.zoom, b: z, t: 0, dur: 2.5 };
+    app.lockZoom0 = null; app.manualZoom = app.zoomTarget = app.zoom;
+    app.holdObject(o);
+    app.lockZoom0 = null; app.manualZoom = app.zoomTarget = this.gz.a;
+    if (!state.stereo) app.trackGoal = goal;
+    if (app.manual2d) {
+      const m = app.head.mouse, ang = app.skyCam.position.clone().set(0, 0, -1).applyQuaternion(app.qView).angleTo(o.dir());
+      app.track = null; app.trackNdc = null; app.trackCenter = false;
+      this.gz.dur = Math.min(4.5, 1.6 + ang * 1.2);
+      app.fly = { t: 0, dur: this.gz.dur, from: { yaw: m.yaw, pitch: m.pitch }, target: o, lockAfter: true, zoomTo: null };
+    }
+  }
+
+  // phrase commencée par le conteur : les repères se recalent sur sa voix
+  cue(s, dur) {
+    if (!this.guide || !this.tour) return;
+    const text = this.tour.steps[this.i].text;
+    if (s) { const k = text.indexOf(s.slice(0, 14).trim(), Math.max(0, this.cueP || 0)); if (k >= 0) { this.cueC = k; this.cueP = k + 1; } }
+    this.cueR = s ? 0 : dur > 0 ? text.length / dur : 0; this.cued = true;
+  }
+
+  stepGuide(dt) {
+    const app = this.app, G = this.guide, step = this.tour.steps[this.i], q = this.gz;
+    G.tick(dt);
+    if (q) {
+      q.t += dt; const x = Math.min(1, q.t / q.dur), e = x * x * (3 - 2 * x);
+      app.manualZoom = app.zoomTarget = Math.exp(Math.log(q.a) + (Math.log(q.b) - Math.log(q.a)) * e);
+      if (app.manual2d) app.zoom = app.manualZoom;
+      if (x >= 1 || app.zoomUser) this.gz = null;
+    }
+    if (!state.paused) {
+      this.cueT += dt;
+      // lecture à voix haute : on attend la première phrase (6 s au plus)
+      if (!(this.speaking && !this.cued && this.cueT < 6)) this.cueC += dt * (this.cueR || (this.speaking ? 14 * (state.tourRate || 1) : 14));
+      while (this.cueK < step.marks.length && (step.marks[this.cueK].c <= this.cueC)) G.apply(step.marks[this.cueK++].cmd);
+    }
+    const now = performance.now(), el = this.el && this.el.querySelector('#tourInfo');
+    if (el && now - (this.infoT || 0) > 400) {
+      this.infoT = now;
+      const f = app.skyCam.position.clone().set(0, 0, -1).applyQuaternion(app.qView), d = new Date(app.simTime);
+      const az = (Math.atan2(f.x, -f.z) * 180 / Math.PI + 360) % 360, al = Math.asin(f.y) * 180 / Math.PI;
+      el.textContent = `${d.toLocaleDateString('fr-FR')} · ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')} · ${al > 72 ? 'presque au-dessus de vous' : `vers ${['le nord', 'le nord-est', 'l\'est', 'le sud-est', 'le sud', 'le sud-ouest', 'l\'ouest', 'le nord-ouest'][Math.round(az / 45) % 8]}, ${al > 50 ? 'très haut' : al > 25 ? 'à mi-hauteur' : 'bas sur l\'horizon'}`}`;
     }
   }
 
@@ -582,6 +679,7 @@ export class Tours {
     const app = this.app;
     if (!this.tour || !this.tour.timed) return;
     const tn = performance.now(), dtr = Math.min(0.1, (tn - (this.tickT || tn)) / 1000); this.tickT = tn;
+    if (this.guide) { this.stepGuide(dtr); return; }
     if (this.tour.pairs || this.ph) this.stepPairs(dtr);
     if (this.tour.hole && !this.ph && this.end && app.simTime >= this.end) this.end = null;
     if (this.tour.pairs || this.tour.hole) { this.infoPairs(); return; }
@@ -638,6 +736,7 @@ export class Tours {
     if (!on && state.stereo && this.tour) this.app.toastUntil = 0; // casque : texte déjà affiché dans le ciel
     const st = this.tour && this.tour.steps[this.i];
     if (this.app.holeOn()) this.aimHole();
+    if (this.guide && this.tour && !this.app.zoomUser) this.aimGuide(st.v);
     if (this.tour && this.tour.timed && st && (st.zoom || this.ph) && !state.stereo) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
   }
 
@@ -657,10 +756,10 @@ export class Tours {
   schedule(afterSpeech) {
     clearTimeout(this.timer);
     if (!this.playing || !this.tour) return;
-    const text = this.tour.steps[this.i].text;
+    const step = this.tour.steps[this.i], text = step.text, more = (step.wait || 0) * 1000;
     // (sécurité si la lecture ne se termine jamais)
     if (this.speaking && !afterSpeech) { this.timer = setTimeout(this.adv, 30000 + text.length * 120); return; }
-    const ms = afterSpeech ? 3000 : (this.voiceOn() ? 15000 + text.length * 80 : 5000 + text.length * 55);
+    const ms = more + (afterSpeech ? 3000 : (this.voiceOn() ? 15000 + text.length * 80 : this.tour.guide ? 7000 + text.length * 75 : 5000 + text.length * 55));
     this.timer = setTimeout(this.adv, ms);
   }
 
@@ -673,7 +772,7 @@ export class Tours {
     if (state.tourVoice !== false && !this.voiceOn() && !this.mutedWarned) { this.mutedWarned = true; this.app.showToast && this.app.showToast('🔇 Son coupé : le texte n\'est pas lu. Dites « Sideris, remets le son » ou touchez 🔊.', 5000); }
     if (!this.voiceOn()) return;
     const v = this.app.voice;
-    this.speaking = true;
+    this.speaking = true; this.cueP = 0; this.cueR = 0;
     const tok = (this.speakTok = (this.speakTok || 0) + 1);
     const t0 = performance.now();
     const run = () => {
@@ -709,6 +808,8 @@ export class Tours {
     this.tour = null;
     if (this.el) this.el.style.display = 'none';
     if (this.saved) { setState(this.saved); this.saved = null; }
+    this.app.bodies.nakedEye = false; document.body.classList.remove('guideTour');
+    if (this.guide) { this.guide.end(state); this.oldGuide = this.guide; this.guide = null; this.gz = null; }
     try { localStorage.removeItem('sideris.tourSaved'); } catch (e) { /* ignore */ }
     if (this.app.cultures) this.app.cultures.hide();
     this.app.releaseHold();

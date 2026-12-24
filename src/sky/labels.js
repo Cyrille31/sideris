@@ -84,12 +84,12 @@ export class LabelSet {
         void main() {
           int c = int(aCat + 0.5);
           float on = 0.0; float mm = 0.0;
-          for (int k = 0; k < 8; k++) { if (k == c) { on = uCatOn[k]; mm = uCatMag[k]; } }
+          for (int k = 0; k < 8; k++) { if (k == c) { on = uCatOn[k] * aVis; mm = uCatMag[k]; } }
           vec4 clip = projectionMatrix * modelViewMatrix * vec4(aPos, 1.0);
           vec3 wpo = (modelMatrix * vec4(aPos, 1.0)).xyz;
           float lo = length(wpo);
           bool occ = lo > uOccD * 0.95 && abs(lo - uOccD) > uOccD * 2e-5 && dot(wpo / lo, uOcc.xyz) > uOcc.w;
-          if (occ || on < 0.01 || aMag > mm || aVis < 0.5 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          if (occ || on < 0.01 || aMag > mm || aVis < 0.01 || clip.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec2 px = (position.xy * aSize + vec2(aOff.x, aOff.y)) * uScale;
           // image tournée d'un quart de tour (casque, écran en portrait) : le texte tourne avec elle
           if (uRot > 0.5) px = vec2(px.y, -px.x); else if (uRot < -0.5) px = vec2(-px.y, px.x);
@@ -143,6 +143,6 @@ export class LabelSet {
     m.position.copy(o);
     m.updateMatrix(); m.matrixWorldNeedsUpdate = true;
   }
-  setVisible(i, on) { this.visible[i] = on ? 1 : 0; this.geometry.attributes.aVis.needsUpdate = true; }
+  setVisible(i, on) { this.visible[i] = typeof on === 'number' ? Math.max(0, Math.min(1, on)) : on ? 1 : 0; this.geometry.attributes.aVis.needsUpdate = true; }
   setViewport(w, h) { this.uniforms.uViewport.value.set(w, h); }
 }

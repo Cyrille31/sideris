@@ -241,6 +241,8 @@ details.blk[open] { padding-bottom: 12px; }
 #tourBox.mini button { padding: 4px 8px; }
 @media (max-width: 480px) { #tourBox.mini { top: calc(54px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); } }
 /* menu ouvert (sauf Temps, en bas) : le texte de la balade s'efface pour ne pas le recouvrir */
+body.guideTour #tourBox:not(.mini) { top: auto; bottom: var(--tbTop, 80px); max-width: 760px; max-height: 46vh; }
+body.guideTour #tourTest, body.guideTour #tourDiag:empty { display: none; }
 body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility: hidden; }
 
 #bigMap .find { position: relative; display: flex; gap: 8px; padding: 8px 10px; }

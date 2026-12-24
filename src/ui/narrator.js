@@ -94,6 +94,7 @@ export class Narrator {
         if (tok !== this.tok) return;
         const a = (this.audio = new Audio(url));
         a.volume = appVolume();
+        a.onplaying = () => { if (tok === this.tok && this.onPhrase) this.onPhrase(null, a.duration); };
         a.onended = () => done(true);
         a.onerror = () => done(false);
         a.play().catch(() => done(false));
@@ -122,7 +123,7 @@ export class Narrator {
       u.rate = plain ? 1 : p.rate * (state.tourRate || 1); u.pitch = plain ? 1 : p.pitch; u.volume = plain ? 1 : appVolume();
       const t0 = performance.now();
       let started = false;
-      u.onstart = () => { started = true; this.diag(`🔊 ${vname()} · phrase ${i}/${ps.length}`); };
+      u.onstart = () => { started = true; if (tok === this.tok && this.onPhrase) this.onPhrase(p.s); this.diag(`🔊 ${vname()} · phrase ${i}/${ps.length}`); };
       const retry = (why) => {
         if (tok !== this.tok) return;
         if (tries++ < 2) { setTimeout(() => tok === this.tok && say(p), 400); return; }

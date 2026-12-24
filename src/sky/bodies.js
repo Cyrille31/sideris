@@ -257,7 +257,7 @@ export class Bodies {
       const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
       // voyage : à un mois par seconde, les satellites des planètes tourbillonneraient : masqués ; la Lune (un tour
       // par seconde) n'est visible que près de la Terre
-      const show = !!b && !still && (!isPlanet || planetsOn) && !(this.voyage && (MOON_OF[name] || (name === 'Moon' && sky.bodies.Earth.distKm > NEAR_KM)));
+      const show = !!b && !still && !(this.nakedEye && (name === 'Uranus' || name === 'Neptune' || name === 'Pluto' || MOON_OF[name])) && (!isPlanet || planetsOn) && !(this.voyage && (MOON_OF[name] || (name === 'Moon' && sky.bodies.Earth.distKm > NEAR_KM)));
       const mesh = name === 'Sun' ? this.sun : this.meshes[name];
       mesh.visible = show;
       this.labels.setVisible(i, show);
