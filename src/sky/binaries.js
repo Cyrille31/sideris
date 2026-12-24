@@ -54,8 +54,9 @@ export class Binaries {
 
   // centre de gravité (repère céleste local, unitaire) avec le mouvement propre exact, et axes nord / est
   frame(s) {
-    if (s._y === this.years) return s;
-    const st = this.app.stars, k = s.ia * 3, D = st.dist0[s.ia], v = st.vel, Y = this.years;
+    const Y = this.posYears ?? this.years;
+    if (s._y === Y) return s;
+    const st = this.app.stars, k = s.ia * 3, D = st.dist0[s.ia], v = st.vel;
     const c = new THREE.Vector3(st.dirs0[k] * D + v[k] * Y, st.dirs0[k + 1] * D + v[k + 1] * Y, st.dirs0[k + 2] * D + v[k + 2] * Y).normalize();
     s.E = new THREE.Vector3(0, 1, 0).cross(c).normalize(); // pôle nord céleste : +y
     s.N = c.clone().cross(s.E);

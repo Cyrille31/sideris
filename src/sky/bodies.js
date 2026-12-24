@@ -242,7 +242,7 @@ export class Bodies {
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
   static renderDist(km) { return 500 + 120 * Math.log10(Math.max(km, 1e4) / 1e4); }
 
-  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt, viewQ, viewportW, depthBase }) {
+  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, realSun, dt, viewQ, viewportW, depthBase, still }) {
     const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
     const tmp = new THREE.Vector3();
     const base = this.voyage && sky.bodies.Sun ? depthBase || 0 : 0;
@@ -257,7 +257,7 @@ export class Bodies {
       const isPlanet = PLANETS.includes(name) || !!MOON_OF[name];
       // voyage : à un mois par seconde, les satellites des planètes tourbillonneraient : masqués ; la Lune (un tour
       // par seconde) n'est visible que près de la Terre
-      const show = !!b && (!isPlanet || planetsOn) && !(this.voyage && (MOON_OF[name] || (name === 'Moon' && sky.bodies.Earth.distKm > NEAR_KM)));
+      const show = !!b && !still && (!isPlanet || planetsOn) && !(this.voyage && (MOON_OF[name] || (name === 'Moon' && sky.bodies.Earth.distKm > NEAR_KM)));
       const mesh = name === 'Sun' ? this.sun : this.meshes[name];
       mesh.visible = show;
       this.labels.setVisible(i, show);

@@ -211,15 +211,19 @@ export class App {
     f.t += dt;
     const k = Math.min(1, Math.max(0, f.t - (f.wide ? f.wide.pre : 0)) / f.dur), e = k * k * (3 - 2 * k);
     const d = f.target.dir();
-    const yaw = Math.atan2(-d.x, -d.z), pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+    let yaw = Math.atan2(-d.x, -d.z), pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
     const m = this.head.mouse;
+    if (f.lockAfter && this.trackGoal) { // place voulue à l'écran (à côté d'un panneau) : on y va directement
+      const tv = Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom);
+      this.aimAt(d, this.trackGoal.x, this.trackGoal.y, tv, window.innerWidth / Math.max(1, window.innerHeight)); yaw = m.yaw; pitch = m.pitch;
+    }
     m.yaw = f.from.yaw + Math.atan2(Math.sin(yaw - f.from.yaw), Math.cos(yaw - f.from.yaw)) * e;
     m.pitch = f.from.pitch + (pitch - f.from.pitch) * e;
     if (k >= 1) {
       this.fly = null;
       // « bloque Vénus » : arrivé, l'objet reste au centre de l'écran
       if (f.lockAfter) {
-        this.track = f.target; this.trackNdc = { obj: f.target, x: 0, y: 0 }; this.trackCenter = !!this.trackGoal;
+        this.track = f.target; this.trackNdc = { obj: f.target, x: this.trackGoal ? this.trackGoal.x : 0, y: this.trackGoal ? this.trackGoal.y : 0 }; this.trackCenter = false;
         const zt = f.zoomTo || (f.wide && f.wide.z1);
         if (zt) this.manualZoom = this.zoomTarget = zt;
         return;
@@ -565,6 +569,7 @@ export class App {
     if (this.detentUntil && now < this.detentUntil) z = one;
     else if ((old > one * 1.0001 && z < one) || (old < one * 0.9999 && z > one)) { z = one; this.detentUntil = now + 600; }
     this.manualZoom = z;
+    this.zoomUser = true;
     if (this.target) this.userZoomed = true; // la cible reste suivie, mais c'est l'utilisateur qui règle le zoom
     this.zoomTarget = z;
   }
@@ -842,6 +847,7 @@ export class App {
     if (o && o.kind === 'sat') this.locateSat(o.name);
     if (o && o.kind === 'crater' && (state.mode !== 'earth' || !o.facing())) return false;
     if (!o || !o.dir || !o.dir()) return false;
+    this.zoomUser = false; // zoom commandé par l'application : l'objet reste la référence
     // objet venu de la recherche : on retrouve son étiquette dans le ciel (pour ne pas afficher son nom deux fois)
     if (o.li === undefined && o.kind !== 'body') {
       const loc = o.dir().clone().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert()).normalize();
@@ -971,11 +977,18 @@ export class App {
       m.yaw = Math.atan2(d.x, d.z) - Math.atan2(x1, z1);
     }
   }
-  // zoom à la voix : le centre de l'écran reste en place ; sur ordinateur, c'est la zone sous la souris
-  // (un objet verrouillé, lui, reste à sa place sur l'écran)
+  // zoom à la voix : le centre de l'écran reste en place ; sur ordinateur, c'est la zone sous la souris, même si un
+  // objet est verrouillé (sans souris, l'objet verrouillé reste à sa place sur l'écran)
   setZoomAt(z) {
     z = THREE.MathUtils.clamp(z, state.stereo ? 1 : 0.35, this.maxZoom());
     const fine = window.matchMedia && matchMedia('(pointer: fine)').matches;
+    this.zoomUser = true;
+    if (this.track && this.trackNdc && fine && this.pointerNdc && !state.stereo) {
+      const k = z / this.zoom, n = this.pointerNdc;
+      this.manualZoom = this.zoomTarget = this.zoom = z;
+      this.zoomLockedAbout((n.x + 1) / 2 * window.innerWidth, (1 - n.y) / 2 * window.innerHeight, k);
+      return z;
+    }
     if (this.manual2d && !this.track && !this.fly && fine && this.pointerNdc) {
       // direction sous la souris avant le zoom, puis vue recalculée exactement pour qu'elle y reste
       const n = this.pointerNdc.clone();
@@ -1060,6 +1073,8 @@ export class App {
     if (state.eco && !xr && !state.stereo) {
       // déplacement en cours sur la Lune (joystick tenu, jeep qui roule) : pleine cadence
       if (state.mode === 'moon' && this.moon && ((this.joystick && this.joystick.id !== null) || (this.moon.inRover && Math.abs(this.moon.rover.speed) > 0.02))) this.lastInput = now;
+      // balades : trajets et zooms des étoiles doubles et du trou noir à pleine cadence
+      { const T = this.tours, p = T && T.tour && T.ph; if ((p && p.k !== 'run' && !state.paused) || (this.holeOn() && this.ship.gt < this.ship.dur)) this.lastInput = now; }
       const idle = now - this.lastInput > 1500 && !this.timeAnim && !this.fly;
       const lively = (!state.paused && Math.abs(state.timeSpeed) > 1) || state.aurora || state.mode === 'moon' || (this.tours && this.tours.tour) || state.sensors2d;
       const minDt = !idle ? 0 : (lively ? 1000 / 30 : 1000 / 10);
@@ -1089,8 +1104,10 @@ export class App {
     if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
     // mouvement propre des étoiles : visible sur des siècles (les dessins des constellations restent fixes)
     const years = (this.simTime - 946728000000) / (365.25 * 86400e3);
-    if (this.binaries) this.binaries.years = years;
-    if (Math.abs(years - this.stars.epoch) > 5) this.stars.setEpoch(Math.abs(years) < 5 ? 0 : years);
+    // (balade des étoiles doubles : seules les orbites avancent, le reste du ciel ne bouge pas)
+    const still = !!(this.tours && this.tours.tour && this.tours.tour.pairs);
+    if (this.binaries) { this.binaries.years = years; this.binaries.posYears = still ? this.stars.epoch : years; }
+    if (!still && Math.abs(years - this.stars.epoch) > 5) this.stars.setEpoch(Math.abs(years) < 5 ? 0 : years);
     if (!this.frameLock || !this.sky.toWorldFn) this.sky.update(date, state.mode, site);
     else this.sky.update(date, state.mode, site, this.frameLock);
     if (this.ship) this.sky.update(date, 'earth', site, null, this.ship);
@@ -1111,8 +1128,9 @@ export class App {
     this.skyScene.updateMatrixWorld();
 
     // uniformes du ciel
-    skyUniforms.uSunDir.value.copy(this.frameLock ? new THREE.Vector3(0, -1, 0) : this.sky.sunWorld);
-    skyUniforms.uMoonDir.value.copy(this.frameLock ? new THREE.Vector3(0, -1, 0) : this.sky.moonWorld);
+    const noSun = this.frameLock || still;
+    skyUniforms.uSunDir.value.copy(noSun ? new THREE.Vector3(0, -1, 0) : this.sky.sunWorld);
+    skyUniforms.uMoonDir.value.copy(noSun ? new THREE.Vector3(0, -1, 0) : this.sky.moonWorld);
     skyUniforms.uMoonPhase.value = this.sky.moonPhaseAngle;
     skyUniforms.uSunVis.value = this.sky.sunVis ?? 1;
     skyUniforms.uMoonLight.value = this.sky.moonLight ?? 1;
@@ -1192,7 +1210,16 @@ export class App {
     this.head.touchLook = !state.stereo;
     this.head.fovRad = (this.baseFov() * D2R) / this.zoom;
     const qHead = this.head.update(dt).clone();
+    const zPrev = this.zoom;
     this.updateZoomAndView(dt, qHead);
+    // objet verrouillé : la vue est recalculée au zoom de cette image (sinon il flotte un peu pendant un zoom)
+    if (this.track && this.trackNdc && this.manual2d && this.zoom !== zPrev) {
+      const d = this.track.dir && this.track.dir(), m = this.head.mouse;
+      if (d) {
+        this.aimAt(d, this.trackNdc.x, this.trackNdc.y, Math.min(Math.tan(75 * D2R), Math.tan((this.baseFov() * D2R) / 2) / this.zoom), window.innerWidth / Math.max(1, window.innerHeight));
+        this.qView.setFromEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ'));
+      }
+    }
     skyUniforms.uZoom.value = this.zoom;
     skyUniforms.uFit.value = (this.baseFov() * D2R / this.zoom) * (state.stereo ? 1 : Math.min(1, window.innerWidth / Math.max(1, window.innerHeight)));
     skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
@@ -1215,7 +1242,7 @@ export class App {
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.syncRelief();
-    this.bodies.update(this.sky, this.celestial, { depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
+    this.bodies.update(this.sky, this.celestial, { still, depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
     if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
@@ -1498,15 +1525,16 @@ export class App {
         let H = this.holdOff;
         if (!H || H.obj !== this.holdObj) {
           const inv = qHead.clone().invert();
-          H = this.holdOff = { obj: this.holdObj, q: qLook.clone().multiply(inv), cur: this.qView.clone().multiply(inv), prev: hd.clone(), qs: qHead.clone(), ref: qHead.clone() };
+          H = this.holdOff = { obj: this.holdObj, q: qLook.clone().multiply(inv), cur: this.qView.clone().multiply(inv), prev: hd.clone(), qs: qHead.clone(), ref: qHead.clone(), t: 0, u: new THREE.Vector3(), a: new THREE.Vector3(), rest: new THREE.Vector3(), hist: [], g: 1 };
+          H.start = H.cur.clone(); H.dur = THREE.MathUtils.clamp(0.7 + H.start.angleTo(H.q) * 0.9, 0.8, 3);
         } else {
           const dq = new THREE.Quaternion().setFromUnitVectors(H.prev, hd);
-          H.q.premultiply(dq); H.cur.premultiply(dq); H.prev.copy(hd);
+          H.q.premultiply(dq); H.start.premultiply(dq); H.prev.copy(hd);
         }
         // mouvements de la tête lissés au fort zoom (tremblement des capteurs grossi)
         const tau = Math.min(0.5, 0.02 * Math.sqrt(this.zoom));
         H.qs.slerp(qHead, 1 - Math.exp(-dt / Math.max(tau, 1e-3)));
-        H.cur.slerp(H.q, 1 - Math.exp(-dt * 4)); // arrivée en douceur sur l'objet
+        H.t += dt; { const e = Math.min(1, H.t / H.dur); H.cur.copy(H.start).slerp(H.q, e * e * (3 - 2 * e)); } // départ et arrivée en douceur
         // mouvement de la tête depuis le verrouillage, démultiplié selon le zoom (sinon, au fort zoom, un petit
         // mouvement fait défiler des dizaines d'écrans) : on ne garde qu'environ 3× le déplacement à l'écran
         // qu'on aurait sans zoom. Seuls le lacet et le tangage sont démultipliés ; l'inclinaison reste entière.
@@ -1515,7 +1543,22 @@ export class App {
         if (dl.w < 0) { dl.x = -dl.x; dl.y = -dl.y; dl.z = -dl.z; dl.w = -dl.w; }
         const tw = new THREE.Quaternion(0, 0, dl.z, dl.w).normalize();
         const sw = dl.clone().multiply(tw.clone().invert());
-        const swS = new THREE.Quaternion().slerp(sw, gain);
+        // déplacement cumulé : zoomer ne ramène pas vers le centre de l'objet, l'endroit pointé reste sous le pointeur
+        // (depuis le menu du casque, tête baissée : l'endroit pointé juste avant de baisser la tête)
+        const sn = Math.hypot(sw.x, sw.y, sw.z), an = sn > 1e-9 ? 2 * Math.atan2(sn, sw.w) / sn : 2;
+        const u = new THREE.Vector3(sw.x, sw.y, sw.z).multiplyScalar(an);
+        const now = performance.now();
+        if (this.menuOpen) { if (!H.menu) { H.menu = true; if (H.hist.length) H.rest.copy(H.hist[0].a); } }
+        else { H.menu = false; H.rest.copy(H.a); H.hist.push({ t: now, a: H.a.clone() }); while (H.hist.length > 1 && now - H.hist[0].t > 1500) H.hist.shift(); }
+        const kg = gain / H.g; H.g = gain;
+        if (kg !== 1) {
+          if (this.zoomUser) H.a.sub(H.rest).multiplyScalar(kg).add(H.rest);
+          else { H.a.multiplyScalar(kg); H.rest.multiplyScalar(kg); for (const h of H.hist) h.a.multiplyScalar(kg); }
+        }
+        const du = u.clone().sub(H.u); H.u.copy(u);
+        if (du.length() < 1) H.a.addScaledVector(du, gain);
+        const al = H.a.length(), swS = new THREE.Quaternion();
+        if (al > 1e-12) swS.setFromAxisAngle(H.a.clone().divideScalar(al), al);
         this.qView.copy(H.cur).multiply(H.ref).multiply(swS).multiply(tw);
         return;
       }

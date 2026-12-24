@@ -487,7 +487,7 @@ export class Tours {
     const app = this.app, wide = state.stereo ? 0.75 : app.zoomUnit() * 0.55;
     if (app.ship) app.setShip(null);
     this.turn = null; this.end = Infinity;
-    if (this.sim0 == null) this.sim0 = app.simTime;
+    app.zoomUser = false;
     // (dézoom : le temps ralentit à un jour par seconde, le ciel reste figé sur les étoiles)
     if (state.timeSpeed > 86400) setState({ timeSpeed: 86400 });
     if (state.paused) setState({ paused: false });
@@ -498,10 +498,19 @@ export class Tours {
 
   aimPair() {
     const app = this.app, p = this.ph; p.k = 'aim'; p.t = 0;
-    app.simTime = this.sim0; app.timeAnim = null; setState({ timeSpeed: 1, paused: false });
+    // retour à l'instant exact où le ciel a été figé : il ne saute pas
+    if (this.sim0 != null) app.simTime = this.sim0; this.sim0 = null;
+    app.timeAnim = null; setState({ timeSpeed: 1, paused: false });
     app.lockZoom0 = null; app.manualZoom = app.zoomTarget = p.wide;
     app.holdObject(p.o);
-    if (!state.stereo) { app.trackGoal = this.goal(); app.trackCenter = true; }
+    if (!state.stereo) app.trackGoal = this.goal();
+    if (app.manual2d) {
+      // un seul mouvement, lent au départ et à l'arrivée, sans changer de zoom en route
+      const m = app.head.mouse, ang = app.skyCam.position.clone().set(0, 0, -1).applyQuaternion(app.qView).angleTo(p.o.dir());
+      app.track = null; app.trackNdc = null; app.trackCenter = false;
+      app.manualZoom = app.zoomTarget = p.wide;
+      app.fly = { t: 0, dur: Math.min(4.5, 1.6 + ang * 1.2), from: { yaw: m.yaw, pitch: m.pitch }, target: p.o, lockAfter: true, zoomTo: null };
+    }
   }
 
   stepPairs(dt) {
@@ -522,6 +531,7 @@ export class Tours {
       if (p.t > p.dur + 1) {
         p.k = 'run'; p.t = 0;
         if (p.step.sky) { this.end = null; return; }
+        this.sim0 = app.simTime;
         setState({ timeSpeed: p.step.speed * 31557600 });
         this.end = app.simTime + p.o.pair.P * 1.25 * 31557600e3; // un peu plus d'un tour
       }
