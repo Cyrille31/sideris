@@ -1526,6 +1526,20 @@ export class App {
         if (!H || H.obj !== this.holdObj) {
           const inv = qHead.clone().invert();
           H = this.holdOff = { obj: this.holdObj, q: qLook.clone().multiply(inv), cur: this.qView.clone().multiply(inv), prev: hd.clone(), qs: qHead.clone(), ref: qHead.clone(), t: 0, u: new THREE.Vector3(), a: new THREE.Vector3(), rest: new THREE.Vector3(), hist: [], g: 1 };
+          // balade : étape lancée en regardant le panneau, à droite : l'objet vient devant, pas à la place du panneau
+          if (state.stereo && this.tours && this.tours.tour) {
+            const y = headYaw(qHead), dy = Math.atan2(Math.sin(y - (this.tpRef ?? y)), Math.cos(y - (this.tpRef ?? y)));
+            if (!this.tpHole || dy > -0.9 || dy < -2.1) this.tpRef = y; // (le corps s'est tourné : nouvel « avant »)
+            else {
+              const g = Math.min(1, 3 / Math.max(1, this.zoom));
+              H.ref.setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.tpRef); H.q.copy(qLook).multiply(H.ref.clone().invert()); H.g = g;
+              const r = H.ref.clone().invert().multiply(qHead); if (r.w < 0) r.set(-r.x, -r.y, -r.z, -r.w);
+              const t = new THREE.Quaternion(0, 0, r.z, r.w).normalize(), w = r.multiply(t.clone().invert()), n = Math.hypot(w.x, w.y, w.z);
+              if (n > 1e-9) { H.u.set(w.x, w.y, w.z).multiplyScalar(2 * Math.atan2(n, w.w) / n); H.a.copy(H.u).multiplyScalar(g); }
+              const al = H.a.length(), wS = new THREE.Quaternion(); if (al > 1e-9) wS.setFromAxisAngle(H.a.clone().divideScalar(al), al);
+              H.cur.copy(this.qView).multiply(H.ref.clone().multiply(wS).multiply(t).invert());
+            }
+          }
           H.start = H.cur.clone(); H.dur = THREE.MathUtils.clamp(0.7 + H.start.angleTo(H.q) * 0.9, 0.8, 3);
         } else {
           const dq = new THREE.Quaternion().setFromUnitVectors(H.prev, hd);
@@ -1655,30 +1669,28 @@ export class App {
     const inRover = moon && moon.inRover;
     // menu sous l'horizon
     let want = pitch < -0.42 && state.stereo;
-    // balade en cours (casque, sur Terre) : en baissant un peu la tête, le panneau de la balade ;
+    // balade en cours (casque, sur Terre) : le panneau de la balade est à droite ;
     // le menu complet ne s'ouvre que par son bouton « ☰ Menu »
     const tp = this.tourPanelMesh, trs0 = this.tours && this.tours.tour && state.stereo && !moon ? this.tours : null;
     if (!trs0) { tp.visible = false; this.fullMenu = false; this.tpHint = false; this.tpHole = false; }
     else {
-      // Apollo 8, trou noir : rien ne doit cacher la vue de l'avant ; le panneau reste à droite, à 85°
-      const side = trs0.tour.id === 'apollo8' || !!trs0.tour.hole;
-      // (trou noir : au départ, vu de la Terre, « devant » est là où l'on regardait)
-      if (!side || this.ship) this.tpRef = 0; else if (!this.tpHole) this.tpRef = yaw;
-      if (this.tpHole && !side) tp.visible = false; // (balade suivante : le panneau revient devant)
-      this.tpHole = side;
+      // rien ne doit cacher la vue : le panneau reste à droite, à 85° de « l'avant » (tpRef : la route du vaisseau,
+      // ou là où l'on regardait quand l'objet de l'étape est venu devant, voir updateZoomAndView)
+      if (this.ship) this.tpRef = 0; else if (!this.tpHole) this.tpRef = yaw;
+      this.tpHole = true;
       if (!this.fullMenu) this.fmSeen = null;
-      else if (side && this.fmSeen === null) { this.fmSeen = false; this.fmT = performance.now(); }
+      else if (this.fmSeen === null) { this.fmSeen = false; this.fmT = performance.now(); }
       if (this.fullMenu && pitch < -0.4) this.fmSeen = true;
       // (menu complet ouvert depuis le panneau de côté : on laisse le temps de baisser la tête)
-      if (this.fullMenu && pitch > -0.3 && !(side && !this.fmSeen && performance.now() - this.fmT < 8000)) this.fullMenu = false;
-      if (side && !this.fullMenu && !this.tpHint && pitch < -0.35 && Math.abs(Math.atan2(Math.sin(yaw - this.tpRef), Math.cos(yaw - this.tpRef))) < 0.8) { this.tpHint = true; this.showToast('Boutons de la balade : tournez la tête vers la droite.', 3500); }
-      const show = !this.fullMenu && (side || (tp.visible ? pitch < -0.17 : pitch < -0.27));
-      if (show && !tp.visible) { this.tpYaw = yaw; this.tpClock = 1; }
+      if (this.fullMenu && pitch > -0.3 && !(!this.fmSeen && performance.now() - this.fmT < 8000)) this.fullMenu = false;
+      if (!this.fullMenu && !this.tpHint && pitch < -0.35 && Math.abs(Math.atan2(Math.sin(yaw - this.tpRef), Math.cos(yaw - this.tpRef))) < 0.8) { this.tpHint = true; this.showToast('Boutons de la balade : tournez la tête vers la droite.', 3500); }
+      const show = !this.fullMenu;
+      if (show && !tp.visible) this.tpClock = 1;
       tp.visible = show;
       want = !!this.fullMenu;
       if (show) {
         if ((this.tpClock += dt) > 0.4) { this.tpClock = 0; this.tourPanel.setItems(this.tourPanelItems()); }
-        const a = side ? 0.2 : 0.5, d = 1.05; if (side) this.tpYaw = this.tpRef - 1.48;
+        const a = 0.2, d = 1.05; this.tpYaw = this.tpRef - 1.48;
         tp.position.copy(this.eye).add(new THREE.Vector3(0, -Math.sin(a) * d, -Math.cos(a) * d).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.tpYaw));
         tp.quaternion.setFromEuler(new THREE.Euler(-a, this.tpYaw, 0, 'YXZ'));
       }

@@ -17,21 +17,21 @@ export async function buildMilkyWay(base) {
   for (const multi of levels) {
     ctx.fillStyle = 'rgba(255,255,255,0.19)';
     for (const poly of multi) {
-      for (const shift of [-W, 0, W]) {
-        ctx.beginPath();
-        for (const ring of poly) {
-          let prev = null;
-          ring.forEach(([lon, lat], k) => {
-            let ra = (lon + 360) % 360;
-            if (prev !== null) { while (ra - prev > 180) ra -= 360; while (ra - prev < -180) ra += 360; }
-            prev = ra;
-            const x = X(ra) + shift, y = Y(lat);
-            if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-          });
-          ctx.closePath();
+      ctx.beginPath();
+      for (const ring of poly) {
+        const pts = []; let prev = null;
+        for (const [lon, lat] of ring) {
+          let ra = (lon + 360) % 360;
+          if (prev !== null) { while (ra - prev > 180) ra -= 360; while (ra - prev < -180) ra += 360; }
+          prev = ra; pts.push([X(ra), Y(lat)]);
         }
-        ctx.fill('evenodd');
+        // contour qui fait tout le tour du ciel (les deux bords de la Voie lactée) : on le referme par le pôle ; refermé
+        // tout droit, il laissait une bande inversée à la déclinaison de son premier point (Cygne, Gémeaux…)
+        const turn = Math.round((pts[pts.length - 1][0] - pts[0][0]) / W) * W;
+        if (turn) pts.push([pts[0][0] + turn, pts[0][1]], [pts[0][0] + turn, -20], [pts[0][0], -20]);
+        for (let k = -2; k <= 2; k++) { pts.forEach(([x, y], n) => (n ? ctx.lineTo(x + k * W, y) : ctx.moveTo(x + k * W, y))); ctx.closePath(); }
       }
+      ctx.fill('evenodd');
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
