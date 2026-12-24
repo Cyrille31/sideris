@@ -93,7 +93,7 @@ float limMag(float B) {
 }
 float extinction(vec3 d) {
   if (uAtmo < 0.5) return 0.0;
-  return 0.2 * (airmass(altY(d)) - 1.0);
+  return 0.2 * (airmass(altY(d)) - 1.0) * uSkyDim; // s'estompe en zoomant, comme la pollution
 }
 `;
 
@@ -219,5 +219,5 @@ export function limMagAt(d) {
 }
 export function extinctionAt(d) {
   if (skyUniforms.uAtmo.value < 0.5) return 0;
-  return 0.2 * (airmassJs(skyUniforms.uNoGround.value > 0.5 ? Math.abs(d.y) : d.y) - 1);
+  return 0.2 * (airmassJs(skyUniforms.uNoGround.value > 0.5 ? Math.abs(d.y) : d.y) - 1) * skyUniforms.uSkyDim.value;
 }

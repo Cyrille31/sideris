@@ -57,7 +57,7 @@ export class DSO {
           float hi = uHi > 0.5 && dot(normalize(aC), uHiDir) > 0.9999999 ? 1.0 : 0.0;
           on = max(on, hi);
           vec3 d0 = normalize((modelMatrix * vec4(aC, 0.0)).xyz);
-          float B = skyB(d0);
+          float B = skyB(d0) * uSkyDim;
           // luminosité de surface approximative
           float area = max(aSz.x * aSz.y * 4.0 * 4.25e10, 1.0); // arcsec²
           float sb = aMag + 2.5 * log(area) / log(10.0) + extinction(d0);

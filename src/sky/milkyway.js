@@ -53,10 +53,10 @@ export async function buildMilkyWay(base) {
         float v = texture2D(map, uv).r;
         vec3 d = normalize(vWorld);
         if (dot(d, uOcc.xyz) > uOcc.w) discard; // derrière le disque du Soleil
-        float B = skyB(d);
+        float B = skyB(d) * uSkyDim;
         float contrast = 1.0 / (1.0 + B / 70.0);
         float ext = pow(10.0, -0.4 * extinction(d));
-        float a = v * contrast * ext * uGain * 0.42;
+        float a = v * contrast * ext * uGain * 0.42 * pow(uSkyDim, 0.25); // (au fort zoom : pas de voile gris uniforme)
         gl_FragColor = vec4(vec3(0.82, 0.86, 1.0) * a, 1.0);
       }`,
     side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,

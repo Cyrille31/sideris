@@ -64,7 +64,7 @@ export class Photos {
         uniform float uMaxB; uniform float uSize; varying float vK; varying vec2 vUv; varying float vVis; varying vec3 vW;
         void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz); vW = w.xyz;
           vK = photoK(uSize);
-          float B = skyB(d);
+          float B = skyB(d) * uSkyDim;
           float skyMag = 26.33 - 2.5 * log(max(B, 0.05)) / log(10.0);
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));

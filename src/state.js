@@ -40,7 +40,7 @@ const DEFAULTS = {
   aurora: false,
   realSun: true,
   deepStars: true,          // étoiles faibles (magnitude 7,5 à 10,5) chargées en zoomant
-  starOrbits: true,         // tracé des orbites des étoiles doubles (zoom)
+  starOrbits: false,        // tracé des orbites des étoiles doubles (zoom)
   eco: true, // économie d'énergie
   zoomStop: 100,
   searchZoom: false,
@@ -113,6 +113,7 @@ if (state.relief > 0 && state.relief < 1) state.relief = 1;
 if (state.crewChatOn === false && state.claudeKey) state.crewChatOn = true; // ancienne installation avec une clé
 state.autoZoom = false;
 if (!(state.maxStarsV >= 2)) { state.maxStars = 200; state.maxStarsV = 2; }
+if (!state.orbV) { state.starOrbits = false; state.orbV = 1; } // (v1.37 : trajectoires des étoiles doubles masquées par défaut)
 if (!state.v3) { if (state.galaxies !== undefined) state.dsoNames = !!state.galaxies; state.dso = true; delete state.galaxies; delete state.nebulae; state.v3 = true; }
 // valeurs non persistées
 state.paused = false;

@@ -257,15 +257,13 @@ body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility:
 #tbPanel .tbDateEd input.bad, .tbEmbed .tbDateEd input.bad { border-color: #ff6b5a; background: #3a1418; }
 #tbPanel .tbDateEd button.ok, .tbEmbed .tbDateEd button.ok { background: #3f8cff; border-color: #3f8cff; }
 /* état de la Lune */
-#moonBox { position: fixed; z-index: 4; display: none; align-items: center; gap: 8px; max-width: 200px; padding: 5px 9px 5px 6px; border-radius: 10px; border: 1px solid rgba(140,170,230,0.25); background: rgba(10,20,40,0.72); color: #dfe7fb; font: 12px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; }
-#moonBox.open { max-width: 270px; }
-#moonBox canvas { width: 32px; height: 32px; flex: none; }
-#moonBox span > * { display: block; font-style: normal; }
-#moonBox i:empty { display: none; }
-#moonBox[data-c=tr] { right: calc(12px + env(safe-area-inset-right)); top: calc(52px + env(safe-area-inset-top)); }
-#moonBox[data-c=tl] { left: calc(10px + env(safe-area-inset-left)); top: calc(58px + env(safe-area-inset-top)); }
-#moonBox[data-c=br] { right: calc(12px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); }
-#moonBox[data-c=bl] { left: calc(10px + env(safe-area-inset-left)); bottom: calc(112px + env(safe-area-inset-bottom)); }
+#moonBox { position: fixed; z-index: 4; display: none; padding: 5px; margin: 0; border: 0; background: none; cursor: pointer; }
+#moonBox canvas { width: 22px; height: 22px; display: block; }
+#moonBox[data-c=tr] { right: env(safe-area-inset-right); top: env(safe-area-inset-top); }
+#moonBox[data-c=tl] { left: env(safe-area-inset-left); top: calc(52px + env(safe-area-inset-top)); }
+#moonBox[data-c=br] { right: env(safe-area-inset-right); bottom: calc(108px + env(safe-area-inset-bottom)); }
+#moonBox[data-c=bl] { left: env(safe-area-inset-left); bottom: calc(108px + env(safe-area-inset-bottom)); }
+body.moonTR #zoomInfo { right: calc(36px + env(safe-area-inset-right)); }
 #tbClock button { padding: 3px 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 #tbClock button:not(:last-child)::after { content: ' · '; white-space: pre; }
 #tbClock button:hover { color: #fff; text-decoration: underline; }

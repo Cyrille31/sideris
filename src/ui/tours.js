@@ -2,6 +2,7 @@
 // constellation, une étoile ou un objet, le cadre, et le texte s'affiche (et peut être lu à voix haute).
 import * as A from 'astronomy-engine';
 import { Apollo8 } from '../sky/ship.js';
+import { BlackHole } from '../sky/blackhole.js';
 import { Voyage, MONTH, T_END } from '../sky/voyage.js';
 import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
@@ -136,6 +137,35 @@ export const TOURS = [
       { view: 'front', at: 41, to: 52, text: 'Arrêtons-nous. Nous sommes à cinq fois la distance de Neptune : la lumière du Soleil met près de vingt et une heures à venir jusqu\'ici. La Terre se perd dans son éclat.' },
       { view: 'front', at: 52, to: 73, text: 'Il est temps de rentrer. Nous redescendons vers le plan des planètes, de plus en plus vite. Les orbites des géantes s\'ouvrent autour de nous.' },
       { view: 'front', at: 73, to: 92, text: 'Le Soleil grandit, et la Terre reparaît, un point bleu parmi les autres. Notre voyage a duré plus de sept ans. Nous voici de retour à la maison.' },
+    ],
+  },
+  {
+    // vue large -> zoom sur le couple -> temps accéléré -> dézoom (voir stepPairs) ; speed : années par seconde
+    id: 'doubles', title: 'Les étoiles doubles', icon: '👯', timed: true, pairs: true, night: true,
+    sub: 'Sirius, Alpha du Centaure, Capella… : on les situe dans le ciel, puis on les voit tourner l\'une autour de l\'autre',
+    show: { constLines: true, constNames: true, constArt: false, starNames: true, starOrbits: false, planets: false, realSun: false, gridAz: false, gridEq: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
+    steps: [
+      { hip: 32349, speed: 4, text: 'Voici Sirius, l\'étoile la plus brillante de la nuit, dans le Grand Chien. Approchons-nous : elles sont deux. La petite est une naine blanche, le cœur d\'une étoile morte, aussi lourde que le Soleil mais pas plus grosse que la Terre. Elles font le tour l\'une de l\'autre en cinquante ans.' },
+      { hip: 71683, speed: 6, text: 'Alpha du Centaure, dans le ciel du Sud : nos plus proches voisines, à un peu plus de quatre années-lumière. Deux étoiles semblables au Soleil, qui tournent en quatre-vingts ans. Nous voyons leur ronde presque par la tranche.' },
+      { hip: 24608, speed: 0.022, text: 'Capella, dans le Cocher. Ici, tout va plus vite : deux étoiles géantes, plus proches l\'une de l\'autre que la Terre ne l\'est du Soleil. Un tour complet ne dure que cent quatre jours.' },
+      { hip: 61941, speed: 12, text: 'Porrima, dans la Vierge. Deux jumelles sur une orbite très allongée. Pendant des dizaines d\'années, elles s\'éloignent lentement. Puis elles retombent l\'une vers l\'autre, se frôlent, et repartent. Un tour dure cent soixante-neuf ans.' },
+      { hip: 36850, speed: 32, text: 'Castor, dans les Gémeaux. Deux étoiles blanches qui prennent leur temps : plus de quatre siècles et demi pour un tour. Et chacune d\'elles est elle-même une étoile double, trop serrée pour être vue ici.' },
+      { hip: 104214, speed: 45, text: '61 du Cygne, une étoile discrète. C\'est la première dont on a mesuré la distance, en 1838. Ses deux naines orangées tournent en près de sept siècles. Plus de la moitié des étoiles semblables au Soleil vivent seules ; beaucoup d\'autres, comme celles-ci, vivent à deux.' },
+    ],
+  },
+  {
+    // cam : distance (UA), hauteur et azimut (degrés) de l'observateur autour du trou noir ; speed : secondes par seconde
+    id: 'trounoir', title: 'Le trou noir au centre de la Galaxie', icon: '🕳️', timed: true, hole: true, night: true,
+    sub: 'Sagittarius A* : les étoiles qui tournent autour de lui sur leurs vraies orbites, puis une plongée jusqu\'à son ombre (en relief dans le casque)',
+    show: { constLines: true, constNames: true, constArt: false, planets: false, realSun: false, gridAz: false, gridEq: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
+    steps: [
+      { sky: true, text: 'Regardez vers le Sagittaire. Là, derrière d\'épais nuages de poussière, à vingt-six mille années-lumière, se trouve le centre de notre Galaxie. Nos yeux n\'y voient rien, mais l\'infrarouge traverse la poussière. Allons-y.' },
+      { cam: { d: 5200, el: 0, az: 0 }, cut: { d: 60000, el: 0, az: 0 }, dur: 7, date: '1998-01-01T00:00:00Z', speed: 1.5 * 31557600, text: 'Voici ce que les astronomes ont observé pendant trente ans : des étoiles qui tournent autour d\'un point invisible. Une seconde dure ici un an et demi. Ces orbites sont les vraies, mesurées une à une.' },
+      { cam: { d: 4200, el: 38, az: 50 }, dur: 16, speed: 1.5 * 31557600, text: 'Tournons autour d\'elles. Les orbites partent dans tous les sens, comme un essaim. Pour retenir des étoiles aussi rapides, il faut au centre quatre millions de fois la masse du Soleil, dans un volume minuscule : un trou noir, Sagittarius A étoile.' },
+      { cam: { d: 1500, el: 25, az: 80 }, dur: 6, date: '2017-06-15T00:00:00Z', until: '2019-06-01T00:00:00Z', speed: 0.075 * 31557600, text: 'Suivez S2. En mai 2018, elle plonge à cent vingt fois la distance de la Terre au Soleil, à plus de sept mille kilomètres par seconde. À cette vitesse, on ferait le tour de la Terre en cinq secondes.' },
+      { cam: { d: 2.3, el: 12, az: 80 }, dur: 14, speed: 200, text: 'Plongeons vers le centre. Le trou noir est dix mille fois plus petit que ces orbites. Le voici : un disque de gaz brûlant, et au milieu, son ombre, d\'où la lumière ne revient pas. L\'image est une vue d\'artiste, mais la lumière y est courbée selon les lois d\'Einstein.' },
+      { cam: { d: 1.75, el: -50, az: 0 }, dur: 16, speed: 200, text: 'Passons presque dans le plan du disque. Sa partie arrière semble se dresser au-dessus de l\'ombre : le trou noir replie sa lumière vers nous. Le côté où le gaz vient vers nous est plus brillant. Et les étoiles du fond s\'étirent en arcs.' },
+      { cam: { d: 6500, el: 20, az: -40 }, dur: 14, speed: 1.5 * 31557600, text: 'Éloignons-nous. En 2022, un réseau de radiotélescopes grand comme la Terre a montré la première image de cette ombre. Notre Soleil aussi tourne autour de ce centre, avec toute la Galaxie : un tour en deux cent trente millions d\'années.' },
     ],
   },
   {
@@ -323,7 +353,7 @@ export class Tours {
     if (tour.ship) { if (!tour.voyage) app.simTime = Date.parse(tour.steps[0].time); app.setShip(this.ship); if (state.stereo || state.sensors2d) app.head.alignYawTo(0); }
     app.lockZoom0 = null;
     // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
-    if (!tour.timed && state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
+    if ((!tour.timed || tour.night) && state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
       const msg = app.goTime('night');
       if (app.timeAnim) { app.simTime = app.timeAnim.to; app.timeAnim = null; }
       this.nightMsg = msg;
@@ -378,6 +408,8 @@ export class Tours {
   // étape à horaire : date, vitesse, direction de la vue
   enter(step) {
     const app = this.app;
+    if (this.tour.pairs || step.sky) { this.enterPair(step); return; }
+    if (this.tour.hole) { this.enterHole(step); return; }
     if (this.tour.voyage) {
       this.landed = false;
       // vol d'une seule traite, à un mois par seconde : le texte change sans arrêter le voyage
@@ -439,6 +471,89 @@ export class Tours {
     }
   }
 
+  // cible d'une étape vue de la Terre : étoile double, ou centre de la Galaxie
+  pairTarget(step) {
+    const app = this.app;
+    if (step.sky) {
+      const ra = 266.4168 * Math.PI / 180, de = -29.0078 * Math.PI / 180, l = app.stars.dir(0).clone().set(Math.cos(de) * Math.cos(ra), Math.sin(de), -Math.cos(de) * Math.sin(ra));
+      return { name: 'Centre de la Galaxie', kind: 'scene', dir: () => app.sky.localToWorldDir(l), fit: () => 0.02, details: () => [], radius: () => 0.01, li: -1 };
+    }
+    const i = app.stars.hipIndex.get(step.hip), s = app.binaries.byIdx.get(i);
+    return { name: s.name, kind: 'star', dir: () => app.sky.localToWorldDir(app.binaries.dir(i)), fit: () => app.binaries.fit(i), details: () => [], radius: () => 0.003, li: -1, noMark: true, pair: s };
+  }
+
+  // étape en trois temps : dézoom, vue large centrée sur l'étoile, zoom ; puis le temps s'accélère (stepPairs)
+  enterPair(step) {
+    const app = this.app, wide = state.stereo ? 0.75 : app.zoomUnit() * 0.55;
+    if (app.ship) app.setShip(null);
+    this.turn = null; this.end = Infinity;
+    if (this.sim0 == null) this.sim0 = app.simTime;
+    // (dézoom : le temps ralentit à un jour par seconde, le ciel reste figé sur les étoiles)
+    if (state.timeSpeed > 86400) setState({ timeSpeed: 86400 });
+    if (state.paused) setState({ paused: false });
+    const far = app.zoom / wide;
+    this.ph = { step, wide, k: far > 1.3 ? 'out' : 'aim', t: 0, z0: app.zoom, dur: far > 1.3 ? Math.min(5, 1.5 + Math.log(far) * 0.4) : 0, o: this.pairTarget(step) };
+    if (this.ph.k === 'aim') this.aimPair();
+  }
+
+  aimPair() {
+    const app = this.app, p = this.ph; p.k = 'aim'; p.t = 0;
+    app.simTime = this.sim0; app.timeAnim = null; setState({ timeSpeed: 1, paused: false });
+    app.lockZoom0 = null; app.manualZoom = app.zoomTarget = p.wide;
+    app.holdObject(p.o);
+    if (!state.stereo) { app.trackGoal = this.goal(); app.trackCenter = true; }
+  }
+
+  stepPairs(dt) {
+    const app = this.app, p = this.ph; if (!p || state.paused) return;
+    const ease = (x) => { x = Math.min(1, x); return x * x * (3 - 2 * x); }, zoom = (a, b) => { app.manualZoom = app.zoomTarget = Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * ease(p.t / p.dur)); };
+    p.t += dt;
+    if (p.k === 'out') { zoom(p.z0, p.wide); if (p.t > p.dur + 0.8) this.aimPair(); }
+    else if (p.k === 'aim') {
+      if (app.fly) p.t = 0; // la vue tourne encore vers l'étoile
+      if (p.t > 4.5) {
+        p.k = 'in'; p.t = 0; p.z0 = app.manualZoom;
+        const port = Math.min(1, window.innerWidth / Math.max(1, window.innerHeight));
+        p.z1 = Math.min(app.maxZoom(), app.baseFov() * Math.PI / 180 * 0.75 / (p.o.fit() || 0.01) * (state.stereo ? 0.6 : state.tourText === false || port < 1 ? 1 : 0.8));
+        p.dur = p.step.sky ? 7 : 6;
+      }
+    } else if (p.k === 'in') {
+      zoom(p.z0, p.z1);
+      if (p.t > p.dur + 1) {
+        p.k = 'run'; p.t = 0;
+        if (p.step.sky) { this.end = null; return; }
+        setState({ timeSpeed: p.step.speed * 31557600 });
+        this.end = app.simTime + p.o.pair.P * 1.25 * 31557600e3; // un peu plus d'un tour
+      }
+    } else if (this.end && app.simTime >= this.end) this.end = null; // (elles continuent de tourner jusqu'à la fin du texte)
+  }
+
+  // scène du trou noir : trajet de la caméra, date et vitesse
+  enterHole(step) {
+    const app = this.app, H = this.hole || (this.hole = new BlackHole()), first = !app.holeOn();
+    this.ph = null; this.turn = null;
+    if (first) {
+      if (app.heldObject()) app.releaseHold(true);
+      app.setTarget(null); app.setShip(H); H.fade = 0; H.az = H.up = 0;
+      this.aimHole();
+      if (state.stereo || state.sensors2d) app.head.alignYawTo(0);
+    }
+    app.lockZoom0 = null; app.manualZoom = app.zoomTarget = app.zoom = 1; app.timeAnim = null;
+    // écran en hauteur : on se tient un peu plus loin, pour voir toute la largeur
+    const k = !state.stereo && window.innerHeight > window.innerWidth ? 1.35 : 1, cam = { ...step.cam, d: step.cam.d * k };
+    H.go(cam, step.dur, step.cut || (first ? { d: cam.d * 6, el: cam.el, az: cam.az } : null));
+    if (step.date) app.simTime = Date.parse(step.date);
+    else if (first) app.simTime = Date.parse('2010-01-01T00:00:00Z');
+    this.end = step.until ? Date.parse(step.until) : null; this.holeStep = step;
+    setState({ timeSpeed: step.speed, paused: false });
+  }
+
+  // 2D : le trou noir est placé à côté du panneau de texte
+  aimHole() {
+    const app = this.app, m = app.head.mouse, tv = Math.tan(app.baseFov() * Math.PI / 360), port = window.innerHeight > window.innerWidth, on = state.tourText !== false && !state.stereo;
+    m.yaw = on && !port ? Math.atan(0.4 * tv * window.innerWidth / window.innerHeight) : 0; m.pitch = on && port ? Math.atan(0.2 * tv) : 0;
+  }
+
   // instant où la Terre passe l'horizon de la Lune, vue du vaisseau, après t (ms)
   earthrise(t) {
     let was = null;
@@ -456,6 +571,10 @@ export class Tours {
   tick() {
     const app = this.app;
     if (!this.tour || !this.tour.timed) return;
+    const tn = performance.now(), dtr = Math.min(0.1, (tn - (this.tickT || tn)) / 1000); this.tickT = tn;
+    if (this.tour.pairs || this.ph) this.stepPairs(dtr);
+    if (this.tour.hole && !this.ph && this.end && app.simTime >= this.end) this.end = null;
+    if (this.tour.pairs || this.tour.hole) { this.infoPairs(); return; }
     if (this.end && app.simTime >= this.end) { this.end = null; if (state.timeSpeed !== 1 && this.playing && (!this.tour.voyage || app.simTime >= this.ship.timeOf(T_END))) setState({ timeSpeed: this.tour.ship ? 10 : 1 }); }
     if (this.turn && app.manual2d) {
       const m = app.head.mouse, B = this.turn.body && app.sky.bodies[this.turn.body];
@@ -482,6 +601,21 @@ export class Tours {
     }
   }
 
+  infoPairs() {
+    const app = this.app, now = performance.now(), el = this.el && this.el.querySelector('#tourInfo');
+    if (!el || now - (this.infoT || 0) < 250) return;
+    this.infoT = now;
+    const p = this.ph, n = (x, k = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: k }), d = new Date(app.simTime);
+    if (p) {
+      const s = p.o.pair, v = p.step.speed;
+      el.textContent = !s ? `${p.o.name} · 26 000 années-lumière` : p.k === 'run' ? `${v < 1 ? `${String(d.getMonth() + 1).padStart(2, '0')}/` : ''}${d.getFullYear()} · ${v < 1 ? `${n(v * 365.25)} jours` : `${n(v)} ans`} par seconde · un tour en ${app.binaries.period(s)} · écart ${n(app.binaries.sepNow(s), 2)}″` : s.name;
+      return;
+    }
+    const i = app.ship && app.ship.info; if (!i) return;
+    const v = state.timeSpeed / 31557600;
+    el.textContent = `${v > 0.01 ? `${v < 1 ? `${String(d.getMonth() + 1).padStart(2, '0')}/` : ''}${d.getFullYear()} · ${v < 1 ? `${n(v * 365.25)} jours` : `${n(v, 1)} an`} par seconde` : '3 min 20 s par seconde'} · trou noir à ${i.d > 100 ? n(Math.round(i.d / 100) * 100) : n(i.d, 1)} UA${v > 0.01 && v < 1 ? ` · S2 : ${n(i.r)} UA, ${n(Math.round(i.v / 10) * 10)} km/s` : ''}`;
+  }
+
   // panneau HTML : caché en mode casque
   syncBox() { if (!this.el) return; this.el.style.display = this.tour && !state.stereo ? (state.tourText === false ? 'flex' : 'block') : 'none'; this.el.classList.toggle('mini', state.tourText === false); }
 
@@ -493,7 +627,8 @@ export class Tours {
     setState({ tourText: on }); this.syncBox();
     if (!on && state.stereo && this.tour) this.app.toastUntil = 0; // casque : texte déjà affiché dans le ciel
     const st = this.tour && this.tour.steps[this.i];
-    if (this.tour && this.tour.timed && st && st.zoom && !state.stereo) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
+    if (this.app.holeOn()) this.aimHole();
+    if (this.tour && this.tour.timed && st && (st.zoom || this.ph) && !state.stereo) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
   }
 
   next() {
@@ -569,13 +704,14 @@ export class Tours {
     this.app.releaseHold();
     const K = this.keep;
     if (K) {
-      const app = this.app; this.keep = null; this.end = null; this.turn = null; this.heldWide = null;
+      const app = this.app; this.keep = null; this.end = null; this.ph = null; this.sim0 = null; this.turn = null; this.heldWide = null;
       app.bodies.labels.uniforms.uCatOn.value[2] = 1;
       app.setTarget(null); app.timeAnim = null;
       app.simTime = K.off != null ? Date.now() + K.off : K.sim;
       app.lockZoom0 = null; app.manualZoom = app.zoomTarget = K.zoom;
       app.head.mouse.yaw = K.yaw; app.head.mouse.pitch = K.pitch; app.head.yawOffset = K.yo;
       app.setShip(null);
+      if (this.hole) { this.hole.dispose(); this.hole = null; }
       if (K.moon) app.switchMode('moon');
     }
     if (!silent && this.app.showToast) this.app.showToast('Fin de la balade', 2000);

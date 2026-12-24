@@ -1,4 +1,4 @@
-// Petit encart « état de la Lune » dans un coin de l'écran : phase, hauteur et effet sur les étoiles visibles.
+// Petite Lune dans un coin de l'écran : sa phase du moment ; un toucher donne sa hauteur et son effet sur les étoiles.
 import * as A from 'astronomy-engine';
 import * as THREE from 'three';
 import { state, setState } from '../state.js';
@@ -13,17 +13,16 @@ export class MoonBox {
     this.app = app; this.key = '';
     const el = this.el = document.createElement('button');
     el.id = 'moonBox'; el.title = 'État de la Lune';
-    el.innerHTML = '<canvas width="72" height="72"></canvas><span><b></b><i></i><i></i></span>';
-    el.onclick = () => { this.open = !this.open; this.update(); };
+    el.innerHTML = '<canvas width="72" height="72"></canvas>';
+    el.onclick = () => { if (this.txt) app.showToast(this.txt, 6000); };
     document.body.appendChild(el);
-    [this.b, this.l1, this.l2] = el.querySelectorAll('b, i');
     setInterval(() => this.update(), 500);
   }
 
   update() {
     const app = this.app, el = this.el, M = app.sky.bodies.Moon, launcher = document.getElementById('launcher');
     const on = !!state.moonBox && !!M && state.mode === 'earth' && !state.stereo && !app.ship && !(app.tours && app.tours.tour) && !(launcher && !launcher.classList.contains('hidden'));
-    el.style.display = on ? 'flex' : 'none';
+    el.style.display = on ? 'flex' : 'none'; document.body.classList.toggle('moonTR', on && state.moonBox === 'tr');
     if (!on) return;
     el.dataset.c = state.moonBox;
     const ph = A.MoonPhase(new Date(app.simTime)), ill = (1 - Math.cos(ph * Math.PI / 180)) / 2;
@@ -31,17 +30,12 @@ export class MoonBox {
     // dernière magnitude visible au zénith, avec puis sans la lumière de la Lune (hors effet du zoom)
     const U = skyUniforms.uMoonLight, gain = skyUniforms.uMagGain.value, lim = limMagAt(ZEN) - gain;
     const keep = U.value; U.value = 0; const dark = limMagAt(ZEN) - gain; U.value = keep;
-    this.b.textContent = `Lune ${Math.round(ill * 100)} %`;
-    this.l1.textContent = alt > 0 ? `à ${Math.round(alt)}° de hauteur` : 'sous l\'horizon';
     const atmo = skyUniforms.uAtmo.value > 0.5;
-    if (!this.open) this.l2.textContent = !atmo ? '' : sun > -6 ? '' : `étoiles jusqu'à mag. ${nb(lim)}`;
-    else {
-      this.l2.textContent = `${NAMES[Math.floor(((ph + 22.5) % 360) / 45)]}. ` + (!atmo ? 'Sans atmosphère, elle ne gêne pas les étoiles.'
-        : sun > -6 ? 'C\'est le jour ou le crépuscule qui cache les étoiles.'
-          : dark - lim > 0.15 ? `Elle éclaire le ciel : étoiles visibles jusqu'à la magnitude ${nb(lim)}, contre ${nb(dark)} sans elle.`
-            : `Elle ne gêne pas les étoiles en ce moment (magnitude ${nb(lim)}).`);
-    }
-    el.classList.toggle('open', !!this.open);
+    // l'explication ne s'affiche que si l'on touche la petite Lune
+    this.txt = `${NAMES[Math.floor(((ph + 22.5) % 360) / 45)]}, éclairée à ${Math.round(ill * 100)} %, ${alt > 0 ? `à ${Math.round(alt)}° de hauteur` : 'sous l\'horizon'}. ` + (!atmo ? 'Sans atmosphère, elle ne gêne pas les étoiles.'
+      : sun > -6 ? 'C\'est le jour ou le crépuscule qui cache les étoiles.'
+        : dark - lim > 0.15 ? `Elle éclaire le ciel : étoiles visibles jusqu'à la magnitude ${nb(lim)}, contre ${nb(dark)} sans elle.`
+          : `Elle ne gêne pas les étoiles en ce moment (magnitude ${nb(lim)}).`);
     const south = state.lat < 0, key = `${Math.round(ph)}${south}`;
     if (key !== this.key) { this.key = key; this.draw(ph, south); }
   }

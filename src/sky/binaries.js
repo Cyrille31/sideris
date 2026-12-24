@@ -120,7 +120,7 @@ export class Binaries {
       const g = this.points.geometry.attributes;
       for (let j = 0; j < 2; j++) { g.aMag.array[j] = s.m[j]; g.aColor.array.set(bvToRgb(s.bv[j]), j * 3); }
       g.aMag.needsUpdate = g.aColor.needsUpdate = true;
-      if (!s.told) { s.told = true; this.app.showToast(`${s.name} : étoile double, un tour en ${this.period(s)}. Pour la voir tourner, touchez la vitesse du temps et choisissez ${s.P < 2 ? '1 j/s' : s.P < 200 ? '1 an/s' : '10 ans/s'}.`, 7000); }
+      if (!s.told && !(this.app.tours && this.app.tours.tour)) { s.told = true; this.app.showToast(`${s.name} : étoile double, un tour en ${this.period(s)}. Pour la voir tourner, touchez la vitesse du temps et choisissez ${s.P < 2 ? '1 j/s' : s.P < 200 ? '1 an/s' : '10 ans/s'}.`, 7000); }
     }
     st.geometry.attributes.aMag.needsUpdate = true;
   }

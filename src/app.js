@@ -91,7 +91,7 @@ export class App {
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
       const z0 = this.zoom;
       this.zoomBy(Math.exp(-e.deltaY * 0.0015));
-      if (!state.stereo) { this.zoom = this.zoomTarget; if (!this.zoomLockedAbout(e.clientX, e.clientY, this.zoom / z0) && this.manual2d && !(this.ship && this.ship.voyage)) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
+      if (!state.stereo) { this.zoom = this.zoomTarget; if (!this.zoomLockedAbout(e.clientX, e.clientY, this.zoom / z0) && this.manual2d && !(this.ship && this.ship.turn)) this.head.zoomAbout(e.clientX, e.clientY, this.zoom / z0); }
       this.fly = null;
     }, { passive: false });
     // pincement : zoom centré entre les deux doigts (le déplacement des doigts fait aussi glisser le ciel)
@@ -100,13 +100,13 @@ export class App {
       this.target = this.target && !this.target.auto ? this.target : null;
       const z0 = this.zoom;
       this.zoomBy(r); this.zoom = this.zoomTarget;
-      if (!this.zoomLockedAbout(mx, my, this.zoom / z0) && this.manual2d && !(this.ship && this.ship.voyage)) this.head.zoomAbout(mx, my, this.zoom / z0);
+      if (!this.zoomLockedAbout(mx, my, this.zoom / z0) && this.manual2d && !(this.ship && this.ship.turn)) this.head.zoomAbout(mx, my, this.zoom / z0);
       this.fly = null;
     };
     // objet verrouillé : glisser le doigt déplace l'objet sur l'écran (au lieu de tourner la vue librement)
     this.head.panHook = (dx, dy) => {
       // sortie du système solaire : le doigt ou la souris fait tourner le point de vue autour de la Terre
-      if (this.ship && this.ship.voyage && !state.stereo) { this.ship.turn(-dx * Math.PI / window.innerWidth, dy * Math.PI / window.innerHeight); return true; }
+      if (this.ship && this.ship.turn && !state.stereo) { this.ship.turn(-dx * Math.PI / window.innerWidth, dy * Math.PI / window.innerHeight); return true; }
       const n = this.track && !state.stereo && this.trackNdc;
       if (!n) return false;
       this.trackCenter = false;
@@ -114,7 +114,7 @@ export class App {
       this.clampTrackNdc();
       return true;
     };
-    this.head.onDragStart = () => { if (this.tours && !(this.ship && this.ship.voyage)) this.tours.turn = null; this.fly = null; this.followSky = false; };
+    this.head.onDragStart = () => { if (this.tours && !(this.ship && this.ship.turn)) this.tours.turn = null; this.fly = null; this.followSky = false; };
   }
 
   // objet verrouillé (2D) : le zoom au doigt ou à la molette se fait autour du point visé, et l'objet
@@ -586,7 +586,7 @@ export class App {
     this.skyCam.updateMatrixWorld();
     rc.setFromCamera(ndc, this.skyCam);
     const td = rc.ray.direction.clone().normalize();
-    let o = this.skyHidden(td) ? null : this.labelAt(x, y) || this.pickHover(td, 4);
+    let o = this.holeOn() || this.skyHidden(td) ? null : this.labelAt(x, y) || this.pickHover(td, 4);
     if (o && this.skyHidden(o.dir())) o = null;
     // clic : sélection (caractéristiques affichées) ; double-clic : verrouillage (la vue suit l'objet)
     const now = performance.now();
@@ -1198,7 +1198,7 @@ export class App {
     skyUniforms.uMagGain.value = 1.6 * Math.log10(this.zoom);
     // en zoomant, le fond du ciel (de jour) s'assombrit vite, comme dans l'oculaire d'une lunette
     const scene = this.heldObject(); // scène de balade avec paysage : le ciel garde sa luminosité, même grossi
-    skyUniforms.uSkyDim.value = scene && scene.keepGround ? 1 : Math.pow(Math.max(1, this.zoom / (1.35 * Math.max(1, this.zoomUnit()))), -1.4); // (rien jusqu'à 135 % : taille réelle, ciel réel)
+    skyUniforms.uSkyDim.value = scene && scene.keepGround ? 1 : Math.pow(Math.max(1, this.zoom / Math.max(1, this.zoomUnit())), -1.7); // (rien jusqu'à 100 % : taille réelle, ciel réel ; ×0,3 à 200 %, ×0,02 à 1 000 %)
     this.head.zoomScale = 1 / this.zoom;
 
     const fov0 = this.baseFov();
@@ -1295,12 +1295,13 @@ export class App {
     if (this.binaries) {
       const inv = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert();
       const vl = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView).applyMatrix4(inv).normalize(), ul = new THREE.Vector3(0, 1, 0).applyQuaternion(this.qView).applyMatrix4(inv);
-      this.binaries.update((this.simTime - 946728000000) / (365.25 * 86400e3), vl, ul, fov * D2R * Math.max(1, vw / vh), (fov * D2R * pr) / vh, state.starOrbits !== false, state.starNames);
+      this.binaries.update((this.simTime - 946728000000) / (365.25 * 86400e3), vl, ul, fov * D2R * Math.max(1, vw / vh), (fov * D2R * pr) / vh, !!state.starOrbits, state.starNames);
       this.deep.update(state.deepStars !== false && !this.ship, this.zoom / Math.max(1, this.zoomUnit()), vl, Math.atan(Math.tan(fov * D2R / 2) * Math.hypot(1, vw / vh)), state.stereo);
     }
+    if (this.holeOn()) this.ship.update(dt, this.simTime, { vw, vh, px: xrT ? xrScale : pr, fovRad: fov * D2R, base: 2.2, paused: state.paused, speed: Math.abs(state.timeSpeed) });
     // labels : viewport
     const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
-    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.binaries && this.binaries.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
+    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.binaries && this.binaries.labels, this.holeOn() && this.ship.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
       if (ls) {
         if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
         ls.uniforms.uScale.value = (xrT ? xrScale : pr) * (state.labelSize ?? 1);
@@ -1350,7 +1351,7 @@ export class App {
       this.skyCam.fov = fovFor(fov); this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix();
       this.skyCam.quaternion.copy(this.qView); offAxis(this.skyCam);
       this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + this.stars.relief * 2));
-      r.render(this.skyScene, this.skyCam);
+      r.render(this.holeOn() ? this.ship.scene : this.skyScene, this.skyCam);
       if (this.issRange && state.mode !== 'moon') this.issModel.render(r, this.skyCam, this.issRange);
       r.clearDepth();
       // monde
@@ -1408,8 +1409,10 @@ export class App {
   // la plus brillante dans le champ, et seules les étoiles plus brillantes sont dessinées
   // sortie du système solaire dans le casque : relief sur les planètes et leurs trajectoires (distance apparente du
   // Soleil réglée pour environ 1,7° d'écart entre les deux yeux) ; les étoiles restent au fond
+  // trou noir central : la scène est centrée à 2,2 m dans le casque
+  holeOn() { return !!(this.ship && this.ship.hole); }
   voyageDepth() { return state.stereo && this.ship && this.ship.voyage ? (state.ipd * IPD_GAIN) / 0.03 : 0; }
-  syncRelief() { const r = this.voyageDepth() ? 0 : state.relief; if (this.stars.relief !== r) this.stars.setRelief(r); }
+  syncRelief() { const r = this.voyageDepth() || this.holeOn() ? 0 : state.relief; if (this.stars.relief !== r) this.stars.setRelief(r); }
   updateStarCap() {
     const u = this.stars.points.material.uniforms.uMagCap;
     const N = state.maxStars || 0;
@@ -1728,7 +1731,7 @@ export class App {
     hudK.v = state.stereo ? 1 : THREE.MathUtils.clamp((425 * Math.tan((this.baseFov() * D2R) / 2)) / Math.max(1, window.innerHeight / 2), 0.15, 1.5);
     if (this.toast.visible) {
       // (en 2D : au tiers de la demi-hauteur sous le centre, au-dessus de la barre de boutons même en paysage)
-      const ty = state.stereo ? -0.24 : -0.3 * Math.tan((this.baseFov() * D2R) / 2) * 1.1;
+      const ty = state.stereo ? (this.tours && this.tours.tour && (this.tours.tour.hole || this.tours.tour.pairs) ? -0.44 : -0.24) : -0.3 * Math.tan((this.baseFov() * D2R) / 2) * 1.1;
       this.toast.scale.setScalar(hudK.v);
       this.toast.position.copy(this.eye).add(new THREE.Vector3(0, ty, -1.1).applyQuaternion(qHead));
       this.toast.quaternion.copy(qHead);
@@ -1770,7 +1773,7 @@ export class App {
         if (li >= 0) this.celLabels.setVisible(li, false);
         this._hidLbl = li;
       }
-      if (o && !(sel && this.selHidden)) {
+      if (o && !o.noMark && !(sel && this.selHidden)) {
         const wd = o.dir();
         if (wd) {
           const lines = [(this.track === o ? '🔒 ' : '') + o.name, ...(sel || state.hoverDetails ? o.details().filter(Boolean) : [])];
@@ -1869,7 +1872,7 @@ export class App {
   // (all : tableau où ranger tous les objets proches, avec leur score)
   pickHover(dirOverride = null, limDeg = 2.6, all = null) {
     const fwd = dirOverride || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
-    if (this.skyHidden(fwd)) return null;
+    if (this.holeOn() || this.skyHidden(fwd)) return null;
     const rot = new THREE.Matrix4().extractRotation(this.celestial.matrixWorld);
     const lim = THREE.MathUtils.degToRad(limDeg) / this.zoom; // ≈ 2,6° à l'écran
     let best = null, bestScore = Infinity;

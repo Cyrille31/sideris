@@ -45,12 +45,15 @@ Autres fonctions :
 - **Fenêtre de texte des balades** : case dans le menu des balades, bouton 💬 ou « Sideris, cache le texte » ; masquée, il reste une petite barre de boutons.
 - **Éclipse totale de Soleil** : couronne à jets en casque, plumes polaires, filaments et boucles ; côté nuit de la Lune visible à la lumière cendrée (un peu renforcée).
 - **Balade « Sortie du système solaire »** : départ de la Terre, montée au-dessus du plan des planètes jusqu'à 5 fois la distance de Neptune, arrêt et retour, à un mois par seconde ; regard vers la Terre, tracé des deux derniers tiers de chaque orbite.
+- **Balade « Les étoiles doubles »** : six couples, chacun situé dans le ciel (vue large), puis zoomé, puis accéléré pour un peu plus d'un tour (`stepPairs` dans `src/ui/tours.js`).
+- **Balade « Le trou noir au centre de la Galaxie »** : 17 étoiles S sur leurs orbites mesurées (Gillessen et al. 2017), puis plongée jusqu'à Sagittarius A*. Lumière courbée calculée (trou noir sans rotation) ; disque, couleurs et étoiles du fond sont une vue d'artiste. Relief réel dans le casque, point de vue orientable au doigt (`src/sky/blackhole.js`).
 - **Relief à la voix** : « enlève le relief » agit sur le relief stéréo des étoiles ; « enlève le relief du sol » (ou « à l'horizon ») sur le paysage.
 - **Ombres des satellites** de Jupiter et de Saturne sur leur planète, avec pénombre.
 - **Chercher un cratère** : « cratère », « mer », « mont »… liste les formations lunaires (les plus grandes de la face visible d'abord) ; « cratère Marius », « mer de la Tranquillité » fonctionnent aussi.
 - **Balade « Apollo 8 »** : le voyage de décembre 1968 vu de la fusée (devant = là où elle va, derrière = d'où elle vient). Trajectoire simplifiée calculée par `tools/apollo8-traj.mjs` (attraction de la Terre et de la Lune, horaires réels des allumages) ; nuages de la Terre générés (`tools/earth-clouds.py`).
 - **Date et heure** (menu Temps) : « ✏ Modifier » (ou toucher la date) affiche la saisie au clavier — jour / mois / année (± pour les années négatives), heure : minute, OK ou Entrée — et les molettes (glisser, rouler ou toucher).
-- **État de la Lune** : petit encart dans un coin de l'écran (phase, part éclairée, hauteur, dernière magnitude visible) ; le toucher explique son effet sur les étoiles visibles. Coin au choix, ou masqué, dans ▸ Affichage.
+- **État de la Lune** : petite Lune sans texte au bord de l'écran, dans sa phase du moment ; un toucher donne sa hauteur et son effet sur les étoiles visibles. Coin au choix, ou masquée, dans ▸ Affichage.
+- **Atmosphère et zoom** : au-delà de 100 %, l'effet de l'atmosphère (lumière du ciel, pollution, affaiblissement près de l'horizon) s'estompe, pour les étoiles comme pour les nébuleuses et la Voie lactée.
 - **Sortie du système solaire** : la Lune et son tracé sont visibles près de la Terre ; glisser le doigt ou la souris fait tourner le point de vue autour de la Terre, qui reste au centre.
 - **Grande carte** : dans Lieu, la carte du monde s'ouvre sur presque tout l'écran, avec un champ de recherche 🔍.
 - **Nord** : le passage en mode capteurs remet le nord au nord ; bouton « 🧭 Mets le nord au nord » (menu ☰) et commande vocale. Le retour en manuel garde la vue.
@@ -103,7 +106,7 @@ Autres fonctions :
 - **Grilles** : les heures et les degrés s'écrivent là où les lignes rencontrent les bords de l'écran (en retrait des boutons).
 - **Sortie du système solaire dans le casque** : planètes et trajectoires en relief (maquette à l'échelle, relief accentué au loin).
 - **Étoiles faibles** : 575 000 étoiles de magnitude 7,5 à 10,5 en 320 tuiles (`public/data/deep`, 4,6 Mo), chargées seulement au-delà de 100 % de zoom. Réglage dans ▸ Affichage. Données : `tools/build-deepstars.py`.
-- **Étoiles doubles** : 11 couples liés (Sirius, Procyon, Alpha du Centaure, Castor, Porrima, Capella, 61 du Cygne…) se séparent au zoom et tournent à la date affichée (accélérer à 1 an/s) ; tracé des orbites réglable dans ▸ Affichage. Données : `src/sky/binarydata.js`.
+- **Étoiles doubles** : 11 couples liés (Sirius, Procyon, Alpha du Centaure, Castor, Porrima, Capella, 61 du Cygne…) se séparent au zoom et tournent à la date affichée (accélérer à 1 an/s) ; tracé des orbites réglable dans ▸ Affichage. Données : `src/sky/binarydata.js`. Les orbites sont masquées par défaut.
 - **Chercher ▸ « 🔍 Zoom sur »** : case dans la ligne du titre ; cochée, l'objet choisi est verrouillé puis zoomé jusqu'à occuper l'écran (comme « zoom sur… » à la voix). Elle est retenue d'une fois sur l'autre. Ça marche même quand elle est sous l'horizon (on la voit alors à travers la Terre). La maquette est simplifiée.
 - **Déverrouiller** : quand un objet est verrouillé, un simple toucher (ou clic) n'importe où le libère.
 - **Zoom** : en 2D, on peut aussi dézoomer en dessous de 100 % (champ jusqu'à 150°), avec un petit arrêt en passant 100 % ; le pourcentage de zoom s'affiche en bas à droite. Molette et pincement restent actifs sur un objet recherché (la vue continue de le suivre). Jusqu'à ×4000 — on voit les satellites de Jupiter, les anneaux de Saturne, les cratères de la Lune (carte de normales).
