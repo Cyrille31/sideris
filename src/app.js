@@ -1454,7 +1454,7 @@ export class App {
     const M = new THREE.Matrix4().extractRotation(cam.matrixWorldInverse).multiply(Mw);
     const P = cam.projectionMatrix.elements;
     const ground = this.groundHides();
-    u.value = this.stars.capFor(N, M, 1 / P[0], 1 / P[5], Mw, ground);
+    u.value = this.stars.capFor(N, M, 1 / P[0], 1 / P[5], Mw, ground, this.tours && this.tours.guide ? this.tours.guide.free : null);
     if (du) du.value = u.value < 99 ? 0 : this.deep.capFor(Math.floor(N - this.stars.inView), M, 1 / P[0], 1 / P[5], Mw, ground);
   }
 

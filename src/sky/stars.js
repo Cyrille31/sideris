@@ -48,6 +48,7 @@ export class Stars {
     geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     geo.setAttribute('aMag', new THREE.BufferAttribute(this.mags, 1));
     geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aKeep', new THREE.BufferAttribute(new Float32Array(n), 1));
     this.geometry = geo;
     this.points = new THREE.Points(geo, makeStarMaterial());
     this.points.frustumCulled = false;
@@ -95,21 +96,25 @@ export class Stars {
 
   // magnitude de la N-ième étoile la plus brillante dans le champ de la caméra (au-dessus de l'horizon si sol)
   // M : matrice (rotation) repère local des étoiles -> repère caméra ; tx, ty : demi-ouvertures (tangentes)
-  capFor(N, M, tx, ty, Mw, ground) {
+  // free : [bas, haut] de la partie du champ à compter (−1…1) ; les étoiles gardées (aKeep) y sont comprises dans N
+  capFor(N, M, tx, ty, Mw, ground, free = null) {
     const e = M.elements, w = Mw.elements;
     const buf = this._capBuf || (this._capBuf = new Float32Array(this.count));
     const d = this.dirs, m = this.mags;
-    let n = 0;
+    const K = this.geometry.attributes.aKeep.array, y0 = free ? free[0] : -1, y1 = free ? free[1] : 1;
+    let n = 0, kept = 0;
     for (let i = 0; i < this.count; i++) {
       const x = d[i * 3], y = d[i * 3 + 1], z = d[i * 3 + 2];
       const cz = -(e[2] * x + e[6] * y + e[10] * z);
       if (cz <= 0) continue;
       const cx = e[0] * x + e[4] * y + e[8] * z, cy = e[1] * x + e[5] * y + e[9] * z;
-      if (Math.abs(cx) > tx * cz || Math.abs(cy) > ty * cz) continue;
+      if (Math.abs(cx) > tx * cz || cy < y0 * ty * cz || cy > y1 * ty * cz) continue;
       if (ground && w[1] * x + w[5] * y + w[9] * z < -0.01) continue;
+      if (free && K[i] > 0) { kept++; continue; }
       buf[n++] = m[i];
     }
     this.inView = n;
+    if (free) N = Math.max(12, N - kept); // (toujours quelques étoiles autour des constellations)
     if (N >= n) return 99;
     // magnitude exacte de la N-ième étoile la plus brillante du champ (de 1 étoile à toutes, en continu)
     const v = buf.subarray(0, n).sort();

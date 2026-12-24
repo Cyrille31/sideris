@@ -69,7 +69,7 @@ const RAW = [
 // texte sans repères, et repères placés à leur position dans le texte
 export const SEASONS = RAW.map((t) => ({
   ...t, group: 'saison', timed: true, guide: true,
-  show: { constLines: true, constNames: true, constArt: true, starNames: true, starNameMag: 5, maxStars: 300, photoBright: 0.1, relief: 0, ground: true, atmosphere: true, dsoNames: false, gridEq: false, gridAz: false, ecliptic: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
+  show: { constLines: true, constNames: true, constArt: true, starNames: true, starNameMag: 5, maxStars: 60, photoBright: 0.1, relief: 0, ground: true, atmosphere: false, dsoNames: false, gridEq: false, gridAz: false, ecliptic: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
   steps: t.steps.map((s) => {
     let text = ''; const marks = [];
     for (const part of s.text.split(/(\{[^}]*\})/)) {

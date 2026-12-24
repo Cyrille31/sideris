@@ -8,6 +8,10 @@ import { radecToLocal } from '../astro.js';
 
 const POINTS = { M31: [10.685, 41.27], muAnd: [14.188, 38.5] };
 
+// étoiles en plus : les Pléiades avec le Taureau, Alcor avec Mizar, les deux étoiles qui mènent à la galaxie d'Andromède
+const PLEIADES = [17702, 17847, 17499, 17573, 17608, 17531, 17851];
+const EXTRA = { Tau: PLEIADES, Alcyone: PLEIADES, Mizar: [65477], UMa: [65477], M31: [4436, 3881] };
+
 export class SkyGuide {
   constructor(app, before) {
     this.app = app;
@@ -32,7 +36,7 @@ export class SkyGuide {
     this.push();
   }
 
-  empty() { return { L: new Set(), N: new Set(), A: new Set(), S: new Set(), G: new Set(), T: new Set() }; }
+  empty() { return { L: new Set(), N: new Set(), A: new Set(), S: new Set(), G: new Set(), T: new Set(), K: new Set() }; }
 
   // « +C Ori CMa » (C = lignes et nom), « -A » (tout effacer)…
   apply(cmd) {
@@ -41,8 +45,20 @@ export class SkyGuide {
     for (const k of ks) {
       const s = this.want[k];
       if (m[1] === '-' && !items.length) s.clear();
-      for (const x of items) if (m[1] === '+') s.add(x); else s.delete(x);
+      for (const x of items) if (m[1] === '+') { s.add(x); this.want.K.add(x); } else s.delete(x);
     }
+  }
+
+  // peu d'étoiles à l'écran : celles des constellations et des tracés déjà présentés restent visibles, même faibles
+  keepStars() {
+    const st = this.app.stars, out = new Set(), hip = (h) => { const i = st.hipIndex.get(h); if (i !== undefined) out.add(i); };
+    for (const k of this.want.K) for (const x of k.split('>')) {
+      const c = this.idx.get(x);
+      if (c !== undefined) for (const l of this.app.cons.data[c].lines) l.forEach(hip);
+      else if (this.star.has(x)) out.add(this.star.get(x));
+      for (const h of EXTRA[x] || []) hip(h);
+    }
+    return out;
   }
 
   dir(name) {
@@ -118,6 +134,11 @@ export class SkyGuide {
     for (const k of ['L', 'A', 'N']) for (const [ab, i] of this.idx) if (!all || all[k]) this.cur[k][i] = go(this.cur[k][i], all || this.want[k].has(ab));
     for (const [li, v] of this.starCur) { const w = go(v, all || this.want.S.has(this.starLi.get(li))); if (w !== v) this.starCur.set(li, w); }
     if (ch) this.push();
+    const a = this.app.stars.geometry.attributes.aKeep, keep = all ? null : this.keepStars();
+    this.kept = this.kept || new Map(); if (keep) for (const i of keep) if (!this.kept.has(i)) this.kept.set(i, 0);
+    let kc = false;
+    for (const [i, v] of this.kept) { const w = THREE.MathUtils.clamp(v + (keep && keep.has(i) ? 1 : -1) * dt / 1.2, 0, 1); if (w !== v) { this.kept.set(i, w); a.setX(i, w); kc = true; } }
+    if (kc) a.needsUpdate = true;
     for (const id of this.want.G) if (!this.arcs.has(id) && !all) this.arcs.set(id, this.arc(id));
     for (const id of this.want.T) if (!this.arcs.has('T' + id) && !all) this.arcs.set('T' + id, this.smudge(id));
     const pxRad = this.app.skyCam.projectionMatrix.elements[5] * this.app.renderer.domElement.height / 2;
@@ -147,6 +168,7 @@ export class SkyGuide {
     for (const k of ['L', 'A', 'N']) this.cur[k].fill(1);
     for (const li of this.starCur.keys()) this.starCur.set(li, 1);
     this.push();
+    const a = this.app.stars.geometry.attributes.aKeep; a.array.fill(0); a.needsUpdate = true;
     for (const m of this.arcs.values()) { m.geometry.dispose(); m.material.dispose(); }
     this.app.celestial.remove(this.group);
     if (this.app.photos) this.app.photos.group.visible = true;

@@ -521,6 +521,8 @@ export class Tours {
     const H = Math.max(1, window.innerHeight), asp = window.innerWidth / H, top = 46;
     const low = !state.stereo && state.tourText !== false ? this.el.getBoundingClientRect().top : H - 80;
     const goal = { x: 0, y: 1 - (top + low) / H }, tv = Math.max(tr / (0.92 * asp), tr / Math.max(0.2, 0.92 * (low - top) / H));
+    // le nombre d'étoiles (« maxStars ») se compte dans la partie du ciel que le panneau de texte laisse libre
+    this.guide.free = state.stereo ? [-1, 1] : [1 - 2 * low / H, 1];
     // (jamais au-delà de 100 % : le ciel garde la taille qu'il a à l'œil nu)
     const z = state.stereo ? Math.max(0.7, Math.min(1, base * 0.8 / tr)) : Math.min(app.zoomUnit(), base / Math.min(2.2, tv));
     this.gz = { a: app.zoom, b: z, t: 0, dur: 2.5 };
