@@ -27,7 +27,7 @@ const THREE_clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const NUMW = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, quinze: 15, vingt: 20, trente: 30, cent: 100, mille: 1000 };
 const UNITS = { minute: 60e3, minutes: 60e3, heure: 3600e3, heures: 3600e3, jour: 86400e3, jours: 86400e3, semaine: 7 * 86400e3, semaines: 7 * 86400e3,
   mois: 30.44 * 86400e3, an: 365.25 * 86400e3, ans: 365.25 * 86400e3, annee: 365.25 * 86400e3, annees: 365.25 * 86400e3, siecle: 36525 * 86400e3, siecles: 36525 * 86400e3 };
-const FILLERS = /\b(s il te plait|s il vous plait|stp|svp|merci|est ce que tu peux|est ce que vous pouvez|pourrais tu|pourriez vous|peux tu|pouvez vous|tu peux|vous pouvez|veuillez|est ce que|sideris|ok|alors|euh|bon|dis moi|dites moi)\b/g;
+const FILLERS = /\b(s il te plait|s il vous plait|stp|svp|merci|est ce que tu peux|est ce que vous pouvez|pourrais tu|pourriez vous|peux tu|pouvez vous|tu peux|vous pouvez|veuillez|est ce que|sideris|astrolune|astro lune|ok|alors|euh|bon|dis moi|dites moi)\b/g;
 
 // mots ignorés et mots génériques pour la recherche d'un objet mot à mot
 const STOPW = new Set(['la', 'le', 'les', 'l', 'de', 'du', 'des', 'd', 'et', 'en', 'a', 'au', 'aux', 'sur', 'un', 'une',
@@ -176,9 +176,10 @@ class Classifier {
   }
 }
 
-// « Sideris » en tête de phrase (et ses transcriptions approchées : « Sidéris », « si Deris », « c'est d'iris »…) :
-// renvoie la suite de la phrase (chaîne vide si « Sideris » seul), ou null s'il n'y est pas
-const WAKE = /^\s*(?:(?:ok|okay|dis|hey|he|eh|alors)[\s,]+)?(?:s[iy]d[eé]?ri[sx]{1,2}e?|s[iy]d[eé]?rice|s[iy]d[eé]?ri|si d[eé]ri[sx]e?|s[iy]d? [eé]ri[sx]e?|[cs]id[eé]ri[sx]e?|c(?:'| )?est d(?:'| )?iris|c(?:'| )?est des? ris|si d(?:'| )?iris|s[iy]d iris|syd[eé]ris)\b[\s,.!?:;-]*/;
+// « Astrolune » en tête de phrase (et ses transcriptions approchées : « Sidéris », « si Deris », « c'est d'iris »…) :
+// renvoie la suite de la phrase (chaîne vide si « Astrolune » seul), ou null s'il n'y est pas
+// (« Sideris », l'ancien nom de l'application, reste compris)
+const WAKE = /^\s*(?:(?:ok|okay|dis|hey|he|eh|alors)[\s,]+)?(?:s[iy]d[eé]?ri[sx]{1,2}e?|s[iy]d[eé]?rice|s[iy]d[eé]?ri|si d[eé]ri[sx]e?|s[iy]d? [eé]ri[sx]e?|[cs]id[eé]ri[sx]e?|c(?:'| )?est d(?:'| )?iris|c(?:'| )?est des? ris|si d(?:'| )?iris|s[iy]d iris|syd[eé]ris|(?:l'|d')?[cg]?[ao]u?s?tr[oa]u?s?[\s-]*(?:l(?:'| )?une?s?|loune?s?)|as trop (?:de )?lunes?|astres? (?:de |aux? |et )?(?:la )?lunes?|astrale? ?une)\b[\s,.!?:;-]*/;
 function stripWake(raw) {
   // même longueur que l'original (accents retirés lettre par lettre) pour couper la phrase d'origine au bon endroit
   const low = Array.from(String(raw)).map((ch) => ch.normalize('NFD')[0].toLowerCase()).join('');
@@ -187,10 +188,10 @@ function stripWake(raw) {
   return Array.from(String(raw)).slice(Array.from(m[0]).length).join('').trim();
 }
 
-// « commence par Sideris » / « ne commence plus par Sideris » : compris avec ou sans le mot d'activation devant
+// « commence par Astrolune » / « ne commence plus par Astrolune » : compris avec ou sans le mot d'activation devant
 // (true : mot obligatoire, false : plus de mot, null : autre phrase)
 export function wakeOrder(raw) {
-  const n = norm(raw), m = n.match(/^(.*?)\b(?:commenc\w*|debut\w*)\b(.*?)\bpar (?:le mot |dire )?(?:s[iy]d|si d|[cs]id|c est d|ce mot|ton nom)/);
+  const n = norm(raw), m = n.match(/^(.*?)\b(?:commenc\w*|debut\w*)\b(.*?)\bpar (?:le mot |dire )?(?:s[iy]d|si d|[cs]id|c est d|ce mot|ton nom|l? ?[cg]?[ao]u?s?tr[oa]|as trop|astre)/);
   if (!m || n.split(' ').length > 14) return null;
   return !/\b(ne|n|plus|pas|jamais|sans|arret\w*|inutile|cesse\w*)\b/.test(m[1] + ' ' + m[2]);
 }
@@ -222,8 +223,8 @@ export class Voice {
         // ce qui est entendu et on ne garde qu'un ordre court prononcé seul (« stop », « étape suivante »…),
         // et jamais un morceau du texte en cours de lecture.
         const echo = this.talkBusy() || performance.now() - (this.talkEnd || 0) < 1500;
-        // Mot d'activation : seules les phrases qui commencent par « Sideris » sont des ordres
-        // (« Sideris, mets la date au 12 août 2026 »). « Sideris » seul : la phrase suivante (dans les 8 s) est prise.
+        // Mot d'activation : seules les phrases qui commencent par « Astrolune » sont des ordres
+        // (« Astrolune, mets la date au 12 août 2026 »). « Astrolune » seul : la phrase suivante (dans les 8 s) est prise.
         const wake = state.wakeWord !== false;
         const armed = performance.now() < (this.armedUntil || 0);
         if (!res.isFinal) {
@@ -248,7 +249,7 @@ export class Voice {
         }
         if (echo) {
           const said = this.saidText();
-          const cmd = alts.map((a) => norm(a).replace(/^(ok|okay|sideris|dis|alors|euh)\s+/, '').trim()).find((n0) => ECHO_OK.test(n0) && !(n0.includes(' ') && said.includes(n0)));
+          const cmd = alts.map((a) => norm(a).replace(/^(ok|okay|sideris|astrolune|astro lune|dis|alors|euh)\s+/, '').trim()).find((n0) => ECHO_OK.test(n0) && !(n0.includes(' ') && said.includes(n0)));
           if (!cmd) continue;
           this.handle([cmd]);
           continue;
@@ -531,7 +532,7 @@ export class Voice {
       this.say(r.inside ? `Vous visez ${nm0}${sz}.` : `Près de ${nm0}${sz}, à ${Math.max(1, Math.round(r.km)).toLocaleString('fr-FR')} km de son bord.`); return true;
     }
     // quitter l'application
-    if (/\b(quitt\w*|ferm\w*|sors|sortir|eteins|arrete)\b/.test(n) && /\b(application|appli|sideris|logiciel|programme|planetarium)\b/.test(n) && n.split(' ').length <= 6) {
+    if (/\b(quitt\w*|ferm\w*|sors|sortir|eteins|arrete)\b/.test(n) && /\b(application|appli|sideris|astrolune|astro lune|logiciel|programme|planetarium)\b/.test(n) && n.split(' ').length <= 6) {
       this.say('Au revoir !'); setTimeout(() => app.quitApp && app.quitApp(), 900); return true;
     }
     const VRW = /\b(mode casque|casque( vr)?|vr|realite virtuelle|mode stereo|stereo|lunettes)\b/;
@@ -555,7 +556,7 @@ export class Voice {
     const wo = wakeOrder(raw);
     if (wo !== null) {
       setState({ wakeWord: wo });
-      this.say(wo ? 'D\'accord. Commencez chaque commande par Sideris.' : 'D\'accord. Plus besoin de commencer par Sideris.'); return true;
+      this.say(wo ? 'D\'accord. Commencez chaque commande par Astrolune.' : 'D\'accord. Plus besoin de commencer par Astrolune.'); return true;
     }
     // mode rouge (vision de nuit)
     if (/\b(mode|ecran|affichage|vision|lumiere|filtre) (en |de )?(rouge|nuit|nocturne)\b|\btout en rouge\b/.test(n)) {
@@ -848,10 +849,13 @@ export class Voice {
     let c = 0; for (const x of a) if (b.has(x)) c++;
     const again = this._bad && performance.now() - this._bad.t < 60000 && c >= 0.6 * Math.max(a.size, b.size, 1);
     this._bad = { txt, t: performance.now() };
-    this.onText(again ? 'Non compris. Dites « Sideris, aide » pour des exemples.' : 'Non compris', again ? 4000 : 1200);
+    this.onText(again ? 'Non compris. Dites « Astrolune, aide » pour des exemples.' : 'Non compris', again ? 4000 : 1200);
   }
 
   handle(alts) {
+    // nom de l'application en tête, même s'il n'est pas obligatoire : retiré (sinon « Astrolune » ferait chercher la Lune)
+    alts = alts.map((a) => { const w = stripWake(a); return w === null ? a : w; }).filter((a) => a);
+    if (!alts.length) { this.armedUntil = performance.now() + 8000; this.onText('🎤 Oui ?', 3000); return; }
     if (state.mode !== 'moon' || !/\b(dis|demande|he|eh|hey|bonjour|salut)\b/.test(norm(alts[0] || ''))) for (const a of alts.slice(0, 1)) if (this.direct(a)) return;
     let best = null;
     for (const a of alts) {
@@ -897,7 +901,7 @@ export class Voice {
     const ok = (msg) => { this.say(msg); app.menu && app.menu.build(); };
     const p = sl.p;
     switch (name) {
-      case 'help': return ok(`${state.wakeWord !== false ? 'Commencez chaque ordre par « Sideris ». ' : ''}Dites par exemple : mets la date au 12 août 2026, où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.`);
+      case 'help': return ok(`${state.wakeWord !== false ? 'Commencez chaque ordre par « Astrolune ». ' : ''}Dites par exemple : mets la date au 12 août 2026, où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.`);
       case 'silence': setState({ voiceReply: false }); if (app.tours && app.tours.tour) { app.tours.hush(); setState({ tourVoice: false }); } return ok('Réponses parlées coupées.');
       case 'speak': setState({ voiceReply: true }); return ok('Réponses parlées activées.');
       case 'moon': if (moon) return ok('Vous êtes déjà sur la Lune.'); app.switchMode('moon'); return ok('Direction la Lune.');

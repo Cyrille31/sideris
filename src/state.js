@@ -59,7 +59,7 @@ const DEFAULTS = {
   paused: false,
   fullscreen2d: false,      // plein écran en 2D (sans la barre du navigateur)
   voice: true,              // commandes vocales
-  wakeWord: true,           // ne prendre que les phrases qui commencent par « Sideris »
+  wakeWord: true,           // ne prendre que les phrases qui commencent par « Astrolune »
   voiceReply: false,        // réponses parlées
   volume: 1,                // volume des voix de l'application (conteur, réponses, équipage), 0 à 1
   muted: false,             // son coupé

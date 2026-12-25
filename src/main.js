@@ -103,7 +103,7 @@ function fillSearch() {
 // --- écran toujours allumé dans le casque ---
 // ⏻ Quitter : on arrête tout (micro, voix, capteurs, caméra, maintien de l'écran), puis on ferme la fenêtre.
 // Une page web ne peut se fermer elle-même que si le navigateur l'y autorise (application installée en général) ;
-// sinon un écran « Sideris est fermé » reste, à fermer avec le bouton des applications récentes ou l'onglet.
+// sinon un écran « Astrolune est fermé » reste, à fermer avec le bouton des applications récentes ou l'onglet.
 function quitApp() {
   try { app.voice && app.voice.stop(); } catch (e) { /* ignore */ }
   try { app.tours && app.tours.tour && app.tours.stop(); } catch (e) { /* ignore */ }
@@ -117,7 +117,7 @@ function quitApp() {
   setTimeout(() => {
     if (document.hidden) return;
     // Chrome refuse souvent window.close(), même pour l'application installée. On revient à la première page
-    // de l'historique de Sideris : un seul appui sur « ‹ » (retour) d'Android ferme alors l'application.
+    // de l'historique d’Astrolune : un seul appui sur « ‹ » (retour) d'Android ferme alors l'application.
     const inst = isStandalone();
     if (inst) {
       // (seulement nos propres entrées : menu ouvert, écran d'accueil)
@@ -127,8 +127,8 @@ function quitApp() {
     const d = document.createElement('div');
     d.id = 'closedScreen';
     d.innerHTML = inst
-      ? '<div><h2>Sideris est arrêté</h2><p style="font-size:1.3em">Appuyez sur <b>‹</b> (retour) en bas de l\'écran pour fermer l\'application.</p><p>Android ne laisse pas une application web se fermer toute seule.</p><button type="button">↺ Rouvrir Sideris</button></div>'
-      : '<div><h2>Sideris est arrêté</h2><p>Le navigateur ne laisse pas une page se fermer toute seule : fermez l\'onglet, ou balayez Chrome depuis le bouton des applications récentes d\'Android.</p><button type="button">↺ Rouvrir Sideris</button></div>';
+      ? '<div><h2>Astrolune est arrêté</h2><p style="font-size:1.3em">Appuyez sur <b>‹</b> (retour) en bas de l\'écran pour fermer l\'application.</p><p>Android ne laisse pas une application web se fermer toute seule.</p><button type="button">↺ Rouvrir Astrolune</button></div>'
+      : '<div><h2>Astrolune est arrêté</h2><p>Le navigateur ne laisse pas une page se fermer toute seule : fermez l\'onglet, ou balayez Chrome depuis le bouton des applications récentes d\'Android.</p><button type="button">↺ Rouvrir Astrolune</button></div>';
     d.querySelector('button').onclick = () => location.reload();
     document.body.append(d);
   }, 400);

@@ -63,7 +63,7 @@ for key, (title, credit, lic) in CULTURES.items():
             os.makedirs(os.path.join(OUT, key), exist_ok=True)
             shutil.copy(os.path.join(base, im['file']), os.path.join(OUT, key, fn))
             e['img'] = {'file': f'{key}/{fn}', 'size': im['size'], 'anchors': [[a['pos'][0], a['pos'][1], a['hip']] for a in im['anchors']]}
-        if not e.get('img') and f'{key}:{cid}' in ART: e['img'] = ART[f'{key}:{cid}']   # figures dessinées pour Sideris (tools/art)
+        if not e.get('img') and f'{key}:{cid}' in ART: e['img'] = ART[f'{key}:{cid}']   # figures dessinées pour Astrolune (tools/art)
         if e['lines'] or e.get('img'): cons.append(e)
     json.dump({'id': key, 'title': title, 'credit': credit, 'license': lic, 'cons': cons},
               open(os.path.join(OUT, key + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

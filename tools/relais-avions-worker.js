@@ -1,14 +1,14 @@
-// Relais pour les avions (et les images du Soleil) de Sideris (Cloudflare Workers, offre gratuite).
+// Relais pour les avions (et les images du Soleil) d’Astrolune (Cloudflare Workers, offre gratuite).
 // Les sites ADS-B ouverts (adsb.lol, adsb.fi) répondent bien, mais n'autorisent pas les pages web à lire
 // leurs réponses (en-tête CORS absent). Ce relais les interroge à la place du navigateur et ajoute l'en-tête.
 // Déploiement : dash.cloudflare.com ▸ Workers & Pages ▸ Créer ▸ Worker « Hello World » ▸ Modifier le code,
-// coller ce fichier, Déployer ; copier l'adresse https://….workers.dev dans Sideris (Affichage ▸ Avions).
+// coller ce fichier, Déployer ; copier l'adresse https://….workers.dev dans Astrolune (Affichage ▸ Avions).
 export default {
   async fetch(req) {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS' };
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const u = new URL(req.url);
-    // images du Soleil (Sideris ▸ vraies images du Soleil) : ?url=… limité à ces serveurs publics
+    // images du Soleil (Astrolune ▸ vraies images du Soleil) : ?url=… limité à ces serveurs publics
     const img = u.searchParams.get('url');
     if (img) {
       let t; try { t = new URL(img); } catch (e) { return new Response('url invalide', { status: 400, headers: cors }); }

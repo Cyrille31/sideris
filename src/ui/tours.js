@@ -808,7 +808,7 @@ export class Tours {
 
   speak(text) {
     this.hush();
-    if (state.tourVoice !== false && !this.voiceOn() && !this.mutedWarned) { this.mutedWarned = true; this.app.showToast && this.app.showToast('🔇 Son coupé : le texte n\'est pas lu. Dites « Sideris, remets le son » ou touchez 🔊.', 5000); }
+    if (state.tourVoice !== false && !this.voiceOn() && !this.mutedWarned) { this.mutedWarned = true; this.app.showToast && this.app.showToast('🔇 Son coupé : le texte n\'est pas lu. Dites « Astrolune, remets le son » ou touchez 🔊.', 5000); }
     if (!this.voiceOn()) return;
     const v = this.app.voice;
     this.speaking = true; this.cueP = 0; this.cueR = 0;
