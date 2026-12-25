@@ -5,6 +5,7 @@ import { Apollo8 } from '../sky/ship.js';
 import { BlackHole } from '../sky/blackhole.js';
 import { LocalGroup, KM, AU, PC } from '../sky/localgroup.js';
 import { Voyage, MONTH, T_END } from '../sky/voyage.js';
+import { bodyOrientation } from '../astro.js';
 import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
 
@@ -74,10 +75,10 @@ export const TOURS = [
       { t: 'Mercure', k: 'body', best: 'Mercury', text: 'Mercure, la plus proche du Soleil, en fait le tour en 88 jours. Dans notre ciel, elle ne s\'en éloigne jamais beaucoup : on ne la voit que bas sur l\'horizon, juste après le coucher du Soleil ou juste avant son lever. Les Romains lui ont donné le nom du messager des dieux, rapide comme elle. Au télescope, elle montre des phases, comme la Lune.' },
       { t: 'Vénus', k: 'body', best: 'Venus', text: 'Vénus est l\'astre le plus brillant après le Soleil et la Lune : c\'est l\'« étoile du berger », visible le soir ou le matin. Ses épais nuages renvoient la lumière du Soleil et emprisonnent sa chaleur : 465 degrés au sol, plus que sur Mercure. Elle porte le nom de la déesse romaine de l\'amour. Au télescope, on la voit en quartier ou en croissant : ces phases, observées par Galilée, ont montré qu\'elle tourne autour du Soleil.' },
       { t: 'Mars', k: 'body', best: 'Mars', text: 'Mars, la planète rouge, doit sa couleur à la rouille de ses poussières, de l\'oxyde de fer. Elle abrite Olympus Mons, le plus grand volcan connu du système solaire, haut d\'environ 22 kilomètres. Sa couleur de sang lui a valu le nom du dieu de la guerre, et ses deux petites lunes s\'appellent Phobos et Deimos : la peur et la terreur.' },
-      { t: 'Système Jupiter', k: 'body', best: 'Jupiter', speed: 3600, rad: 10, wait: 12, text: 'Jupiter, la géante, pèse plus de deux fois toutes les autres planètes réunies. Galilée découvrit ses quatre grandes lunes en 1610 : Io, Europe, Ganymède et Callisto. Tout ne tourne donc pas autour de la Terre ! Le temps passe ici à une heure par seconde : Io, la plus proche, fait un tour en 42 secondes.' },
-      { t: 'Jupiter', k: 'body', best: 'Jupiter', speed: 3600, follow: true, wait: 10, text: 'De plus près, on voit ses bandes de nuages et la Grande Tache rouge, une tempête plus large que la Terre, observée depuis près de deux siècles. Jupiter tourne sur elle-même en moins de dix heures, la journée la plus courte du système solaire : à une heure par seconde, la tache repasse devant nous toutes les dix secondes.' },
+      { t: 'Jupiter', k: 'body', best: 'Jupiter', spot: true, text: 'Jupiter, la géante, pèse plus de deux fois toutes les autres planètes réunies. On voit ses bandes de nuages et la Grande Tache rouge, une tempête plus large que la Terre, observée depuis près de deux siècles. Jupiter tourne sur elle-même en moins de dix heures : c\'est la journée la plus courte du système solaire.' },
+      { t: 'Système Jupiter', k: 'body', best: 'Jupiter', speed: 3600, rad: 10, follow: true, wait: 14, text: 'Reculons un peu, et accélérons le temps à une heure par seconde pour voir le ballet de ses quatre grandes lunes, découvertes par Galilée en 1610. Io, la plus proche, fait le tour de Jupiter en un jour et dix-huit heures, Europe en trois jours et demi, Ganymède en une semaine et Callisto en près de dix-sept jours. Tout ne tourne donc pas autour de la Terre !' },
       { t: 'Saturne', k: 'body', best: 'Saturn', text: 'Saturne et ses anneaux, faits de milliards de morceaux de glace, de la taille d\'un grain de poussière à celle d\'une maison. Ils s\'étendent sur plus de 270 000 kilomètres mais ne font souvent que quelques dizaines de mètres d\'épaisseur. Saturne est si peu dense qu\'elle flotterait sur l\'eau.' },
-      { t: 'Saturne', k: 'body', best: 'Saturn', speed: 3600, rad: 9.5, radP: 6.8, follow: true, wait: 14, text: 'Reculons un peu, et accélérons le temps à une heure par seconde pour voir le ballet de ses lunes. Au plus près des anneaux, Mimas fait un tour en 23 secondes et Encelade en 33. Puis viennent Téthys, Dioné et Rhéa, de plus en plus lentes. Titan, la plus grosse, passe bien plus loin : il lui faut seize jours pour un tour.' },
+      { t: 'Saturne', k: 'body', best: 'Saturn', speed: 3600, rad: 9.5, radP: 6.8, follow: true, wait: 14, text: 'Reculons un peu, et accélérons le temps à une heure par seconde pour voir le ballet de ses lunes. Au plus près des anneaux, Mimas fait le tour de Saturne en 23 heures, et Encelade en un jour et neuf heures. Puis viennent Téthys, en près de deux jours, Dioné, en un peu moins de trois, et Rhéa, en quatre jours et demi. Titan, la plus grosse, passe bien plus loin : il lui faut seize jours.' },
       { t: 'Uranus', k: 'body', best: 'Uranus', text: 'Uranus fut la première planète découverte au télescope, par William Herschel en 1781 : les Anciens ne la connaissaient pas. Elle tourne couchée sur le côté, son axe presque dans le plan de son orbite, peut-être à la suite d\'une collision géante dans sa jeunesse.' },
       { t: 'Neptune', k: 'body', best: 'Neptune', text: 'Neptune, à 4,5 milliards de kilomètres, a été trouvée par le calcul avant d\'être vue. En 1846, le Français Urbain Le Verrier calcula sa position d\'après les perturbations de l\'orbite d\'Uranus ; l\'Allemand Johann Galle la trouva le soir même où il reçut sa lettre. On y mesure les vents les plus rapides du système solaire.' },
     ],
@@ -464,6 +465,7 @@ export class Tours {
     app.timeAnim = null;
     if (!(step.follow && this.dateBody === step.best)) {
       app.simTime = this.goodDate(step.best); app.frameLock = null;
+      if (step.spot) app.simTime = this.redSpot(app.simTime);
       // positions calculées tout de suite : le zoom et la direction en dépendent
       app.sky.update(new Date(app.simTime), state.mode, app.site());
     }
@@ -471,6 +473,22 @@ export class Tours {
     // temps accéléré : le ciel est figé sur les étoiles, sinon l'image tournerait avec la rotation de la Terre
     this.frozen = (step.speed || 1) > 1;
     setState({ timeSpeed: step.speed || 1, paused: false });
+  }
+
+  // instant de nuit le plus proche où la Grande Tache rouge (de la carte de Jupiter) est face à la Terre
+  redSpot(t0) {
+    const obs = new A.Observer(state.lat, state.lon, 0), lon = -49.5 * Math.PI / 180, lat = -20 * Math.PI / 180;
+    const alt = (b, T) => { const e = A.Equator(b, T, obs, true, true); return A.Horizon(T, obs, e.ra, e.dec, 'normal').altitude; };
+    let best = t0, top = -9;
+    for (let k = 0; k < 432; k++) { // trois jours, toutes les dix minutes
+      const t = t0 + k * 6e5, T = A.MakeTime(new Date(t)), g = A.GeoVector('Jupiter', T, true), L = g.Length();
+      const v = this.app.stars.dir(0).clone().set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)).transformDirection(bodyOrientation('Jupiter', T));
+      const c = -(v.x * g.x + v.y * g.z - v.z * g.y) / L;
+      if (c <= top || c < 0.8 || alt('Sun', T) > -12 || alt('Jupiter', T) < 20) continue;
+      best = t; top = c;
+      if (c > 0.92) break;
+    }
+    return best;
   }
 
   // prochaine date (à partir du début de la balade) où l'astre se voit bien depuis le lieu choisi :
