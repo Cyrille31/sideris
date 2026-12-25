@@ -187,6 +187,14 @@ function stripWake(raw) {
   return Array.from(String(raw)).slice(Array.from(m[0]).length).join('').trim();
 }
 
+// « commence par Sideris » / « ne commence plus par Sideris » : compris avec ou sans le mot d'activation devant
+// (true : mot obligatoire, false : plus de mot, null : autre phrase)
+export function wakeOrder(raw) {
+  const n = norm(raw), m = n.match(/^(.*?)\b(?:commenc\w*|debut\w*)\b(.*?)\bpar (?:le mot |dire )?(?:s[iy]d|si d|[cs]id|c est d|ce mot|ton nom)/);
+  if (!m || n.split(' ').length > 14) return null;
+  return !/\b(ne|n|plus|pas|jamais|sans|arret\w*|inutile|cesse\w*)\b/.test(m[1] + ' ' + m[2]);
+}
+
 // ordres acceptés pendant que le téléphone parle : courts, prononcés seuls
 const ECHO_OK = /^(stop|stoppe|stopper|arrete|arretez|arreter|arrete tout|arrete ca|arrete (la|cette) balade|arrete de parler|fin|fin de (la )?balade|termine|c est fini|ca suffit|quitte la balade|pause|mets en pause|mets pause|reprends|reprend|continue|suivant|suivante|etape suivante|passe|precedent|precedente|etape precedente|reviens|silence|tais toi|chut|coupe le son|mute|moins fort|plus fort|baisse le son|monte le son|baisse le volume|monte le volume)$/;
 
@@ -235,7 +243,7 @@ export class Voice {
             this.handle(rest);
             continue;
           }
-          if (!armed) continue;
+          if (!armed && (echo || !alts.some((a) => wakeOrder(a) !== null))) continue;
           this.armedUntil = 0;
         }
         if (echo) {
@@ -543,6 +551,12 @@ export class Voice {
       setState({ stereo: false }); this.say('Mode casque quitté.'); return true;
     }
     // plein écran (le navigateur ne l'accorde qu'après un toucher : il est demandé au prochain)
+    // mot d'activation obligatoire ou non
+    const wo = wakeOrder(raw);
+    if (wo !== null) {
+      setState({ wakeWord: wo });
+      this.say(wo ? 'D\'accord. Commencez chaque commande par Sideris.' : 'D\'accord. Plus besoin de commencer par Sideris.'); return true;
+    }
     // mode rouge (vision de nuit)
     if (/\b(mode|ecran|affichage|vision|lumiere|filtre) (en |de )?(rouge|nuit|nocturne)\b|\btout en rouge\b/.test(n)) {
       const off = /\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|des activ\w*|arret\w*|coupe\w*|stop\w*|sans|fin|supprime\w*|retire\w*)\b/.test(n);
