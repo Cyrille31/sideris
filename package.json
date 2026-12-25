@@ -1,6 +1,6 @@
 {
   "name": "astrolune",
-  "version": "1.40.0",
+  "version": "1.40.1",
   "description": "Planétarium 3D VR (Terre et Lune) pour casque de téléphone",
   "scripts": {
     "dev": "vite",

@@ -176,9 +176,9 @@ class Classifier {
   }
 }
 
-// « Astrolune » en tête de phrase (et ses transcriptions approchées : « Sidéris », « si Deris », « c'est d'iris »…) :
-// renvoie la suite de la phrase (chaîne vide si « Astrolune » seul), ou null s'il n'y est pas
-// (« Sideris », l'ancien nom de l'application, reste compris)
+// « Sideris » en tête de phrase (et ses transcriptions approchées : « Sidéris », « si Deris », « c'est d'iris »…) :
+// renvoie la suite de la phrase (chaîne vide si « Sideris » seul), ou null s'il n'y est pas
+// (« Astrolune », le nom de l'application, est compris aussi)
 const WAKE = /^\s*(?:(?:ok|okay|dis|hey|he|eh|alors)[\s,]+)?(?:s[iy]d[eé]?ri[sx]{1,2}e?|s[iy]d[eé]?rice|s[iy]d[eé]?ri|si d[eé]ri[sx]e?|s[iy]d? [eé]ri[sx]e?|[cs]id[eé]ri[sx]e?|c(?:'| )?est d(?:'| )?iris|c(?:'| )?est des? ris|si d(?:'| )?iris|s[iy]d iris|syd[eé]ris|(?:l'|d')?[cg]?[ao]u?s?tr[oa]u?s?[\s-]*(?:l(?:'| )?une?s?|loune?s?)|as trop (?:de )?lunes?|astres? (?:de |aux? |et )?(?:la )?lunes?|astrale? ?une)\b[\s,.!?:;-]*/;
 function stripWake(raw) {
   // même longueur que l'original (accents retirés lettre par lettre) pour couper la phrase d'origine au bon endroit
@@ -188,7 +188,7 @@ function stripWake(raw) {
   return Array.from(String(raw)).slice(Array.from(m[0]).length).join('').trim();
 }
 
-// « commence par Astrolune » / « ne commence plus par Astrolune » : compris avec ou sans le mot d'activation devant
+// « commence par Sideris » / « ne commence plus par Sideris » : compris avec ou sans le mot d'activation devant
 // (true : mot obligatoire, false : plus de mot, null : autre phrase)
 export function wakeOrder(raw) {
   const n = norm(raw), m = n.match(/^(.*?)\b(?:commenc\w*|debut\w*)\b(.*?)\bpar (?:le mot |dire )?(?:s[iy]d|si d|[cs]id|c est d|ce mot|ton nom|l? ?[cg]?[ao]u?s?tr[oa]|as trop|astre)/);
@@ -223,8 +223,8 @@ export class Voice {
         // ce qui est entendu et on ne garde qu'un ordre court prononcé seul (« stop », « étape suivante »…),
         // et jamais un morceau du texte en cours de lecture.
         const echo = this.talkBusy() || performance.now() - (this.talkEnd || 0) < 1500;
-        // Mot d'activation : seules les phrases qui commencent par « Astrolune » sont des ordres
-        // (« Astrolune, mets la date au 12 août 2026 »). « Astrolune » seul : la phrase suivante (dans les 8 s) est prise.
+        // Mot d'activation : seules les phrases qui commencent par « Sideris » sont des ordres
+        // (« Sideris, mets la date au 12 août 2026 »). « Sideris » seul : la phrase suivante (dans les 8 s) est prise.
         const wake = state.wakeWord !== false;
         const armed = performance.now() < (this.armedUntil || 0);
         if (!res.isFinal) {
@@ -556,7 +556,7 @@ export class Voice {
     const wo = wakeOrder(raw);
     if (wo !== null) {
       setState({ wakeWord: wo });
-      this.say(wo ? 'D\'accord. Commencez chaque commande par Astrolune.' : 'D\'accord. Plus besoin de commencer par Astrolune.'); return true;
+      this.say(wo ? 'D\'accord. Commencez chaque commande par Sideris.' : 'D\'accord. Plus besoin de commencer par Sideris.'); return true;
     }
     // mode rouge (vision de nuit)
     if (/\b(mode|ecran|affichage|vision|lumiere|filtre) (en |de )?(rouge|nuit|nocturne)\b|\btout en rouge\b/.test(n)) {
@@ -849,7 +849,7 @@ export class Voice {
     let c = 0; for (const x of a) if (b.has(x)) c++;
     const again = this._bad && performance.now() - this._bad.t < 60000 && c >= 0.6 * Math.max(a.size, b.size, 1);
     this._bad = { txt, t: performance.now() };
-    this.onText(again ? 'Non compris. Dites « Astrolune, aide » pour des exemples.' : 'Non compris', again ? 4000 : 1200);
+    this.onText(again ? 'Non compris. Dites « Sideris, aide » pour des exemples.' : 'Non compris', again ? 4000 : 1200);
   }
 
   handle(alts) {
@@ -901,7 +901,7 @@ export class Voice {
     const ok = (msg) => { this.say(msg); app.menu && app.menu.build(); };
     const p = sl.p;
     switch (name) {
-      case 'help': return ok(`${state.wakeWord !== false ? 'Commencez chaque ordre par « Astrolune ». ' : ''}Dites par exemple : mets la date au 12 août 2026, où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.`);
+      case 'help': return ok(`${state.wakeWord !== false ? 'Commencez chaque ordre par « Sideris ». ' : ''}Dites par exemple : mets la date au 12 août 2026, où est Jupiter, zoom sur Saturne, verrouille Vénus, affiche les constellations, cache le sol, c\'est quoi, la nuit, temps réel, accélère, mode manuel, mode capteurs, mode casque, plein écran, ouvre le menu, quelle heure est-il, balade d\'Orion, va sur la Lune.`);
       case 'silence': setState({ voiceReply: false }); if (app.tours && app.tours.tour) { app.tours.hush(); setState({ tourVoice: false }); } return ok('Réponses parlées coupées.');
       case 'speak': setState({ voiceReply: true }); return ok('Réponses parlées activées.');
       case 'moon': if (moon) return ok('Vous êtes déjà sur la Lune.'); app.switchMode('moon'); return ok('Direction la Lune.');

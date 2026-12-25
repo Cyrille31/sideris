@@ -628,7 +628,7 @@ export class Toolbar {
     } }), ' ⛶ Plein écran (sans la barre du navigateur)'));
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.eco, onchange: (e) => setState({ eco: e.target.checked }) }), ' 🔋 Économie d\'énergie (image moins fine, ciel redessiné moins souvent quand rien ne bouge)'));
     const crew = state.crewChatOn ? [['crewVoice', '🔈 Réponses de l\'équipage lues à voix haute']] : [];
-    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['wakeWord', '🗣 Commencer chaque commande vocale par « Astrolune »'], ['voiceReply', '🔊 Réponses parlées'], ['crewChatOn', '🧑‍🚀 Dialogue avec l\'équipage lunaire (Claude)'], ...crew]) {
+    for (const [k, label] of [['voice', '🎤 Commandes vocales'], ['wakeWord', '🗣 Commencer chaque commande vocale par « Sideris »'], ['voiceReply', '🔊 Réponses parlées'], ['crewChatOn', '🧑‍🚀 Dialogue avec l\'équipage lunaire (Claude)'], ...crew]) {
       p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], disabled: k === 'voice' && !app.voice.supported, onchange: (e) => { setState({ [k]: e.target.checked }); if (k === 'voice') e.target.checked ? app.voice.start() : app.voice.stop(); } }), ' ' + label));
     }
     if (state.crewChatOn) p.append(claudeKeyField(h, (m) => this.toast(m)));
