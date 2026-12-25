@@ -15,15 +15,15 @@ const eq = (v, k = 1) => new THREE.Vector3(v.x * k, v.z * k, -v.y * k);
 // nom, ascension droite, déclinaison (°), distance (kpc), rayon montré (kpc), genre : e = vieille et jaunâtre, i = jeune et bleutée, étiquette
 // (positions et distances : d'après McConnachie 2012, arrondies)
 const DWARFS = [
-  ['Naine du Sagittaire', 283.83, -30.55, 26, 1.6, 'e', 0], ['Petite Ourse', 227.29, 67.22, 76, 0.5, 'e', 0], ['Dragon', 260.05, 57.92, 76, 0.4, 'e', 0],
-  ['Sculpteur', 15.04, -33.71, 86, 0.6, 'e', 0], ['Sextant', 153.26, -1.61, 86, 0.8, 'e', 0], ['Carène', 100.4, -50.97, 105, 0.5, 'e', 0],
-  ['Fourneau', 40, -34.45, 147, 1, 'e', 1], ['Leo II', 168.37, 22.15, 233, 0.4, 'e', 0], ['Leo I', 152.12, 12.31, 254, 0.5, 'e', 1],
-  ['Phénix', 27.78, -44.44, 415, 0.5, 'i', 1], ['Leo T', 143.72, 17.05, 417, 0.2, 'i', 0], ['NGC 6822', 296.24, -14.79, 459, 1.2, 'i', 1],
-  ['NGC 185', 9.74, 48.34, 617, 0.9, 'e', 0], ['NGC 147', 8.3, 48.51, 676, 1, 'e', 0], ['M32', 10.674, 40.865, 805, 0.5, 'e', 0], ['M110', 10.092, 41.685, 824, 2, 'e', 0],
-  ['And I', 11.42, 38.04, 745, 0.7, 'e', 0], ['And II', 19.12, 33.42, 652, 1, 'e', 0], ['And III', 8.89, 36.5, 748, 0.5, 'e', 0], ['And VII', 351.63, 50.68, 762, 0.8, 'e', 0],
-  ['IC 10', 5.07, 59.3, 794, 1, 'i', 1], ['IC 1613', 16.2, 2.12, 755, 1.6, 'i', 1], ['LGS 3', 15.98, 21.88, 769, 0.4, 'i', 0], ['Baleine', 6.55, -11.04, 755, 0.8, 'e', 1],
-  ['Pégase', 352.15, 14.74, 920, 0.8, 'i', 1], ['Leo A', 149.86, 30.75, 798, 0.8, 'i', 1], ['WLM', 0.49, -15.46, 933, 1.6, 'i', 1], ['Verseau', 311.72, -12.85, 1072, 0.4, 'i', 1],
-  ['Toucan', 340.46, -64.42, 887, 0.4, 'e', 1], ['Sagittaire irrégulière', 292.5, -17.68, 1067, 0.5, 'i', 0],
+  ['Naine du Sagittaire', 283.83, -30.55, 26, 1.6, 'e', 0], ['Naine de la Petite Ourse', 227.29, 67.22, 76, 0.5, 'e', 0], ['Naine du Dragon', 260.05, 57.92, 76, 0.4, 'e', 0],
+  ['Naine du Sculpteur', 15.04, -33.71, 86, 0.6, 'e', 0], ['Naine du Sextant', 153.26, -1.61, 86, 0.8, 'e', 0], ['Naine de la Carène', 100.4, -50.97, 105, 0.5, 'e', 0],
+  ['Naine du Fourneau', 40, -34.45, 147, 1, 'e', 1], ['Naine Lion II', 168.37, 22.15, 233, 0.4, 'e', 0], ['Naine Lion I', 152.12, 12.31, 254, 0.5, 'e', 1],
+  ['Naine du Phénix', 27.78, -44.44, 415, 0.5, 'i', 1], ['Naine Lion T', 143.72, 17.05, 417, 0.2, 'i', 0], ['Galaxie de Barnard (NGC 6822)', 296.24, -14.79, 459, 1.2, 'i', 1],
+  ['NGC 185 (naine)', 9.74, 48.34, 617, 0.9, 'e', 0], ['NGC 147 (naine)', 8.3, 48.51, 676, 1, 'e', 0], ['M32 (naine)', 10.674, 40.865, 805, 0.5, 'e', 0], ['M110 (naine)', 10.092, 41.685, 824, 2, 'e', 0],
+  ['Naine Andromède I', 11.42, 38.04, 745, 0.7, 'e', 0], ['Naine Andromède II', 19.12, 33.42, 652, 1, 'e', 0], ['Naine Andromède III', 8.89, 36.5, 748, 0.5, 'e', 0], ['Naine Andromède VII', 351.63, 50.68, 762, 0.8, 'e', 0],
+  ['IC 10 (naine)', 5.07, 59.3, 794, 1, 'i', 1], ['IC 1613 (naine)', 16.2, 2.12, 755, 1.6, 'i', 1], ['LGS 3 (naine)', 15.98, 21.88, 769, 0.4, 'i', 0], ['Naine de la Baleine', 6.55, -11.04, 755, 0.8, 'e', 1],
+  ['Naine de Pégase', 352.15, 14.74, 920, 0.8, 'i', 1], ['Naine Lion A', 149.86, 30.75, 798, 0.8, 'i', 1], ['WLM (naine)', 0.49, -15.46, 933, 1.6, 'i', 1], ['Naine du Verseau', 311.72, -12.85, 1072, 0.4, 'i', 1],
+  ['Naine du Toucan', 340.46, -64.42, 887, 0.4, 'e', 1], ['Naine irrégulière du Sagittaire', 292.5, -17.68, 1067, 0.5, 'i', 0],
 ];
 const MAIN = {
   MW: { pos: dirOf(266.405, -28.936).multiplyScalar(8.2), n: dirOf(192.859, 27.128) },
@@ -48,7 +48,7 @@ function galaxyCloud(o) {
     let x, y, z, c, s = 0.3 + 0.35 * R(), q = R(), L = 1;
     if (q < o.bulge) {
       const w = R() < 0.45; x = G() * (w ? o.rb * 0.5 : o.rb * o.bar); z = G() * o.rb * (w ? 0.5 : 0.42); y = G() * o.rb * 0.36;
-      const a = o.barA || 0, x2 = x * Math.cos(a) - z * Math.sin(a); z = x * Math.sin(a) + z * Math.cos(a); x = x2; c = [1, 0.8, 0.55]; L = 0.9;
+      const a = o.barA || 0, x2 = x * Math.cos(a) - z * Math.sin(a); z = x * Math.sin(a) + z * Math.cos(a); x = x2; c = [1, 0.8, 0.55]; L = 0.55;
     } else {
       let r; do r = -o.rd * Math.log(R() * R() + 1e-9) * 0.8; while (r > o.rmax || r < o.rb * 0.5);
       let th;
@@ -73,6 +73,24 @@ function blob(seed, n, r, kind) {
     const bar = kind === 'lmc' && R() < 0.4, k = r * 0.45;
     pos.set([G() * k * (bar ? 0.9 : 1), G() * k * (kind ? 0.25 : 0.7), G() * k * (bar ? 0.2 : 0.8)], i * 3);
     const p = R(); col.set(kind ? (p < 0.06 ? [2, 0.7, 1] : p < 0.6 ? [0.6, 0.74, 1] : [0.95, 0.9, 0.85]) : [1, 0.85, 0.65], i * 3); siz[i] = r * (0.07 + 0.07 * R());
+  }
+  return { pos, col, siz };
+}
+
+// galaxie naine, assez détaillée pour qu'on s'en approche : boule d'étoiles vieilles et jaunes, ou nuage irrégulier, bleu, avec des pouponnières roses
+function dwarf(seed, n, r, irr) {
+  const R = rng(seed), G = () => Math.sqrt(-2 * Math.log(R() + 1e-12)) * Math.cos(6.2831853 * R()), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), siz = new Float32Array(n), k = r * 0.42;
+  const knots = Array.from({ length: 9 }, () => [G() * k * 0.9, G() * k * 0.25, G() * k * 0.6, r * (0.03 + 0.06 * R())]);
+  for (let i = 0; i < n; i++) {
+    const q = R(), fine = R() < 0.7; let c, s = fine ? 0.006 + 0.012 * R() : 0.05 + 0.06 * R(), L = fine ? 5 : 0.7, p;
+    if (irr && q < 0.3) {
+      const K = knots[Math.floor(R() * 9)], pink = R() < 0.4; p = [K[0] + G() * K[3], K[1] + G() * K[3], K[2] + G() * K[3]];
+      c = pink ? [1, 0.36, 0.52] : [0.6, 0.76, 1]; if (pink) { s = 0.03 + 0.03 * R(); L = 1.2; }
+    } else {
+      const bar = irr && q < 0.55; p = [G() * k * (bar ? 1.1 : 1), G() * k * (irr ? 0.3 : 0.75), G() * k * (bar ? 0.25 : 0.8)];
+      const w = R(); c = irr ? (w < 0.5 ? [0.7, 0.8, 1] : [1, 0.88, 0.7]) : w < 0.25 ? [1, 0.68, 0.42] : [1, 0.87, 0.68];
+    }
+    pos.set(p, i * 3); col.set(c.map((v) => v * L), i * 3); siz[i] = s * r;
   }
   return { pos, col, siz };
 }
@@ -110,7 +128,7 @@ export class LocalGroup {
           vC = aCol * uA * f * f * smoothstep(0.25, 0.7, w.w); gl_PointSize = q;
         }`, GLOW, 1);
       const y = n.clone().normalize(), t = Math.abs(y.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), x = ref ? ref.clone().addScaledVector(y, -ref.dot(y)).normalize() : t.cross(y).normalize();
-      const c = { name, m, pos, B: new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))), n: data.siz.length, a, r: ref ? 0.45 : 0.3 };
+      const c = { name, m, pos, B: new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))), ny: y, n: data.siz.length, a, r: ref ? 0.45 : 0.3 };
       this.clouds.push(c); return c;
     };
     const sun = MAIN.MW.pos.clone().negate(); // x du disque : du centre vers le Soleil
@@ -118,7 +136,7 @@ export class LocalGroup {
     cloud('M31', galaxyCloud({ seed: 23, n: 20000, bulge: 0.12, rb: 2.3, bar: 0.9, arms: 0.48, na: 2, pitch: 8, r0: 5, rd: 5.2, rmax: 23, h: 0.2, ring: 10.5, sz: 1.35 }), MAIN.M31.pos, MAIN.M31.n, 0.036);
     cloud('M33', galaxyCloud({ seed: 37, n: 9000, bulge: 0.05, rb: 0.5, bar: 1, arms: 0.68, na: 2, pitch: 27, r0: 1, rd: 1.9, rmax: 9, h: 0.15, loose: 1.6, sz: 0.8 }), MAIN.M33.pos, MAIN.M33.n, 0.045);
     cloud('LMC', blob(41, 2600, 4.6, 'lmc'), MAIN.LMC.pos, MAIN.LMC.n, 0.05); cloud('SMC', blob(43, 1300, 2.6, 'smc'), MAIN.SMC.pos, MAIN.SMC.n, 0.05);
-    DWARFS.forEach((g, i) => cloud(g[0], blob(100 + i, 110, g[4], g[5] === 'i' ? 'irr' : ''), dirOf(g[1], g[2]).multiplyScalar(g[3]), new THREE.Vector3(Math.sin(i * 2.4), Math.cos(i * 1.7), 0.4), 0.16));
+    DWARFS.forEach((g, i) => cloud(g[0], dwarf(100 + i, 2600, g[4], g[5] === 'i'), dirOf(g[1], g[2]).multiplyScalar(g[3]), new THREE.Vector3(Math.sin(i * 2.4), Math.cos(i * 1.7), 0.4), 0.08));
 
     // --- vraies étoiles autour du Soleil (catalogue de l'application), à leur distance ---
     {
@@ -155,7 +173,7 @@ export class LocalGroup {
       ...this.near.map(([t, p]) => ({ t, p, c: 0, lo: 0.6 * PC, hi: 90 * PC, s: 0 })),
       { t: 'Voie lactée', p: MAIN.MW.pos, c: 0, lo: 20, hi: 1e9, s: 0, lc: '#ffd98a', big: 1, r: 15 }, { t: "Galaxie d'Andromède", p: MAIN.M31.pos, c: 0xffe0b8, lo: 30, hi: 1e9, s: 5, lc: '#ffd98a', big: 1, r: 21 },
       { t: 'Galaxie du Triangle', p: MAIN.M33.pos, c: 0xc8d8ff, lo: 20, hi: 1e9, s: 5, lc: '#ffd98a', big: 1, r: 8 }, { t: 'Grand Nuage de Magellan', p: MAIN.LMC.pos, c: 0xc8d8ff, lo: 70, hi: 420, s: 5, r: 3.5 }, { t: 'Petit Nuage de Magellan', p: MAIN.SMC.pos, c: 0xc8d8ff, lo: 70, hi: 420, s: 5, r: 2 },
-      ...DWARFS.map((g) => ({ t: g[0], p: dirOf(g[1], g[2]).multiplyScalar(g[3]), c: g[5] === 'i' ? 0xa8c4ff : 0xffd9a8, lo: g[3] < 300 ? 80 : 50, hi: g[3] < 300 ? (g[6] ? 1e9 : 330) : 1e9, s: 5, quiet: !g[6], dw: 1 })),
+      ...DWARFS.map((g) => ({ t: g[0], p: dirOf(g[1], g[2]).multiplyScalar(g[3]), c: g[5] === 'i' ? 0xa8c4ff : 0xffd9a8, g: 1, r0: g[4], lo: g[3] < 30 ? 1e9 : g[3] < 300 ? 80 : 50, hi: g[3] < 300 ? (g[6] ? 1e9 : 330) : 1e9, s: 5, quiet: !g[6], dw: 1 })),
     ];
     const n = this.marks.length, mc = new Float32Array(n * 3); this.marks.forEach((k, i) => new THREE.Color(k.c).toArray(mc, i * 3));
     this.dots = this.pts({ pos: new Float32Array(n * 3), col: mc, siz: new Float32Array(n) }, 'attribute float aS; attribute vec3 aCol; varying vec3 vC; uniform float uPx; void main() { vC = aCol; gl_Position = aS > 0.0 ? projectionMatrix * viewMatrix * vec4(position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = aS * uPx; }',
@@ -164,7 +182,8 @@ export class LocalGroup {
 
     // --- la Terre ---
     const tex = new THREE.TextureLoader().load(app.base + 'tex/earth.jpg'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    this.earth = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({
+    // (transparent : true, pour être dessinée après les étoiles et les cacher — les objets opaques passent toujours en premier)
+    this.earth = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
       uniforms: { map: { value: tex }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uFade: { value: 1 } },
       vertexShader: 'varying vec2 vUv; varying vec3 vN, vW; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `uniform sampler2D map; uniform vec3 uSun; uniform float uFade; varying vec2 vUv; varying vec3 vN, vW;
@@ -179,7 +198,7 @@ export class LocalGroup {
     // départ et arrivée : côté éclairé de la Terre, le Soleil un peu sur le côté
     const s = this.sun.clone().normalize().applyQuaternion(this.fr.ecl.clone().invert()); this.sunAz = Math.atan2(s.x, s.z) / RAD;
     // milieu de la Voie lactée et d'Andromède
-    this.places = { terre: [0, 0, 0], soleil: this.sun.toArray(), vl: MAIN.MW.pos.toArray(), m31: MAIN.M31.pos.toArray(), m33: MAIN.M33.pos.toArray(), groupe: MAIN.M31.pos.clone().multiplyScalar(0.5).toArray() };
+    this.places = { terre: [0, 0, 0], soleil: this.sun.toArray(), vl: MAIN.MW.pos.toArray(), m31: MAIN.M31.pos.toArray(), m33: MAIN.M33.pos.toArray(), barnard: dirOf(296.24, -14.79).multiplyScalar(459).toArray(), groupe: MAIN.M31.pos.clone().multiplyScalar(0.5).toArray() };
   }
 
   pts(data, vs, fs, order) {
@@ -191,11 +210,14 @@ export class LocalGroup {
 
   // comme un vaisseau (sky/ship.js) ; le ciel ordinaire n'est pas dessiné pendant cette scène
   at() { return { observerEqj: { x: 1, y: 0, z: 0 }, toWorld: (v) => new THREE.Vector3(v.x, v.z, -v.y) }; }
-  turn(az, up) { this.az -= az; this.up = Math.max(-1.5, Math.min(1.5, this.up + up)); }
+  // on « attrape » la scène : elle suit le doigt ; le trajet attend pendant ce temps
+  turn(az, up) { const e = this.cam.el * RAD; this.az += az; this.up = Math.max(-1.5, Math.min(1.5, e + this.up + up)) - e; this.touchT = performance.now(); }
 
   // étape { at, d, el, az, f } : lieu visé, distance (kpc), hauteur et azimut (degrés), repère ; dur en secondes
   go(goal, dur, cut) {
     const fix = (c) => ({ d: c.d, el: c.el, az: c.sun ? this.sunAz + c.az : c.az, at: Array.isArray(c.at) ? c.at : this.places[c.at], f: c.f || 'gal', q: c.q });
+    // (point de vue tourné au doigt : on repart de là)
+    this.cam.az += this.az / RAD; this.cam.el += this.up / RAD; this.az = this.up = 0; this.visit = null;
     this.from = cut ? fix(cut) : { ...this.cam, at: [...this.cam.at], q: this.cam.q.clone() }; if (!this.from.q) this.from.q = this.fr[this.from.f].clone();
     const g = this.goal = fix(goal); g.q = this.fr[g.f].clone();
     // galaxie vue de face, un peu inclinée (tilt, en degrés)
@@ -206,6 +228,23 @@ export class LocalGroup {
     // (azimut libre : on prend le chemin le plus court)
     if (goal.near) g.az = this.from.az + ((((g.az - this.from.az) % 360) + 540) % 360) - 180;
     this.gt = 0; this.dur = dur; this.fadeTo = 1; this.move(0);
+  }
+
+  // galaxie touchée à l'écran (point ou nom) ; cam : caméra du dernier dessin, x, y en pixels
+  pick(cam, x, y) {
+    const v = new THREE.Vector3(), a = this.dots.geometry.attributes.position.array; let best = null, bd = 1e9;
+    this.marks.forEach((m, i) => {
+      if (m.lo < 20 || this.labels.visible[i] < 0.5 && !(m.g && this.cam.d > 80 && this.dots.geometry.attributes.aS.array[i] > 0)) return;
+      v.fromArray(a, i * 3).project(cam); if (v.z > 1) return;
+      const X = (v.x + 1) / 2 * window.innerWidth, Y = (1 - v.y) / 2 * window.innerHeight, W = this.labels.visible[i] > 0.5 ? m.t.length * 8 + 12 : 0, dx = x < X ? X - x : Math.max(0, x - X - W), d = Math.hypot(dx, (y - Y) * 1.3) + Math.abs(x - X) * 0.02;
+      if (d < 26 && d < bd) { bd = d; best = m; }
+    });
+    return best;
+  }
+  // s'approcher d'une galaxie
+  approach(m, far = 1) {
+    const s = { 'Voie lactée': 40, "Galaxie d'Andromède": 66, 'Galaxie du Triangle': 25, 'Grand Nuage de Magellan': 13, 'Petit Nuage de Magellan': 8 }[m.t] || m.r0 * 3.6;
+    this.go({ at: m.p.toArray(), d: s * far, el: 28, az: this.cam.az + this.az / RAD + 25 }, 8); this.visit = m;
   }
 
   move(t) {
@@ -220,7 +259,7 @@ export class LocalGroup {
 
   update(dt, simMs, { vw, vh, px, fovRad, base, paused }) {
     const C = this.cam;
-    if (this.goal && !paused && this.gt < this.dur) { this.gt = Math.min(this.dur, this.gt + dt); this.move(this.gt / this.dur); }
+    if (this.goal && !paused && this.gt < this.dur && performance.now() - (this.touchT || -1e9) > 500) { this.gt = Math.min(this.dur, this.gt + dt); this.move(this.gt / this.dur); }
     this.fade += ((this.fadeTo ?? 1) - this.fade) * (1 - Math.exp(-dt * 1.4));
     const el = Math.max(-1.5, Math.min(1.5, C.el * RAD + this.up)), az = C.az * RAD + this.az, S = base / C.d;
     const R4 = new THREE.Matrix4().makeRotationX(el).multiply(new THREE.Matrix4().makeRotationY(-az)).multiply(new THREE.Matrix4().makeRotationFromQuaternion((C.q || this.fr.gal).clone().invert()));
@@ -235,32 +274,37 @@ export class LocalGroup {
     const off = (p, o) => { const x = p.x - at[0], y = p.y - at[1], z = p.z - at[2]; o.set((e[0] * x + e[4] * y + e[8] * z) * S, (e[1] * x + e[5] * y + e[9] * z) * S, (e[2] * x + e[6] * y + e[10] * z) * S - base); };
 
     // galaxies : agrandies 2,5 fois à l'échelle du Groupe local (sinon, de simples points)
+    const Z = this.info && this.info.d > 15 ? Math.max(C.d, this.info.d) : C.d; // loin de la Terre, même tout près d'une petite galaxie
     const G = 1 + 1.5 * smooth(Math.log(C.d / 130) / Math.log(6)); this.G = G;
     for (const c of this.clouds) {
       const U = c.m.material.uniforms, sc = S * G; off(c.pos, U.uO.value);
       const L = Math.max(0.05, U.uO.value.length()); U.uM.value.copy(R).multiply(c.B).multiplyScalar(sc); U.uS.value = sc; U.uK.value = K; U.uPx.value = px; U.uFade.value = this.fade;
       const min = U.uMin.value = 1.5 * px, p = 2.6 * c.r * sc / L * K, f = Math.min(1, (p / min) ** 2), n = Math.min(c.n, Math.max(60, Math.ceil(c.n * Math.max(f, 0.01))));
       // de loin, moins de points mais plus lumineux : même éclat total. De l'intérieur (près du Soleil), voile plus discret
-      c.m.geometry.setDrawRange(0, n); U.uA.value = c.a * (c.n / n) * (c.name === 'MW' ? 0.6 + 0.4 * smooth(Math.log(C.d / 0.5) / Math.log(40)) : 1);
+      c.m.geometry.setDrawRange(0, n); // vue par la tranche, une galaxie empile ses étoiles : on l'assombrit pour garder ses détails
+      const tilt = c.name.length < 4 && c.name !== 'MW' || (c.name === 'MW' && Z > 20) ? 0.12 + 0.88 * Math.abs(c.ny.clone().applyMatrix3(R).dot(U.uO.value) / L) : 1;
+      U.uA.value = c.a * (c.n / n) * tilt * (c.name === 'MW' ? 0.6 + 0.4 * smooth(Math.log(Z / 0.5) / Math.log(40)) : 1);
     }
     { const U = this.stars.material.uniforms; off({ x: 0, y: 0, z: 0 }, U.uO.value); U.uM.value.copy(R).multiplyScalar(S * PC); U.uS.value = S * PC; U.uPx.value = px; U.uFade.value = this.fade; this.stars.visible = C.d < 6; }
-    { const U = this.back.material.uniforms; U.uM.value.copy(R); U.uPx.value = px; U.uFade.value = this.fade * smooth(Math.log(C.d / 8) / Math.log(12)); this.back.visible = C.d > 8; }
+    { const U = this.back.material.uniforms; U.uM.value.copy(R); U.uPx.value = px; U.uFade.value = this.fade * smooth(Math.log(Z / 8) / Math.log(12)); this.back.visible = Z > 8; }
     const ss = smooth(Math.log(C.d / (4e5 * KM)) / Math.log(40)) * (1 - smooth(Math.log(C.d / (150 * AU)) / Math.log(20)));
     for (const q of this.planets) { q.line.visible = ss > 0.01; if (!q.line.visible) continue; const U = q.line.material.uniforms; off(this.sun, U.uO.value); U.uM.value.copy(R).multiplyScalar(S * AU); U.uA.value = 0.42 * ss * this.fade; }
 
     // points et noms ; un nom qui en toucherait un autre, plus important, est masqué
     const P = this.dots.geometry.attributes, order = this.order || (this.order = this.marks.map((_, i) => i).sort((a, b) => (this.marks[b].big || 0) - (this.marks[a].big || 0))), used = [];
     this.dots.material.uniforms.uPx.value = px; this.dots.material.uniforms.uFade.value = this.fade;
-    const lead = MAIN.MW.pos;
+    const lead = MAIN.MW.pos, eD = world({ x: 0, y: 0, z: 0 }), eR = Math.min(6371 * KM * S, eD * 0.999), eW = w.clone().normalize();
     for (const i of order) {
       const m = this.marks[i];
       let p = m.p; if (m.t === 'Soleil' && G > 1) p = lead.clone().addScaledVector(lead, -G); // (dans la Voie lactée agrandie)
       const L = world(p); w.toArray(P.position.array, i * 3);
-      const ok = C.d > m.lo && C.d < m.hi, near = Math.min(1, Math.max(0, (L - 0.3) / 0.4)), wide = m.s > 0 && ok;
+      const here = m === this.visit, ok = here || (C.d > m.lo && C.d < m.hi) || (m.big === 1 && Z > 30), near = Math.min(1, Math.max(0, (L - 0.3) / 0.4)), wide = m.s > 0 && ok;
       const inG = m.lo >= 20; // galaxie : le point s'efface quand on la voit en détail
-      P.aS.array[i] = wide ? m.s * near * (inG ? Math.min(1, L / (base * 0.35)) : 1) : 0;
+      P.aS.array[i] = wide && !(here && C.d < m.r0 * 12) ? m.s * near * (inG ? Math.min(1, L / (base * 0.35)) : 1) : 0;
+      if (here && m.g) w.y -= m.r0 * 0.9 * S;
       if (m.r) w.y -= m.r * 0.75 * S * G * (w.z < 0 ? Math.min(1, FAR / L) : 0); // (nom d'une galaxie : sous son disque)
       let show = ok && near > 0.4 && w.z < -0.05 && !(m.quiet && C.d > 260 && L > base * 0.5);
+      if (show && eR > 0 && L > eD && w.x * eW.x + w.y * eW.y + w.z * eW.z > w.length() * Math.sqrt(eD * eD - eR * eR)) show = false; // derrière la Terre
       if (show) {
         const x = (w.x / -w.z) * K / px, y = (w.y / -w.z) * K / px, W = m.t.length * 8.5 + 14;
         if (used.some((u) => x < u[0] + u[2] && u[0] < x + W && Math.abs(y - u[1]) < 17)) show = false; else used.push([x, y, W]);

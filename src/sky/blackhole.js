@@ -169,7 +169,7 @@ export class BlackHole {
 
   // comme un vaisseau (sky/ship.js) ; le ciel ordinaire n'est pas dessiné pendant cette scène
   at() { return { observerEqj: { x: 1, y: 0, z: 0 }, toWorld: (v) => new THREE.Vector3(v.x, v.z, -v.y) }; }
-  turn(az, up) { this.az -= az; this.up = Math.max(-1.5, Math.min(1.5, this.up + up)); }
+  turn(az, up) { this.az += az; this.up = Math.max(-1.5, Math.min(1.5, this.up + up)); }
   // trajet de la caméra jusqu'à d (UA), hauteur el et azimut az (degrés), en dur secondes
   go(goal, dur, cut) { this.from = cut ? { ...cut } : { ...this.cam }; this.goal = goal; this.gt = 0; this.dur = dur; this.fadeTo = 1; }
 

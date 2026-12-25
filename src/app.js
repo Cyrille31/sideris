@@ -592,6 +592,8 @@ export class App {
     this.skyCam.updateMatrixWorld();
     rc.setFromCamera(ndc, this.skyCam);
     const td = rc.ray.direction.clone().normalize();
+    // voyage intergalactique : toucher une galaxie pour s'en approcher
+    if (this.holeOn() && this.ship.pick) { const m = this.ship.pick(this.skyCam, x, y); if (m) this.tours.visitGalaxy(m); return; }
     let o = this.holeOn() || this.skyHidden(td) ? null : this.labelAt(x, y) || this.pickHover(td, 4);
     if (o && this.skyHidden(o.dir())) o = null;
     // clic : sélection (caractéristiques affichées) ; double-clic : verrouillage (la vue suit l'objet)

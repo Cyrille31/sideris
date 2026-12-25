@@ -186,6 +186,7 @@ export const TOURS = [
       { cam: { at: 'vl', d: 125, el: 14, az: 110 }, dur: 16, speed: 1, text: 'Vue presque par la tranche, la Galaxie est mince comme une crêpe. De petites galaxies l\'accompagnent. Les plus belles sont les deux Nuages de Magellan, visibles à l\'œil nu depuis l\'hémisphère sud, à cent soixante mille et deux cent mille années-lumière.' },
       { cam: { at: 'groupe', d: 1150, el: 24, az: 180 }, dur: 17, speed: 1, text: 'Prenons beaucoup de recul. Voici l\'amas local, que les astronomes appellent le Groupe local. Deux grandes galaxies le dominent : la nôtre, et celle d\'Andromède, à deux millions et demi d\'années-lumière. À cette échelle, les galaxies seraient minuscules : elles sont grossies ici deux fois et demie.' },
       { cam: { at: 'groupe', d: 1250, el: 12, az: 360 }, dur: 30, speed: 1, text: 'Faisons le tour. Le Groupe local compte plus de quatre-vingts galaxies connues, presque toutes naines. Les unes entourent la Voie lactée, d\'autres entourent Andromède, et quelques-unes, comme la galaxie du Toucan ou celle du Verseau, voyagent seules. Tout ce petit monde est tenu ensemble par la gravité.' },
+      { cam: { at: 'barnard', d: 4.4, el: 38, az: 395 }, visit: 'Galaxie de Barnard (NGC 6822)', dur: 15, speed: 1, text: 'Tous ces petits points sont bien des galaxies naines. Beaucoup portent le nom de la constellation où on les voit depuis la Terre : le Dragon, le Sculpteur, le Toucan. Approchons-nous de l\'une d\'elles, la galaxie de Barnard, à un million et demi d\'années-lumière. Pas de spirale : un nuage d\'étoiles sans forme, avec des taches roses où de nouvelles étoiles s\'allument. Vous pouvez aussi toucher une autre galaxie pour aller la voir.' },
       { cam: { at: 'm31', d: 66, face: 'M31', tilt: 38, near: 1 }, dur: 17, speed: 1, text: 'Approchons-nous d\'Andromède. Elle est plus grande que notre Galaxie. Elle avance vers nous, à cent dix kilomètres par seconde. On a longtemps cru la collision certaine. Des calculs de 2025 lui donnent environ une chance sur deux, dans les dix milliards d\'années à venir.' },
       { cam: { at: 'm33', d: 25, face: 'M33', tilt: 25, near: 1 }, dur: 15, speed: 1, text: 'Tout près d\'elle, la galaxie du Triangle, la troisième du groupe. Elle est bien plus petite, avec des bras en désordre, pleins de jeunes étoiles bleues et de nuages roses où naissent d\'autres étoiles.' },
       { cam: { at: 'vl', d: 46, el: 38, az: 200, near: 1 }, dur: 17, speed: 1, text: 'Rentrons. Derrière nous, d\'autres groupes et d\'autres amas continuent, par milliards de galaxies. Devant, une spirale qui ressemble aux autres, mais c\'est la nôtre.' },
@@ -380,8 +381,10 @@ export class Tours {
     setState(set);
     if (tour.ship) { if (!tour.voyage) app.simTime = Date.parse(tour.steps[0].time); app.setShip(this.ship); if (state.stereo || state.sensors2d) app.head.alignYawTo(0); }
     app.lockZoom0 = null;
+    // centre de la Galaxie : début juillet, quand le Sagittaire est opposé au Soleil (en décembre, le Soleil est devant)
+    if (tour.id === 'trounoir') app.simTime = Date.UTC(new Date(app.simTime).getUTCFullYear(), 6, 1, 12) - state.lon / 15 * 3600e3;
     // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
-    if ((!tour.timed || tour.night) && state.mode !== 'moon' && app.sky && app.sky.sunWorld && Math.asin(Math.max(-1, Math.min(1, app.sky.sunWorld.y))) * 180 / Math.PI > -12) {
+    if ((!tour.timed || tour.night) && state.mode !== 'moon' && this.sunAlt(app.simTime) > -12) {
       const msg = app.goTime('night');
       if (app.timeAnim) { app.simTime = app.timeAnim.to; app.timeAnim = null; }
       this.nightMsg = msg;
@@ -401,6 +404,12 @@ export class Tours {
       app.cultures.show(tour.cultures, tour.steps.filter((x) => x.k === 'cul').map((x) => x.t)).then(() => { if (this.tour === tour) this.go(0); }).catch(() => { if (this.tour === tour) this.go(0); });
     } else this.go(0);
     return true;
+  }
+
+  // hauteur du Soleil calculée pour l'instant voulu (celle du ciel affiché peut dater d'une balade précédente)
+  sunAlt(t) {
+    const T = A.MakeTime(new Date(t)), o = new A.Observer(state.lat, state.lon, 0), e = A.Equator('Sun', T, o, true, true);
+    return A.Horizon(T, o, e.ra, e.dec, null).altitude;
   }
 
   go(i) {
@@ -671,10 +680,17 @@ export class Tours {
     // écran en hauteur : on se tient un peu plus loin, pour voir toute la largeur
     const k = !state.stereo && window.innerHeight > window.innerWidth ? 1.35 : 1, cam = { ...step.cam, d: step.cam.d * (k > 1 && step.cam.at === 'groupe' ? 1.55 : state.stereo && this.tour.cosmos && (step.cam.at === 'groupe' || step.cam.d > 100) ? 0.68 : k) };
     H.go(cam, step.dur, step.cut && first ? { ...step.cut, d: step.cut.d * k } : this.tour.cosmos ? (first ? { ...cam, d: cam.d * 3 } : null) : step.cut || (first ? { d: cam.d * 6, el: cam.el, az: cam.az } : null));
+    if (step.visit) H.visit = H.marks.find((m) => m.t === step.visit);
     if (step.date) app.simTime = Date.parse(step.date);
     else if (first && !this.tour.cosmos) app.simTime = Date.parse('2010-01-01T00:00:00Z');
     this.end = step.until ? Date.parse(step.until) : null; this.holeStep = step;
     setState({ timeSpeed: step.speed, paused: false });
+  }
+
+  visitGalaxy(m) {
+    this.hush(); this.setPlaying(false); this.paused = true; setState({ paused: false });
+    this.hole.approach(m, !state.stereo && window.innerHeight > window.innerWidth ? 1.35 : 1);
+    this.app.showToast(`${m.t} : on s'approche. ⏯ pour reprendre la balade`, 3500);
   }
 
   // 2D : le trou noir est placé à côté du panneau de texte
