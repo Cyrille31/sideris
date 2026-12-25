@@ -52,7 +52,7 @@ export function buildStation() {
     earthScreen: new THREE.MeshBasicMaterial({ map: earthTexture() }),
     plotScreen: new THREE.MeshBasicMaterial({ map: plotTexture() }),
     codeScreen: new THREE.MeshBasicMaterial({ map: codeTexture() }),
-    sign: new THREE.MeshStandardMaterial({ map: signTexture('BASE ASTROLUNE', '#1d3b78'), roughness: 0.6 }),
+    sign: new THREE.MeshStandardMaterial({ map: signTexture('BASE SIDERIS', '#1d3b78'), roughness: 0.6 }),
     signLock: new THREE.MeshStandardMaterial({ map: signTexture('SAS — AIRLOCK', '#8a1c1c'), roughness: 0.6 }),
     poster: new THREE.MeshStandardMaterial({ map: posterTexture(), roughness: 0.8 }),
     flag: new THREE.MeshStandardMaterial({ map: flagTexture(), side: THREE.DoubleSide, roughness: 0.8 }),

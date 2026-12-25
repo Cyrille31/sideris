@@ -420,7 +420,7 @@ export class App {
           let tried = 0; try { tried = +sessionStorage.getItem('sideris.moonReload') || 0; } catch (e2) { /* stockage indisponible */ }
           if (navigator.onLine !== false && Date.now() - tried > 60e3) {
             try { sessionStorage.setItem('sideris.moonReload', Date.now()); } catch (e2) { /* idem */ }
-            this.showToast('Nouvelle version d’Astrolune : la page se recharge pour afficher la Lune…', 4000);
+            this.showToast('Nouvelle version de Sideris : la page se recharge pour afficher la Lune…', 4000);
             setTimeout(() => { const u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u); }, 1200);
             return;
           }

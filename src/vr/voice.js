@@ -178,7 +178,7 @@ class Classifier {
 
 // « Sideris » en tête de phrase (et ses transcriptions approchées : « Sidéris », « si Deris », « c'est d'iris »…) :
 // renvoie la suite de la phrase (chaîne vide si « Sideris » seul), ou null s'il n'y est pas
-// (« Astrolune », le nom de l'application, est compris aussi)
+// (« Astrolune », nom porté par la version 1.40, est compris aussi)
 const WAKE = /^\s*(?:(?:ok|okay|dis|hey|he|eh|alors)[\s,]+)?(?:s[iy]d[eé]?ri[sx]{1,2}e?|s[iy]d[eé]?rice|s[iy]d[eé]?ri|si d[eé]ri[sx]e?|s[iy]d? [eé]ri[sx]e?|[cs]id[eé]ri[sx]e?|c(?:'| )?est d(?:'| )?iris|c(?:'| )?est des? ris|si d(?:'| )?iris|s[iy]d iris|syd[eé]ris|(?:l'|d')?[cg]?[ao]u?s?tr[oa]u?s?[\s-]*(?:l(?:'| )?une?s?|loune?s?)|as trop (?:de )?lunes?|astres? (?:de |aux? |et )?(?:la )?lunes?|astrale? ?une)\b[\s,.!?:;-]*/;
 function stripWake(raw) {
   // même longueur que l'original (accents retirés lettre par lettre) pour couper la phrase d'origine au bon endroit

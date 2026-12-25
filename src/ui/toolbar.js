@@ -592,15 +592,15 @@ export class Toolbar {
       const d = new Date(sc.simTime);
       p.append(h('div', { class: 'row scenRow' },
         h('button', { class: 'scenName', onclick: () => { applyScenario(app, sc); this.close(); this.toast(`Scénario « ${n} »`); } }, `▶ ${n}`, h('small', {}, ` ${fmtDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`)),
-        h('button', { title: 'Exporter en fichier', onclick: async () => { const r = await exportScenario(sc); if (r === 'download') this.toast('Fichier enregistré dans Téléchargements : déplacez-le dans Documents/Astrolune si vous voulez l\'y ranger', 6000); else if (r === 'saved') this.toast('Fichier enregistré'); } }, '📤'),
+        h('button', { title: 'Exporter en fichier', onclick: async () => { const r = await exportScenario(sc); if (r === 'download') this.toast('Fichier enregistré dans Téléchargements : déplacez-le dans Documents/sideris si vous voulez l\'y ranger', 6000); else if (r === 'saved') this.toast('Fichier enregistré'); } }, '📤'),
         h('button', { title: 'Supprimer', onclick: () => { if (confirm(`Supprimer le scénario « ${n} » ?`)) { deleteScenario(n); this.refresh(); } } }, '🗑')));
     }
     const file = h('input', { type: 'file', accept: '.json,application/json', multiple: true, style: 'display:none', onchange: async (e) => {
       const k = await importScenarios([...e.target.files]);
-      this.toast(k ? `${k} scénario(s) importé(s)` : 'Aucun scénario Astrolune dans ce fichier');
+      this.toast(k ? `${k} scénario(s) importé(s)` : 'Aucun scénario Sideris dans ce fichier');
       this.refresh();
     } });
-    p.append(file, h('div', { class: 'row wrap' }, h('button', { onclick: () => file.click() }, '📥 Importer un fichier (ex. Documents/Astrolune)')));
+    p.append(file, h('div', { class: 'row wrap' }, h('button', { onclick: () => file.click() }, '📥 Importer un fichier (ex. Documents/sideris)')));
   }
 
   render_mode(p) {
@@ -611,7 +611,7 @@ export class Toolbar {
       h('button', { onclick: () => this.toggle('scen') }, '📁 Scénarios'),
       h('button', { onclick: () => this.toggle('tours') }, '✨ Balades sidérales'),
       ...(isStandalone() ? [] : [h('button', { onclick: () => installApp((m) => this.toast(m)) }, '📲 Installer l\'application')]),
-      h('button', { onclick: () => { this.close(true); this.onQuit && this.onQuit(); } }, '⏻ Quitter Astrolune')));
+      h('button', { onclick: () => { this.close(true); this.onQuit && this.onQuit(); } }, '⏻ Quitter Sideris')));
     const radio = (val, label) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'tbSens', checked: state.sensors2d === val, onchange: () => setState({ sensors2d: val }) }), ' ' + label);
     p.append(radio(false, 'Manuel : souris ou doigts (glisser, molette / pincer pour zoomer)'), radio(true, 'Capteurs : la vue suit les mouvements du téléphone'));
     p.append(h('div', { class: 'row wrap' },

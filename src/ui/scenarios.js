@@ -1,6 +1,6 @@
 // Scénarios : l'environnement (réglages, date, vitesse du temps, direction de la vue, zoom) enregistré
 // sous un nom, pour y revenir plus tard. Ils sont gardés dans l'appareil, et peuvent être exportés en
-// fichier (.json) puis réimportés, par exemple depuis Documents/Astrolune.
+// fichier (.json) puis réimportés, par exemple depuis Documents/sideris.
 import { state, setState } from '../state.js';
 
 const KEY = 'sideris.scenarios';
@@ -17,7 +17,7 @@ export function captureScenario(app, name) {
   for (const [k, v] of Object.entries(state)) if (!SECRET.test(k) && typeof v !== 'function') st[k] = v;
   const m = app.head && app.head.mouse;
   return {
-    app: 'astrolune', v: 1, name, saved: new Date().toISOString(),
+    app: 'sideris', v: 1, name, saved: new Date().toISOString(),
     state: st, simTime: app.simTime,
     view: { yaw: m ? m.yaw : 0, pitch: m ? m.pitch : 0, zoom: app.manualZoom },
   };
@@ -50,10 +50,10 @@ export function applyScenario(app, sc) {
 // export : fichier téléchargé (Android : dossier Téléchargements) ; sur ordinateur, choix du dossier
 export async function exportScenario(sc) {
   const txt = JSON.stringify(sc, null, 1);
-  const fname = `astrolune-${sc.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '_') || 'scenario'}.json`;
+  const fname = `sideris-${sc.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '_') || 'scenario'}.json`;
   if (window.showSaveFilePicker) {
     try {
-      const h = await window.showSaveFilePicker({ suggestedName: fname, startIn: 'documents', types: [{ description: 'Scénario Astrolune', accept: { 'application/json': ['.json'] } }] });
+      const h = await window.showSaveFilePicker({ suggestedName: fname, startIn: 'documents', types: [{ description: 'Scénario Sideris', accept: { 'application/json': ['.json'] } }] });
       const w = await h.createWritable(); await w.write(txt); await w.close();
       return 'saved';
     } catch (e) { if (e && e.name === 'AbortError') return 'abort'; }
@@ -66,7 +66,7 @@ export async function exportScenario(sc) {
   return 'download';
 }
 
-// import : un ou plusieurs fichiers choisis (par exemple dans Documents/Astrolune)
+// import : un ou plusieurs fichiers choisis (par exemple dans Documents/sideris)
 export async function importScenarios(files) {
   const all = listScenarios();
   let n = 0;
