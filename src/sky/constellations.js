@@ -51,6 +51,9 @@ export class Constellations {
     const a = this.art.geometry.attributes.aOn; this.artOwn.forEach((k, i) => a.setX(i, A[k])); a.needsUpdate = true;
   }
 
+  // lignes d'une seule constellation (-1 : toutes)
+  only(i) { const c = this.lineGeo.attributes.color; this.lineOwn.forEach((k, j) => { const v = i < 0 || k === i ? 1 : 0; c.setXYZ(j, v, v, v); }); c.needsUpdate = true; }
+
   updateLines() {
     // on raccourcit légèrement chaque segment pour ne pas toucher les étoiles
     const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();

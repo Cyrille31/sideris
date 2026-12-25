@@ -509,6 +509,13 @@ export class App {
   // fondu de 2 secondes pour les éléments qu'on affiche ou masque
   updateFades(dt) {
     const F = this.fades;
+    // constellation demandée alors que lignes et dessins sont décochés : ses lignes seules
+    if (this.cons.lineGeo && this.cons.art && !(this.tours && this.tours.tour && this.tours.tour.guide)) {
+      const o = this.wanted(), want = o && o.kind === 'const' && !o.culture && !state.constLines && !state.constArt ? this.cons.data.findIndex((c) => c.fr === o.name) : -1;
+      this.fadeTarget.constLines = state.constLines || want >= 0;
+      if (want >= 0 && this.consOnly !== want) { this.consOnly = want; F.constLines = 0; this.cons.only(want); }
+      else if (want < 0 && this.consOnly >= 0 && (state.constLines || F.constLines <= 0)) { this.consOnly = -1; this.cons.only(-1); }
+    }
     for (const k in this.fadeTarget) F[k] = THREE.MathUtils.clamp(F[k] + (this.fadeTarget[k] ? 1 : -1) * dt / 2, 0, 1);
     const ease = (x) => x * x * (3 - 2 * x);
     const setGroup = (obj, f) => {
@@ -526,7 +533,7 @@ export class App {
     lu[0] = ease(F.starNames); lu[1] = ease(F.constNames) * zc; lu[2] = lu[3] = ease(F.dsoNames);
     const d = ease(F.dso);
     this.dso.uniforms.uKindOn.value = [d, d, d];
-    this.dso.mesh.visible = d > 0;
+    this.dso.mesh.visible = d > 0 || this.dso.uniforms.uHi.value > 0;
   }
 
   resize() {
@@ -922,8 +929,10 @@ export class App {
   }
   heldObject() { return this.holdObj || this.track || (this.fly && this.fly.lockAfter ? this.fly.target : null) || null; }
   // objet verrouillé : forcément visible (étoile trop faible, type d'objet masqué) et très lumineux (photo, dessin)
+  // (objet cherché, verrouillé ou zoomé : montré même si sa catégorie est décochée dans Affichage, lui seul, et le temps de l'opération)
+  wanted() { return (state.mode === 'earth' || state.mode === 'moon') && !this.holeOn() ? this.heldObject() || this.target || null : null; }
   updateSpot() {
-    const o = state.mode === 'earth' || state.mode === 'moon' ? this.heldObject() : null;
+    const o = this.wanted();
     const d = o && o.dir && o.dir();
     const ds = o && (o.kind === 'dso' || o.kind === 'photo');
     this.spot.visible = !!(d && o.kind === 'star');
@@ -933,9 +942,10 @@ export class App {
     const U = this.dso.uniforms;
     U.uHi.value = local ? 1 : 0;
     if (local) U.uHiDir.value.copy(local);
+    const mine = this.wantPhoto = local ? (t) => (o.kind === 'photo' ? t.n === o.name : t.center.angleTo(local) < t.radius * 1.05 + 0.002) : null;
     if (this.photos) for (const t of this.photos.tiles) {
       if (!t.mesh) continue;
-      t.mesh.material.uniforms.uHi.value = local && (o.kind === 'photo' ? t.n === o.name : t.center.angleTo(local) < t.radius * 1.05 + 0.002) ? 1 : 0;
+      t.mesh.material.uniforms.uHi.value = mine && mine(t) ? 1 : 0;
     }
   }
   // états affichés sous les cases Satellites et Avions
@@ -1245,12 +1255,12 @@ export class App {
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.syncRelief();
-    this.bodies.update(this.sky, this.celestial, { still, depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
+    this.bodies.update(this.sky, this.celestial, { still, depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, planetOnly: (() => { const o = this.wanted(); return o && o.kind === 'body' ? MOON_OF[o.key] || o.key : null; })(), realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
     if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
-      this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso });
+      this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso, only: this.wantPhoto });
       this.photoClock = (this.photoClock || 0) + dt;
       if (this.photoClock > 0.25) {
         this.photoClock = 0;

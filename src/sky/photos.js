@@ -111,13 +111,14 @@ export class Photos {
   }
 
   // viewDirLocal : direction de la vue dans le repère céleste local ; fovRad, viewportH : pour la taille à l'écran
-  update(dt, { viewDirLocal, fovRad, viewportH, on }) {
+  update(dt, { viewDirLocal, fovRad, viewportH, on: onAll, only }) {
     this.clock += dt;
     const pxPerRad = viewportH / fovRad;
     const visLimit = fovRad * 0.9;
     const now = performance.now();
     for (const t of this.tiles) {
       let want = 0;
+      const on = onAll < 1 && only && only(t) ? 1 : onAll; // photo de l'objet demandé, même si les photos sont décochées
       if (on > 0) {
         const sizePx = t.radius * 2 * pxPerRad;
         const off = t.center.angleTo(viewDirLocal) - t.radius;
