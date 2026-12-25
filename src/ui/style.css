@@ -87,6 +87,9 @@ button.primary:disabled { opacity: 0.6; }
 #tbPanel.atBottom { position: absolute; left: 0; bottom: 0; z-index: 2; background: rgba(8,14,30,0.86); padding: 8px 10px; }
 #tbPanel.atBottom .row { margin: 6px 0; }
 #tbPanel.atBottom .tbClose { top: 6px; right: 6px; }
+@media (hover: hover) and (pointer: fine) {
+  #tbPanel.fromMenu { position: fixed; top: calc(52px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); max-height: calc(100vh - 165px); }
+}
 .tbDateRow { position: relative; padding-right: 40px; }
 .tbDateRow .big { margin: 2px 0 4px !important; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,0.35); text-underline-offset: 4px; }
 .tbDateBox.hidden { display: none; }

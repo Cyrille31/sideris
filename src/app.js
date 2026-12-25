@@ -1112,7 +1112,8 @@ export class App {
     // au-delà d'un jour par seconde, le ciel est figé par rapport aux étoiles lointaines :
     // seuls le Soleil, la Lune et les planètes se déplacent
     // (sauf sur la Lune : la Terre doit y rester à sa place dans le ciel, ce sont les étoiles qui tournent)
-    const fast = !this.ship && !moonMode && !state.paused && Math.abs(state.timeSpeed) >= 86400;
+    // (balade des planètes : figé aussi à une heure par seconde)
+    const fast = !this.ship && !moonMode && ((this.tours && this.tours.frozen) || (!state.paused && Math.abs(state.timeSpeed) >= 86400));
     if (fast && !this.frameLock) this.frameLock = { toWorld: this.sky.toWorldFn, mode: state.mode };
     if ((!fast || (this.frameLock && this.frameLock.mode !== state.mode)) && this.frameLock) this.frameLock = null;
     // mouvement propre des étoiles : visible sur des siècles (les dessins des constellations restent fixes)

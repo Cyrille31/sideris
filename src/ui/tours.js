@@ -67,18 +67,19 @@ export const TOURS = [
     ],
   },
   {
-    id: 'planetes', title: 'Les planètes du système solaire', icon: '🪐', show: { ecliptic: true, planets: true },
+    id: 'planetes', title: 'Les planètes du système solaire', icon: '🪐', dated: true, show: { ecliptic: true, planets: true, iss: false, satellites: false, starlink: false, aircraft: false },
     sub: 'La Lune, Mercure, Vénus, Mars, Jupiter et ses lunes, Saturne, Uranus, Neptune',
     steps: [
-      { t: 'Lune', k: 'body', text: 'Commençons par la Lune, à 384 000 kilomètres. Elle tourne sur elle-même dans le même temps qu\'elle fait le tour de la Terre, 27 jours et un tiers : elle nous montre donc toujours la même face. Ses phases viennent de la part de sa moitié éclairée par le Soleil que nous voyons depuis la Terre.' },
-      { t: 'Mercure', k: 'body', text: 'Mercure, la plus proche du Soleil, en fait le tour en 88 jours. Dans notre ciel, elle ne s\'en éloigne jamais beaucoup : on ne la voit que bas sur l\'horizon, juste après le coucher du Soleil ou juste avant son lever. Les Romains lui ont donné le nom du messager des dieux, rapide comme elle.' },
-      { t: 'Vénus', k: 'body', text: 'Vénus est l\'astre le plus brillant après le Soleil et la Lune : c\'est l\'« étoile du berger », visible le soir ou le matin. Ses épais nuages renvoient la lumière du Soleil et emprisonnent sa chaleur : 465 degrés au sol, plus que sur Mercure. Elle porte le nom de la déesse romaine de l\'amour.' },
-      { t: 'Mars', k: 'body', text: 'Mars, la planète rouge, doit sa couleur à la rouille de ses poussières, de l\'oxyde de fer. Elle abrite Olympus Mons, le plus grand volcan connu du système solaire, haut d\'environ 22 kilomètres. Sa couleur de sang lui a valu le nom du dieu de la guerre, et ses deux petites lunes s\'appellent Phobos et Deimos : la peur et la terreur.' },
-      { t: 'Système Jupiter', k: 'body', text: 'Jupiter, la géante, pèse plus de deux fois toutes les autres planètes réunies. Les points qui l\'accompagnent sont ses quatre grandes lunes, découvertes par Galilée en 1610 : Io, Europe, Ganymède et Callisto. Les voir tourner autour d\'une autre planète a montré que tout ne tourne pas autour de la Terre.' },
-      { t: 'Jupiter', k: 'body', text: 'De plus près, on voit ses bandes de nuages et la Grande Tache rouge, une tempête plus large que la Terre, observée depuis près de deux siècles. Jupiter tourne sur elle-même en moins de dix heures, la journée la plus courte du système solaire.' },
-      { t: 'Saturne', k: 'body', text: 'Saturne et ses anneaux, faits de milliards de morceaux de glace, de la taille d\'un grain de poussière à celle d\'une maison. Ils s\'étendent sur plus de 270 000 kilomètres mais ne font souvent que quelques dizaines de mètres d\'épaisseur. Saturne est si peu dense qu\'elle flotterait sur l\'eau.' },
-      { t: 'Uranus', k: 'body', text: 'Uranus fut la première planète découverte au télescope, par William Herschel en 1781 : les Anciens ne la connaissaient pas. Elle tourne couchée sur le côté, son axe presque dans le plan de son orbite, peut-être à la suite d\'une collision géante dans sa jeunesse.' },
-      { t: 'Neptune', k: 'body', text: 'Neptune, à 4,5 milliards de kilomètres, a été trouvée par le calcul avant d\'être vue. En 1846, le Français Urbain Le Verrier calcula sa position d\'après les perturbations de l\'orbite d\'Uranus ; l\'Allemand Johann Galle la trouva le soir même où il reçut sa lettre. On y mesure les vents les plus rapides du système solaire.' },
+      { t: 'Lune', k: 'body', best: 'Moon', text: 'Commençons par la Lune, à 384 000 kilomètres. Elle tourne sur elle-même dans le même temps qu\'elle fait le tour de la Terre, 27 jours et un tiers : elle nous montre donc toujours la même face. Ses phases viennent de la part de sa moitié éclairée par le Soleil que nous voyons depuis la Terre.' },
+      { t: 'Mercure', k: 'body', best: 'Mercury', text: 'Mercure, la plus proche du Soleil, en fait le tour en 88 jours. Dans notre ciel, elle ne s\'en éloigne jamais beaucoup : on ne la voit que bas sur l\'horizon, juste après le coucher du Soleil ou juste avant son lever. Les Romains lui ont donné le nom du messager des dieux, rapide comme elle. Au télescope, elle montre des phases, comme la Lune.' },
+      { t: 'Vénus', k: 'body', best: 'Venus', text: 'Vénus est l\'astre le plus brillant après le Soleil et la Lune : c\'est l\'« étoile du berger », visible le soir ou le matin. Ses épais nuages renvoient la lumière du Soleil et emprisonnent sa chaleur : 465 degrés au sol, plus que sur Mercure. Elle porte le nom de la déesse romaine de l\'amour. Au télescope, on la voit en quartier ou en croissant : ces phases, observées par Galilée, ont montré qu\'elle tourne autour du Soleil.' },
+      { t: 'Mars', k: 'body', best: 'Mars', text: 'Mars, la planète rouge, doit sa couleur à la rouille de ses poussières, de l\'oxyde de fer. Elle abrite Olympus Mons, le plus grand volcan connu du système solaire, haut d\'environ 22 kilomètres. Sa couleur de sang lui a valu le nom du dieu de la guerre, et ses deux petites lunes s\'appellent Phobos et Deimos : la peur et la terreur.' },
+      { t: 'Système Jupiter', k: 'body', best: 'Jupiter', speed: 3600, rad: 10, wait: 12, text: 'Jupiter, la géante, pèse plus de deux fois toutes les autres planètes réunies. Galilée découvrit ses quatre grandes lunes en 1610 : Io, Europe, Ganymède et Callisto. Tout ne tourne donc pas autour de la Terre ! Le temps passe ici à une heure par seconde : Io, la plus proche, fait un tour en 42 secondes.' },
+      { t: 'Jupiter', k: 'body', best: 'Jupiter', speed: 3600, follow: true, wait: 10, text: 'De plus près, on voit ses bandes de nuages et la Grande Tache rouge, une tempête plus large que la Terre, observée depuis près de deux siècles. Jupiter tourne sur elle-même en moins de dix heures, la journée la plus courte du système solaire : à une heure par seconde, la tache repasse devant nous toutes les dix secondes.' },
+      { t: 'Saturne', k: 'body', best: 'Saturn', text: 'Saturne et ses anneaux, faits de milliards de morceaux de glace, de la taille d\'un grain de poussière à celle d\'une maison. Ils s\'étendent sur plus de 270 000 kilomètres mais ne font souvent que quelques dizaines de mètres d\'épaisseur. Saturne est si peu dense qu\'elle flotterait sur l\'eau.' },
+      { t: 'Saturne', k: 'body', best: 'Saturn', speed: 3600, rad: 9.5, radP: 6.8, follow: true, wait: 14, text: 'Reculons un peu, et accélérons le temps à une heure par seconde pour voir le ballet de ses lunes. Au plus près des anneaux, Mimas fait un tour en 23 secondes et Encelade en 33. Puis viennent Téthys, Dioné et Rhéa, de plus en plus lentes. Titan, la plus grosse, passe bien plus loin : il lui faut seize jours pour un tour.' },
+      { t: 'Uranus', k: 'body', best: 'Uranus', text: 'Uranus fut la première planète découverte au télescope, par William Herschel en 1781 : les Anciens ne la connaissaient pas. Elle tourne couchée sur le côté, son axe presque dans le plan de son orbite, peut-être à la suite d\'une collision géante dans sa jeunesse.' },
+      { t: 'Neptune', k: 'body', best: 'Neptune', text: 'Neptune, à 4,5 milliards de kilomètres, a été trouvée par le calcul avant d\'être vue. En 1846, le Français Urbain Le Verrier calcula sa position d\'après les perturbations de l\'orbite d\'Uranus ; l\'Allemand Johann Galle la trouva le soir même où il reçut sa lettre. On y mesure les vents les plus rapides du système solaire.' },
     ],
   },
   {
@@ -355,7 +356,8 @@ export class Tours {
     if (!tour) return false;
     if (this.tour) this.stop(true);
     const app = this.app;
-    if (tour.timed) {
+    this.frozen = false;
+    if (tour.timed || tour.dated) {
       // balade à horaire : on part de la Terre ; date, vitesse, lieu et vue sont rétablis à la fin
       if (state.mode === 'moon') { app.switchMode('earth').then(() => { this.start(id); if (this.keep) this.keep.moon = true; }); return true; }
       if (tour.voyage) this.ship = new Voyage(app.simTime);
@@ -376,7 +378,7 @@ export class Tours {
     const west = !tour.cultures;
     const set = { constLines: west, constNames: west, constArt: west, ...(tour.place || {}), ...(tour.show || {}), ...(tour.guide ? { bortle: Math.min(state.bortle, 4), ...(state.lat < 30 || state.lat > 60 ? { lat: 43.6045, lon: 1.444, placeName: 'Toulouse' } : {}) } : {}) };
     this.saved = {}; for (const k in set) this.saved[k] = state[k];
-    if (tour.timed) { this.saved.timeSpeed = state.timeSpeed; this.saved.paused = state.paused; }
+    if (tour.timed || tour.dated) { this.saved.timeSpeed = state.timeSpeed; this.saved.paused = state.paused; }
     try { localStorage.setItem('sideris.tourSaved', JSON.stringify(this.saved)); } catch (e) { /* ignore */ } // page fermée en pleine balade
     setState(set);
     if (tour.ship) { if (!tour.voyage) app.simTime = Date.parse(tour.steps[0].time); app.setShip(this.ship); if (state.stereo || state.sensors2d) app.head.alignYawTo(0); }
@@ -384,7 +386,7 @@ export class Tours {
     // centre de la Galaxie : début juillet, quand le Sagittaire est opposé au Soleil (en décembre, le Soleil est devant)
     if (tour.id === 'trounoir') app.simTime = Date.UTC(new Date(app.simTime).getUTCFullYear(), 6, 1, 12) - state.lon / 15 * 3600e3;
     // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
-    if ((!tour.timed || tour.night) && state.mode !== 'moon' && this.sunAlt(app.simTime) > -12) {
+    if ((!tour.timed || tour.night) && !tour.dated && state.mode !== 'moon' && this.sunAlt(app.simTime) > -12) {
       const msg = app.goTime('night');
       if (app.timeAnim) { app.simTime = app.timeAnim.to; app.timeAnim = null; }
       this.nightMsg = msg;
@@ -424,12 +426,22 @@ export class Tours {
     clearTimeout(this.timer);
     let note = '';
     if (tour.timed) this.enter(step);
+    else if (tour.dated) this.setDate(step);
     if (app.cultures) app.cultures.focus(step.k === 'cul' ? app.cultures.get(step.t) : null);
     if (t) {
       app.setTarget && app.setTarget(null);
       const z0 = app.lockZoom0;
-      app.holdObject(t, !step.z);
-      if (step.z) { const z = app.zoomUnit() * step.z / 100 * (state.stereo ? 0.7 : 1); if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z; }
+      app.holdObject(t, !step.z && !step.rad);
+      if (step.z || step.rad) {
+        let z = app.zoomUnit() * step.z / 100 * (state.stereo ? 0.7 : 1);
+        if (step.rad) {
+          // planète et ses lunes proches : le cadre s'étend à « rad » rayons de la planète de chaque côté
+          const asp = state.stereo ? 0.8 : Math.min(1.15, window.innerWidth / Math.max(1, window.innerHeight)), b = app.sky.bodies[step.best];
+          z = Math.min(app.maxZoom(), app.baseFov() * Math.PI / 180 * asp / (2 * ((asp < 1 && step.radP) || step.rad) * b.angRadius));
+        }
+        if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z;
+      }
+      if (tour.dated && !state.stereo && !state.sensors2d) { app.trackGoal = this.goal(); app.trackCenter = true; } // à côté du panneau de texte, ou dessous
       // zoom à retrouver en fin de balade : celui d'avant la première étape
       app.lockZoom0 = z0 ?? this.zoom0;
       const d = t.dir && t.dir();
@@ -444,6 +456,53 @@ export class Tours {
     if (state.stereo && state.tourText !== false && app.showToast) app.showToast(`${tour.icon} ${i + 1}/${tour.steps.length} · ${step.text}`, step.rise ? 18000 : Math.max(9000, step.text.length * 70)); // (lever de Terre : texte effacé avant qu'elle apparaisse)
     this.speak(step.text);
     this.schedule();
+  }
+
+  // balade des planètes : date où l'astre est bien visible, puis vitesse du temps
+  setDate(step) {
+    const app = this.app;
+    app.timeAnim = null;
+    if (!(step.follow && this.dateBody === step.best)) {
+      app.simTime = this.goodDate(step.best); app.frameLock = null;
+      // positions calculées tout de suite : le zoom et la direction en dépendent
+      app.sky.update(new Date(app.simTime), state.mode, app.site());
+    }
+    this.dateBody = step.best;
+    // temps accéléré : le ciel est figé sur les étoiles, sinon l'image tournerait avec la rotation de la Terre
+    this.frozen = (step.speed || 1) > 1;
+    setState({ timeSpeed: step.speed || 1, paused: false });
+  }
+
+  // prochaine date (à partir du début de la balade) où l'astre se voit bien depuis le lieu choisi :
+  // Mercure et Vénus en quartier ou en croissant, au crépuscule ; les autres, hautes dans la nuit noire
+  goodDate(name) {
+    this.dates = this.dates || {};
+    const key = `${name}|${state.lat}|${state.lon}|${Math.round(this.keep.sim / 864e5)}`;
+    if (this.dates[key]) return this.dates[key];
+    const obs = new A.Observer(state.lat, state.lon, 0), DAY = 864e5, inner = name === 'Mercury' || name === 'Venus';
+    const alt = (b, t) => { const T = A.MakeTime(new Date(t)), e = A.Equator(b, T, obs, true, true); return A.Horizon(T, obs, e.ra, e.dec, 'normal').altitude; };
+    const start = Math.floor((this.keep.sim + state.lon / 15 * 36e5) / DAY) * DAY - state.lon / 15 * 36e5 + DAY / 2; // midi solaire
+    let best = null, seen = 0;
+    const want = name === 'Venus' ? 12 : name === 'Mercury' ? 6 : 28;
+    for (let d = 0; d < 800 && seen < 150; d++) {
+      const t = start + d * DAY, T = A.MakeTime(new Date(t)), el = A.AngleFromSun(name, T);
+      let cand = [];
+      if (inner) {
+        const f = A.Illumination(name, T).phase_fraction;
+        if (name === 'Venus' ? f < 0.15 || f > 0.65 || el < 25 : f < 0.25 || f > 0.62 || el < 15) continue;
+        for (const dir of [-1, 1]) { const s = A.SearchAltitude('Sun', obs, dir, T, 1, name === 'Venus' ? -7 : -5); if (s) cand.push(s.date.getTime()); }
+      } else {
+        if (el < 50) continue;
+        if (name === 'Moon') { const f = A.Illumination('Moon', T).phase_fraction; if (f < 0.3 || f > 0.8) continue; }
+        for (let h = 3; h <= 21; h++) if (alt('Sun', t + h * 36e5) < -12) cand.push(t + h * 36e5);
+      }
+      seen++;
+      let top = null;
+      for (const c of cand) { const a = alt(name, c); if (!top || a > top.a) top = { a, t: c }; }
+      if (top && (!best || top.a > best.a)) best = top;
+      if (top && top.a >= want) { best = top; break; }
+    }
+    return (this.dates[key] = best ? best.t : this.keep.sim);
   }
 
   // étape à horaire : date, vitesse, direction de la vue
@@ -693,10 +752,10 @@ export class Tours {
     this.app.showToast(`${m.t} : on s'approche. ⏯ pour reprendre la balade`, 3500);
   }
 
-  // 2D : le trou noir est placé à côté du panneau de texte
+  // 2D : la scène est au centre d'un grand écran ; sur un téléphone, elle est placée à côté du panneau de texte
   aimHole() {
     const app = this.app, m = app.head.mouse, tv = Math.tan(app.baseFov() * Math.PI / 360), port = window.innerHeight > window.innerWidth, on = state.tourText !== false && !state.stereo;
-    m.yaw = on && !port ? Math.atan(0.4 * tv * window.innerWidth / window.innerHeight) : 0; m.pitch = on && port ? Math.atan(0.2 * tv) : 0;
+    m.yaw = on && !port && window.innerWidth < 1000 ? Math.atan(0.4 * tv * window.innerWidth / window.innerHeight) : 0; m.pitch = on && port ? Math.atan(0.2 * tv) : 0;
   }
 
   // instant où la Terre passe l'horizon de la Lune, vue du vaisseau, après t (ms)
@@ -715,6 +774,7 @@ export class Tours {
   // à chaque image : fin de l'étape à horaire, rotation douce de la vue, distances
   tick() {
     const app = this.app;
+    if (this.tour && this.tour.dated) { this.infoDate(); return; }
     if (!this.tour || !this.tour.timed) return;
     const tn = performance.now(), dtr = Math.min(0.1, (tn - (this.tickT || tn)) / 1000); this.tickT = tn;
     if (this.guide) { this.stepGuide(dtr); return; }
@@ -747,6 +807,16 @@ export class Tours {
     }
   }
 
+  // date montrée, partie éclairée de l'astre, vitesse du temps
+  infoDate() {
+    const app = this.app, now = performance.now(), el = this.el && this.el.querySelector('#tourInfo');
+    if (!el || now - (this.infoT || 0) < 250) return;
+    this.infoT = now;
+    const d = new Date(app.simTime), p = (n) => String(n).padStart(2, '0'), b = this.tour.steps[this.i].best;
+    const f = ['Moon', 'Mercury', 'Venus'].includes(b) ? ` · éclairée à ${Math.round(A.Illumination(b, d).phase_fraction * 100)} %` : '';
+    el.textContent = `Vue du ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} à ${p(d.getHours())}:${p(d.getMinutes())}${f}${this.frozen && !state.paused ? ' · 1 heure par seconde' : ''}`;
+  }
+
   infoPairs() {
     const app = this.app, now = performance.now(), el = this.el && this.el.querySelector('#tourInfo');
     if (!el || now - (this.infoT || 0) < 250) return;
@@ -767,7 +837,11 @@ export class Tours {
   syncBox() { if (!this.el) return; this.el.style.display = this.tour && !state.stereo ? (state.tourText === false ? 'flex' : 'block') : 'none'; this.el.classList.toggle('mini', state.tourText === false); }
 
   // place de l'objet zoomé : à côté du panneau de texte, ou au centre s'il est masqué
-  goal() { return state.tourText === false ? { x: 0, y: 0 } : window.innerHeight > window.innerWidth ? { x: 0, y: -0.22 } : { x: 0.55, y: 0 }; }
+  // (grand écran : le plus près possible du centre, sans passer sous le panneau)
+  goal() {
+    const W = window.innerWidth, H = window.innerHeight;
+    return state.tourText === false ? { x: 0, y: 0 } : H > W ? { x: 0, y: -0.22 } : { x: Math.max(0, Math.min(0.55, (480 + 0.38 * H) / (W / 2) - 1)), y: 0 };
+  }
 
   // fenêtre de texte affichée, ou réduite à une petite barre de boutons
   showText(on) {
@@ -775,6 +849,7 @@ export class Tours {
     if (!on && state.stereo && this.tour) this.app.toastUntil = 0; // casque : texte déjà affiché dans le ciel
     const st = this.tour && this.tour.steps[this.i];
     if (this.app.holeOn()) this.aimHole();
+    if (this.tour && this.tour.dated && !state.stereo && !state.sensors2d) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
     if (this.guide && this.tour && !this.app.zoomUser) this.aimGuide(st.v);
     if (this.tour && this.tour.timed && st && (st.zoom || this.ph) && !state.stereo) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
   }
@@ -832,7 +907,7 @@ export class Tours {
   }
 
   // pause : le conteur se tait (le micro du téléphone revient alors s'il était coupé) ; reprise : l'étape est relue
-  pause() { if (!this.tour) return; if (this.tour.timed) setState({ paused: true }); this.hush(); this.setPlaying(false); this.paused = true; }
+  pause() { if (!this.tour) return; if (this.tour.timed || this.tour.dated) setState({ paused: true }); this.hush(); this.setPlaying(false); this.paused = true; }
   resume() { if (!this.tour) return; this.paused = false; this.setPlaying(true, true); this.go(this.i); }
   hush() {
     this.narrator.stop();
@@ -844,7 +919,7 @@ export class Tours {
     if (!this.tour) return;
     clearTimeout(this.timer);
     this.hush();
-    this.tour = null;
+    this.tour = null; this.frozen = false; this.dateBody = null;
     if (this.el) this.el.style.display = 'none';
     if (this.saved) { setState(this.saved); this.saved = null; }
     this.app.bodies.nakedEye = false; document.body.classList.remove('guideTour');

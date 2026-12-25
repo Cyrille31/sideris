@@ -154,6 +154,8 @@ export class Toolbar {
     this.root.querySelectorAll('.tbButtons button').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
     this.panel.classList.remove('hidden');
     this.panel.classList.toggle('atBottom', id === 'time');
+    // menus ouverts depuis ☰ : sous ce bouton sur ordinateur (voir style.css)
+    this.panel.classList.toggle('fromMenu', !['time', 'place', 'view', 'search', 'cursors'].includes(id));
     this.render();
     this.panel.scrollTop = 0; this.panel.scrollLeft = 0; // chaque menu s'ouvre en haut
     if (this.cursors) this.cursors.layout();
