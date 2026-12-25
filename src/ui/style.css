@@ -64,6 +64,7 @@ button.primary:disabled { opacity: 0.6; }
 #zoomInfo { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-size: 0.85rem; color: #e8eefc; }
 #zoomInfo > span { background: rgba(10,20,40,0.82); border: 1px solid rgba(140,170,230,0.25); border-radius: 9px; padding: 5px 10px; }
 #zoomPct { font-weight: 700; font-variant-numeric: tabular-nums; }
+#hdCredit { font-size: 0.68rem; opacity: 0.75; max-width: 62vw; text-align: right; }
 #tileLoad { display: none; align-items: center; gap: 8px; }
 #tileLoad .hg { display: inline-block; animation: hgspin 1.6s ease-in-out infinite; }
 @keyframes hgspin { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }

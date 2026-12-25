@@ -39,6 +39,7 @@ const DEFAULTS = {
   satNames: false,
   aurora: false,
   realSun: true,
+  hdPhotos: true,           // photos haute définition (Hubble, Euclid, ESO…) chargées en zoomant
   deepStars: true,          // étoiles faibles (magnitude 7,5 à 10,5) chargées en zoomant
   starOrbits: false,        // tracé des orbites des étoiles doubles (zoom)
   eco: true, // économie d'énergie

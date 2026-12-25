@@ -10,11 +10,13 @@ import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
 
 import { SEASONS } from './seasons.js';
+import { DEEPSKY } from './deepsky.js';
 import { SkyGuide } from '../sky/guide.js';
 
 // step : { t: nom de l'objet, k: 'const' | 'star' | 'dso' | 'body', z: zoom en % (sinon cadrage auto), text }
 export const TOURS = [
   ...SEASONS,
+  ...DEEPSKY,
   {
     id: 'andromede', title: 'Andromède, Persée et le monstre marin', icon: '⛓',
     sub: 'Le grand mythe du ciel d\'automne : Cassiopée, Céphée, Andromède, Persée, Pégase…',
@@ -302,7 +304,7 @@ export class Tours {
   find(step) {
     const app = this.app, all = app.allTargets || [];
     if (step.k === 'cul') { const c = app.cultures && app.cultures.get(step.t); return c ? app.cultures.target(c) : null; }
-    if (step.k === 'dso') return all.find((x) => x.kind === 'dso' && DSO_ID(x.name) === step.t) || null;
+    if (step.k === 'dso') return all.find((x) => x.kind === 'dso' && x.name === step.t) || all.find((x) => x.kind === 'dso' && (DSO_ID(x.name) === step.t || x.name.startsWith(step.t + ' '))) || null;
     const t = all.find((x) => x.kind === step.k && x.name === step.t);
     if (t) return t;
     if (step.k === 'star' && app.stars && app.stars.names) {
@@ -433,6 +435,10 @@ export class Tours {
       app.setTarget && app.setTarget(null);
       const z0 = app.lockZoom0;
       app.holdObject(t, !step.z && !step.rad);
+      if (tour.hd && !state.stereo) { // l'objet entier, sans passer sous le panneau ni les boutons
+        const z = ((app.fly && app.fly.lockAfter && app.fly.zoomTo) || app.zoomTarget) * (window.innerWidth < window.innerHeight ? 0.68 : 0.82) * (step.f || 1);
+        if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z;
+      }
       if (step.z || step.rad) {
         let z = app.zoomUnit() * step.z / 100 * (state.stereo ? 0.7 : 1);
         if (step.rad) {
@@ -442,7 +448,7 @@ export class Tours {
         }
         if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z;
       }
-      if (tour.dated && !state.stereo && !state.sensors2d) { app.trackGoal = this.goal(); app.trackCenter = true; } // à côté du panneau de texte, ou dessous
+      if ((tour.dated || tour.hd) && !state.stereo && !state.sensors2d) { app.trackGoal = this.goal(); app.trackCenter = true; } // à côté du panneau de texte, ou dessous
       // zoom à retrouver en fin de balade : celui d'avant la première étape
       app.lockZoom0 = z0 ?? this.zoom0;
       const d = t.dir && t.dir();

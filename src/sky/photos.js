@@ -59,7 +59,7 @@ export class Photos {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uHi: { value: 0 }, uMaxB: { value: t.mb }, uSize: { value: t.size }, uRound: { value: t.mosaic ? 0 : 1 } },
+      uniforms: { ...skyUniforms, map: { value: tex }, uAlpha: { value: 0 }, uHi: { value: 0 }, uDim: { value: 1 }, uMaxB: { value: t.mb }, uSize: { value: t.size }, uRound: { value: t.mosaic ? 0 : 1 } },
       vertexShader: `${SKY_GLSL}
         uniform float uMaxB; uniform float uSize; varying float vK; varying vec2 vUv; varying float vVis; varying vec3 vW;
         void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 d = normalize(w.xyz); vW = w.xyz;
@@ -69,7 +69,7 @@ export class Photos {
           // contraste avec le fond du ciel (pollution lumineuse, Lune, crépuscule)
           vVis = clamp((skyMag - uMaxB + 8.0) / 6.0, 0.15, 1.0) * pow(10.0, -0.4 * extinction(d));
           gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; varying float vK; uniform float uRound; uniform vec4 uOcc; varying vec2 vUv; varying float vVis; varying vec3 vW;
+      fragmentShader: `uniform sampler2D map; uniform float uAlpha; uniform float uHi; uniform float uDim; varying float vK; uniform float uRound; uniform vec4 uOcc; varying vec2 vUv; varying float vVis; varying vec3 vW;
         void main(){ if (dot(normalize(vW), uOcc.xyz) > uOcc.w) discard; // derrière le disque du Soleil
           vec3 c = texture2D(map, vUv).rgb;
           c = pow(c, vec3(0.8)) * 1.45; // éclairci
@@ -79,7 +79,7 @@ export class Photos {
           if (uRound > 0.5) { float r = length(vUv - 0.5) * 2.0; edge = 1.0 - smoothstep(0.55, 1.0, r); edge *= edge; }
           float k = vK * vVis;
           if (uHi > 0.5) k = max(k, 1.0); // objet verrouillé : bien visible quel que soit le réglage, sans brûler les détails
-          gl_FragColor = vec4(c * k * uAlpha * edge, 1.0); }`,
+          gl_FragColor = vec4(c * k * uAlpha * edge * uDim, 1.0); }`,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     m.frustumCulled = false;

@@ -45,6 +45,7 @@ function lev(a, b) {
 
 // éléments affichables : expression -> clé d'état (du plus précis au plus général)
 const FEATURES = [
+  [/photos? (en )?(haute definition|hd|haute resolution)/, 'hdPhotos', 'les photos haute définition, en zoomant'],
   [/etoiles? (faibles?|telescopiques?)/, 'deepStars', 'les étoiles faibles, en zoomant'],
   [/orbites? (des |d )?(etoiles?( doubles?)?|doubles?)/, 'starOrbits', 'les orbites des étoiles doubles'],
   [/noms? des etoiles|noms? d etoiles|etiquettes des etoiles/, 'starNames', "les noms d'étoiles"],
@@ -678,12 +679,12 @@ export class Voice {
         if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.resume(); return true; }
         const sea = /\bhiver\b/.test(n) ? 'hiver' : /\bprintemps\b/.test(n) ? 'printemps' : /\bautomne\b/.test(n) ? 'automne' : /\bete\b/.test(n) && !/triangle/.test(n) ? 'etenu'
           : /oeil nu|saison|decouverte|decouvrir/.test(n) ? ['hiver', 'printemps', 'etenu', 'automne'][Math.floor(((new Date(app.simTime).getMonth() + 1) % 12) / 3)] : null;
-        const pick = /inter ?galacti|galaxies|(amas|groupe) local/.test(n) ? 'amaslocal' : sea ? sea : /trou noir|sagittarius|centre (de )?(la |notre )?galaxie/.test(n) ? 'trounoir' : /doubles?\b|binaire/.test(n) ? 'doubles' : /systeme solaire|voyage|neptune|interstellaire/.test(n) ? 'voyage' : /eclipse|saragosse/.test(n) ? 'eclipse' : /apol+o|fusee|vaisseau|lune/.test(n) ? 'apollo8' : /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
+        const pick = /bestiaire|formes?|etrange|insolite/.test(n) ? 'bestiaire' : /\b(vie|naissance|mort) (des|d une|de l) ?etoiles?/.test(n) ? 'vie' : /(belles?|photos?).*galaxies|balade des galaxies/.test(n) ? 'galaxies' : /inter ?galacti|galaxies|(amas|groupe) local/.test(n) ? 'amaslocal' : sea ? sea : /trou noir|sagittarius|centre (de )?(la |notre )?galaxie/.test(n) ? 'trounoir' : /doubles?\b|binaire/.test(n) ? 'doubles' : /systeme solaire|voyage|neptune|interstellaire/.test(n) ? 'voyage' : /eclipse|saragosse/.test(n) ? 'eclipse' : /apol+o|fusee|vaisseau|lune/.test(n) ? 'apollo8' : /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
           : /amerindien|indien|navajo|pieds? noirs?/.test(n) ? 'ameriques' : /egypt/.test(n) ? 'egypte' : /inuit|esquimau|arctique/.test(n) ? 'inuit' : /azteque|mexi/.test(n) ? 'azteques'
           : /aborigene|australi|boorong/.test(n) ? 'boorong'
           : /ourse|polaire/.test(n) ? 'ourses' : /orion|chasseur|hiver/.test(n) ? 'orion' : /ete|triangle|lyre|cygne|aigle|tisserande/.test(n) ? 'ete' : /andromede|persee|cassiopee|monstre|automne|constellation/.test(n) ? 'andromede' : null;
         if (pick) { tr.start(pick); return true; }
-        if (!tr.tour) { this.say('Balades : le ciel à l\'œil nu en hiver, au printemps, en été et en automne, Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, l\'éclipse de 2026, Apollo 8, la sortie du système solaire, les étoiles doubles, le trou noir central, le voyage intergalactique, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
+        if (!tr.tour) { this.say('Balades : la vie des étoiles, les plus belles galaxies, le bestiaire du ciel, le ciel à l\'œil nu en hiver, au printemps, en été et en automne, Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, l\'éclipse de 2026, Apollo 8, la sortie du système solaire, les étoiles doubles, le trou noir central, le voyage intergalactique, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
       }
     }
     // fin de recherche (« fin cherche », « arrête de rechercher »…)

@@ -79,6 +79,11 @@ suivantes, incorporées à l'application, restent sous leur propre licence :
   GPL v2 ou ultérieure.
 · Photos de galaxies et nébuleuses — collection « nebulae/default » de Stellarium
   (auteurs crédités image par image), non incluses : téléchargées à l'exécution.
+· Photos haute définition — relevés HiPS du CDS (Strasbourg), non inclus :
+  téléchargés à l'exécution. Hubble : NASA, ESA, STScI ; James Webb : NASA, ESA,
+  CSA, STScI ; ESO : CC BY 4.0 ; Euclid : ESA/Euclid/Euclid Consortium/NASA,
+  J.-C. Cuillandre, G. Anselmi, CC BY-SA 3.0 IGO ; Rubin : RubinObs/NOIRLab/
+  SLAC/NSF/DOE/AURA ; DESI Legacy Surveys.
 · Voie lactée, catalogue Messier — d3-celestial (Olaf Frohn), licence BSD
   à 3 clauses.
 · Bibliothèques — three.js (MIT), astronomy-engine (Don Cross, MIT),

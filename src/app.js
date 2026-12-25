@@ -14,6 +14,7 @@ import { AdaptiveGrid } from './sky/gridlines.js';
 import { buildMilkyWay } from './sky/milkyway.js';
 import { DSO } from './sky/dso.js';
 import { Photos } from './sky/photos.js';
+import { HdPhotos } from './sky/hdphotos.js';
 import { MoonHiRes } from './sky/lroc.js';
 import { RealHorizon } from './sky/horizon.js';
 import { Bodies, JOVIAN, SATS, MOON_OF } from './sky/bodies.js';
@@ -287,6 +288,7 @@ export class App {
     progress('Ciel profond…');
     this.dso = await new DSO().load(BASE);
     this.photos = await new Photos().load(BASE).catch(() => null);
+    this.hd = await new HdPhotos().load(BASE).catch(() => null);
     progress('Voie lactée…');
     this.milky = await buildMilkyWay(BASE);
     progress('Planètes…');
@@ -308,7 +310,7 @@ export class App {
     this.skyRoot.add(this.gridAz);
     this.aurora = new Aurora();
     this.skyRoot.add(this.aurora.mesh);
-    this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
+    this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), ...(this.hd ? [this.hd.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
 
     // étiquettes célestes : 0 étoiles, 1 constellations, 2 galaxies, 3 nébuleuses/amas
     const items = [];
@@ -729,11 +731,21 @@ export class App {
             if (nm && !ex.name.toLowerCase().includes(nm.toLowerCase())) { if (ex.name === id) { ex.name = `${id} ${nm}`; ex.label = `${id}\n${nm}`; } else ex.alias = nm; }
             continue;
           }
-          const c = ts.reduce((a, t) => a.add(t.center), new THREE.Vector3()).normalize();
-          const r = Math.max(...ts.map((t) => t.center.angleTo(c) + t.radius));
+          let c = ts.reduce((a, t) => a.add(t.center), new THREE.Vector3()).normalize();
+          let r = Math.max(...ts.map((t) => t.center.angleTo(c) + t.radius));
+          // la photo d'IC 434 couvre 2,4° : on vise la Tête de Cheval elle-même (Barnard 33)
+          if (id === 'IC 434') { c = radecToLocal(85.245, -2.46); r = 0.14 * D2R; }
           l.push({ name: nm ? `${id} ${nm}` : id, label: nm ? `${id}\n${nm}` : id, kind: 'dso', photo: true,
             dir: () => this.sky.localToWorldDir(c), fit: () => Math.max(r * 2 * 1.1, 2e-5), size: () => r });
         }
+      }
+      // objets des photos haute définition : disques, jets, objets étranges…
+      if (this.hd) for (const o of this.hd.list) {
+        if (!o.name) continue;
+        const ex = /^(NGC|IC|M) ?\d+$/.test(o.name) && l.find((x) => x.name === o.name || x.name.startsWith(o.name + ' '));
+        if (ex) { ex.fit = () => o.r * 2.1; ex.dir = () => this.sky.localToWorldDir(o.dir); if (o.alias) ex.alias = ex.alias ? `${ex.alias}, ${o.alias}` : o.alias; continue; }
+        l.push({ name: o.name, label: o.name, alias: o.alias, kind: 'dso', photo: true, details: () => [o.info],
+          dir: () => this.sky.localToWorldDir(o.dir), fit: () => Math.max(o.r * 2.1, 4e-6), size: () => o.r });
       }
       for (const x of l) { const id = x.name.split(' ').slice(0, 2).join(' '); const al = EXTRA[id]; if (al && !x.name.includes(al)) x.alias = al; }
       return l;
@@ -943,6 +955,7 @@ export class App {
     U.uHi.value = local ? 1 : 0;
     if (local) U.uHiDir.value.copy(local);
     const mine = this.wantPhoto = local ? (t) => (o.kind === 'photo' ? t.n === o.name : t.center.angleTo(local) < t.radius * 1.05 + 0.002) : null;
+    this.wantHd = local ? (h) => h.dir.angleTo(local) < h.r * 1.05 + 0.002 : null;
     if (this.photos) for (const t of this.photos.tiles) {
       if (!t.mesh) continue;
       t.mesh.material.uniforms.uHi.value = mine && mine(t) ? 1 : 0;
@@ -1262,6 +1275,10 @@ export class App {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
       this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso, only: this.wantPhoto });
+      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null });
+      // objet verrouillé en haute définition : la grande photo floue qui l'entoure s'assombrit
+      const hf = this.hd && this.wantHd && this.hd.list.filter((h) => h.a > 0 && h.shown > 0 && this.wantHd(h)).reduce((a, h) => (!a || h.r > a.r ? h : a), null);
+      for (const t of this.photos.tiles) if (t.mesh && t.mesh.material.uniforms.uDim) t.mesh.material.uniforms.uDim.value = hf && (t.radius > hf.r * 3 || (hf.black && hf.black < 0.1)) ? 1 - 0.85 * hf.shown : 1;
       this.photoClock = (this.photoClock || 0) + dt;
       if (this.photoClock > 0.25) {
         this.photoClock = 0;
@@ -1429,12 +1446,21 @@ export class App {
     this.ziT = now;
     const el = this.ziEl || (this.ziEl = { box: document.getElementById('zoomInfo'), pct: document.getElementById('zoomPct'), load: document.getElementById('tileLoad'), txt: document.getElementById('tileTxt'), bar: document.getElementById('tileBar') });
     if (!el.box) return;
-    const pr = this.lroc && this.lroc.progress;
-    const loading = !!(pr && pr.total > 0 && pr.done < pr.total);
+    let pr = this.lroc && this.lroc.progress;
+    let loading = !!(pr && pr.total > 0 && pr.done < pr.total);
+    const hp = !loading && this.hd && this.hd.progress, hdL = !!(hp && hp.done < hp.total);
+    if (hdL) { pr = hp; loading = true; }
+    // crédit des photos haute définition affichées
+    const cr = document.getElementById('hdCredit'); let ct = this.hd && this.hd.credit && !state.stereo ? `📷 ${this.hd.credit}` : '';
+    if (this.tours && this.tours.tour && ct) { // balade : le crédit va dans le panneau
+      if (this.tours.tour.hd) { const ti = document.getElementById('tourInfo'); if (ti && ti.textContent !== ct) ti.textContent = ct; }
+      ct = '';
+    }
+    if (cr && cr.textContent !== ct) { cr.textContent = ct; cr.style.display = ct ? 'block' : 'none'; }
     const pctTxt = `${Math.round((this.zoom / this.zoomUnit()) * 100).toLocaleString('fr-FR')} %`;
     if (state.stereo) {
       el.box.style.display = 'none';
-      if (loading && this.zoom > 3 && now - (this.ziToastT || 0) > 1000) { this.ziToastT = now; this.showToast(`⏳ Images de la Lune : ${Math.round(100 * pr.done / pr.total)} % — zoom ${pctTxt}`, 1300); }
+      if (loading && !hdL && this.zoom > 3 && now - (this.ziToastT || 0) > 1000) { this.ziToastT = now; this.showToast(`⏳ Images de la Lune : ${Math.round(100 * pr.done / pr.total)} % — zoom ${pctTxt}`, 1300); }
       return;
     }
     const show = Math.abs(this.zoom - 1) > 0.01 || loading;
@@ -1442,7 +1468,7 @@ export class App {
     el.pct.textContent = `🔍 Zoom ${pctTxt}`;
     el.load.style.display = loading ? 'flex' : 'none';
     if (loading) {
-      el.txt.textContent = `Images LROC : ${pr.done}/${pr.total}`;
+      el.txt.textContent = `${hdL ? 'Photo HD' : 'Images LROC'} : ${pr.done}/${pr.total}`;
       el.bar.style.width = `${Math.round(100 * pr.done / pr.total)}%`;
     }
   }
