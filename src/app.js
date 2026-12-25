@@ -31,6 +31,7 @@ import { RoomScan } from './vr/roomscan.js';
 import { IssModel, ISS_SPAN } from './sky/issmodel.js';
 import { IssPanel } from './ui/isspanel.js';
 import { MoonFeatures } from './sky/moonfeatures.js';
+import { redPass } from './ui/redmode.js';
 import { Aurora } from './sky/aurora.js';
 const MOON_R_KM = 1737.4;
 
@@ -1392,6 +1393,7 @@ export class App {
       this.hudCam.quaternion.copy(qHead); offAxis(this.hudCam);
       this.hudCam.position.copy(this.eye).addScaledVector(right, (ipd / 2) * e);
       r.render(this.hudScene, this.hudCam);
+      if (state.redMode && xrT) redPass(r);
     });
     r.setScissorTest(false);
     // vraie image du Soleil sans CORS : posée en <img> sur le disque (écran 2D seulement)

@@ -3,6 +3,7 @@
 import * as A from 'astronomy-engine';
 import { Apollo8 } from '../sky/ship.js';
 import { BlackHole } from '../sky/blackhole.js';
+import { LocalGroup, KM, AU, PC } from '../sky/localgroup.js';
 import { Voyage, MONTH, T_END } from '../sky/voyage.js';
 import { state, setState } from '../state.js';
 import { Narrator, bestVoice } from './narrator.js';
@@ -173,6 +174,25 @@ export const TOURS = [
     ],
   },
   {
+    // cam : lieu visé (at), distance (d, en kiloparsecs), hauteur et azimut (degrés) ; f : repère (écliptique ou plan de la Galaxie)
+    id: 'amaslocal', title: 'Voyage intergalactique : l\'amas local', icon: '🌠', timed: true, hole: true, cosmos: true,
+    sub: 'De la Terre à la Voie lactée vue de l\'extérieur, puis le tour de l\'amas local, Andromède, le Triangle, et retour (en relief dans le casque)',
+    show: { constLines: false, constNames: false, constArt: false, planets: true, realSun: false, gridAz: false, gridEq: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
+    steps: [
+      { cam: { at: 'terre', d: 26000 * KM, el: 14, az: 48, sun: 1, f: 'ecl' }, cut: { at: 'terre', d: 19000 * KM, el: 8, az: 36, sun: 1, f: 'ecl' }, dur: 9, speed: 1, text: 'Voici la Terre. Nous allons la quitter, puis quitter le système solaire, puis la Galaxie elle-même. Aucun vaisseau ne pourrait faire ce voyage, même à la vitesse de la lumière : il y faudrait des millions d\'années. Nous le ferons en quelques minutes.' },
+      { cam: { at: 'soleil', d: 75 * AU, el: 34, az: 75, sun: 1, f: 'ecl' }, dur: 15, speed: 1, text: 'La Terre devient un point. Voici le Soleil, et les orbites des planètes, jusqu\'à Neptune. La lumière met quatre heures pour aller du Soleil à Neptune. Retenez ce chiffre, car la suite se compte en années.' },
+      { cam: { at: 'soleil', d: 22 * PC, el: 20, az: 130, sun: 1, f: 'ecl' }, dur: 15, speed: 1, text: 'Le Soleil n\'est plus qu\'une étoile parmi d\'autres. Celles que vous voyez sont les vraies, chacune à sa vraie distance. La plus proche, Alpha du Centaure, est à un peu plus de quatre années-lumière.' },
+      { cam: { at: 'vl', d: 40, el: 48, az: 40, near: 1 }, dur: 17, speed: 1, text: 'Nous sortons du disque. Toutes les étoiles visibles à l\'œil nu tiennent dans un petit coin de cette image. Voici la Voie lactée, notre Galaxie : cent mille années-lumière de large, et plus de cent milliards d\'étoiles. Le Soleil est là, à mi-chemin entre le centre et le bord.' },
+      { cam: { at: 'vl', d: 125, el: 14, az: 110 }, dur: 16, speed: 1, text: 'Vue presque par la tranche, la Galaxie est mince comme une crêpe. De petites galaxies l\'accompagnent. Les plus belles sont les deux Nuages de Magellan, visibles à l\'œil nu depuis l\'hémisphère sud, à cent soixante mille et deux cent mille années-lumière.' },
+      { cam: { at: 'groupe', d: 1150, el: 24, az: 180 }, dur: 17, speed: 1, text: 'Prenons beaucoup de recul. Voici l\'amas local, que les astronomes appellent le Groupe local. Deux grandes galaxies le dominent : la nôtre, et celle d\'Andromède, à deux millions et demi d\'années-lumière. À cette échelle, les galaxies seraient minuscules : elles sont grossies ici deux fois et demie.' },
+      { cam: { at: 'groupe', d: 1250, el: 12, az: 360 }, dur: 30, speed: 1, text: 'Faisons le tour. Le Groupe local compte plus de quatre-vingts galaxies connues, presque toutes naines. Les unes entourent la Voie lactée, d\'autres entourent Andromède, et quelques-unes, comme la galaxie du Toucan ou celle du Verseau, voyagent seules. Tout ce petit monde est tenu ensemble par la gravité.' },
+      { cam: { at: 'm31', d: 66, face: 'M31', tilt: 38, near: 1 }, dur: 17, speed: 1, text: 'Approchons-nous d\'Andromède. Elle est plus grande que notre Galaxie. Elle avance vers nous, à cent dix kilomètres par seconde. On a longtemps cru la collision certaine. Des calculs de 2025 lui donnent environ une chance sur deux, dans les dix milliards d\'années à venir.' },
+      { cam: { at: 'm33', d: 25, face: 'M33', tilt: 25, near: 1 }, dur: 15, speed: 1, text: 'Tout près d\'elle, la galaxie du Triangle, la troisième du groupe. Elle est bien plus petite, avec des bras en désordre, pleins de jeunes étoiles bleues et de nuages roses où naissent d\'autres étoiles.' },
+      { cam: { at: 'vl', d: 46, el: 38, az: 200, near: 1 }, dur: 17, speed: 1, text: 'Rentrons. Derrière nous, d\'autres groupes et d\'autres amas continuent, par milliards de galaxies. Devant, une spirale qui ressemble aux autres, mais c\'est la nôtre.' },
+      { cam: { at: 'terre', d: 24000 * KM, el: 14, az: 42, sun: 1, f: 'ecl', near: 1 }, dur: 26, speed: 1, text: 'Un bras de la spirale, une étoile ordinaire, une petite planète bleue. La lumière que nous recevons ce soir d\'Andromède est partie il y a deux millions et demi d\'années, quand nos lointains ancêtres taillaient leurs premiers outils. Bienvenue à la maison.' },
+    ],
+  },
+  {
     id: 'chine', group: 'monde', title: 'Le ciel chinois', icon: '🐉', cultures: ['chinese'],
     sub: 'Le Boisseau du Nord, la Cité pourpre, la Tisserande et le Bouvier, Shēn et Shāng, le Loup céleste',
     steps: [
@@ -272,7 +292,7 @@ export class Tours {
     this.narrator = new Narrator();
     this.narrator.onPhrase = (s, dur) => this.cue(s, dur);
     // étape à horaire : on attend aussi que le temps simulé soit arrivé à la fin de la scène
-    this.adv = () => { if (this.end) this.timer = setTimeout(this.adv, 400); else if (this.tour && this.tour.voyage && this.i === this.tour.steps.length - 1 && !this.landed) { this.landed = true; this.timer = setTimeout(this.adv, 5000); } // (un moment devant la Terre avant de finir)
+    this.adv = () => { if (this.end || (this.tour && this.tour.cosmos && this.hole && this.hole.gt < this.hole.dur)) this.timer = setTimeout(this.adv, 400); else if (this.tour && this.tour.voyage && this.i === this.tour.steps.length - 1 && !this.landed) { this.landed = true; this.timer = setTimeout(this.adv, 5000); } // (un moment devant la Terre avant de finir)
       else { this.auto = true; this.next(); this.auto = false; } };
   }
 
@@ -639,7 +659,7 @@ export class Tours {
 
   // scène du trou noir : trajet de la caméra, date et vitesse
   enterHole(step) {
-    const app = this.app, H = this.hole || (this.hole = new BlackHole()), first = !app.holeOn();
+    const app = this.app, H = this.hole || (this.hole = this.tour.cosmos ? new LocalGroup(app) : new BlackHole()), first = !app.holeOn();
     this.ph = null; this.turn = null;
     if (first) {
       if (app.heldObject()) app.releaseHold(true);
@@ -649,10 +669,10 @@ export class Tours {
     }
     app.lockZoom0 = null; app.manualZoom = app.zoomTarget = app.zoom = 1; app.timeAnim = null;
     // écran en hauteur : on se tient un peu plus loin, pour voir toute la largeur
-    const k = !state.stereo && window.innerHeight > window.innerWidth ? 1.35 : 1, cam = { ...step.cam, d: step.cam.d * k };
-    H.go(cam, step.dur, step.cut || (first ? { d: cam.d * 6, el: cam.el, az: cam.az } : null));
+    const k = !state.stereo && window.innerHeight > window.innerWidth ? 1.35 : 1, cam = { ...step.cam, d: step.cam.d * (k > 1 && step.cam.at === 'groupe' ? 1.55 : state.stereo && this.tour.cosmos && (step.cam.at === 'groupe' || step.cam.d > 100) ? 0.68 : k) };
+    H.go(cam, step.dur, step.cut && first ? { ...step.cut, d: step.cut.d * k } : this.tour.cosmos ? (first ? { ...cam, d: cam.d * 3 } : null) : step.cut || (first ? { d: cam.d * 6, el: cam.el, az: cam.az } : null));
     if (step.date) app.simTime = Date.parse(step.date);
-    else if (first) app.simTime = Date.parse('2010-01-01T00:00:00Z');
+    else if (first && !this.tour.cosmos) app.simTime = Date.parse('2010-01-01T00:00:00Z');
     this.end = step.until ? Date.parse(step.until) : null; this.holeStep = step;
     setState({ timeSpeed: step.speed, paused: false });
   }
@@ -722,6 +742,7 @@ export class Tours {
       return;
     }
     const i = app.ship && app.ship.info; if (!i) return;
+    if (i.txt) { el.textContent = i.txt; return; }
     const v = state.timeSpeed / 31557600;
     el.textContent = `${v > 0.01 ? `${v < 1 ? `${String(d.getMonth() + 1).padStart(2, '0')}/` : ''}${d.getFullYear()} · ${v < 1 ? `${n(v * 365.25)} jours` : `${n(v, 1)} an`} par seconde` : '3 min 20 s par seconde'} · trou noir à ${i.d > 100 ? n(Math.round(i.d / 100) * 100) : n(i.d, 1)} UA${v > 0.01 && v < 1 ? ` · S2 : ${n(i.r)} UA, ${n(Math.round(i.v / 10) * 10)} km/s` : ''}`;
   }

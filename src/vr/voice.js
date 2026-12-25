@@ -9,6 +9,7 @@
 //     sur des mots, paires de mots et trigrammes de lettres pondérés TF-IDF) ;
 //  3. exécute l'intention la plus proche dont les éléments requis sont présents.
 // Tout fonctionne dans le téléphone, sans service externe (hormis la transcription elle-même).
+import { nightPlan, nightText } from '../ui/nightbox.js';
 import { bestVoice, appVolume } from '../ui/narrator.js';
 import { state, setState } from '../state.js';
 import { MOON_OF } from '../sky/bodies.js';
@@ -542,6 +543,19 @@ export class Voice {
       setState({ stereo: false }); this.say('Mode casque quitté.'); return true;
     }
     // plein écran (le navigateur ne l'accorde qu'après un toucher : il est demandé au prochain)
+    // mode rouge (vision de nuit)
+    if (/\b(mode|ecran|affichage|vision|lumiere|filtre) (en |de )?(rouge|nuit|nocturne)\b|\btout en rouge\b/.test(n)) {
+      const off = /\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|des activ\w*|arret\w*|coupe\w*|stop\w*|sans|fin|supprime\w*|retire\w*)\b/.test(n);
+      setState({ redMode: !off }); this.say(off ? 'Mode rouge désactivé.' : 'Mode rouge.'); return true;
+    }
+    // planètes de la nuit : fenêtre (écran) et réponse parlée
+    if (/\bplanetes?\b.*\b(cette nuit|ce soir|de la nuit|visibles?)\b|\b(planning|programme|calendrier) (de la nuit|de cette nuit|de ce soir|du soir)\b/.test(n) && !/\bbalade\b/.test(n)) {
+      if (/\b(ferm\w*|cach\w*|enleve\w*|masque\w*|retire\w*|desactiv\w*|arret\w*)\b/.test(n)) { setState({ nightPlan: false }); this.say('Fenêtre des planètes fermée.'); return true; }
+      if (state.mode === 'moon') { this.say('Le planning de la nuit est calculé depuis la Terre.'); return true; }
+      if (!state.stereo) setState({ nightPlan: true });
+      try { this.say(nightText(nightPlan(app.simTime, state.lat, state.lon))); } catch (e) { this.say('Calcul impossible à cette date.'); }
+      return true;
+    }
     if (/\bplein ecran\b/.test(n)) {
       if (/\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|arret\w*|coupe\w*|sans|fin|pas)\b/.test(n)) {
         setState({ fullscreen2d: false }); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -649,12 +663,12 @@ export class Voice {
         if (tr.tour && /\b(reprends|continue|reprendre)\b/.test(n)) { tr.resume(); return true; }
         const sea = /\bhiver\b/.test(n) ? 'hiver' : /\bprintemps\b/.test(n) ? 'printemps' : /\bautomne\b/.test(n) ? 'automne' : /\bete\b/.test(n) && !/triangle/.test(n) ? 'etenu'
           : /oeil nu|saison|decouverte|decouvrir/.test(n) ? ['hiver', 'printemps', 'etenu', 'automne'][Math.floor(((new Date(app.simTime).getMonth() + 1) % 12) / 3)] : null;
-        const pick = sea ? sea : /trou noir|sagittarius|centre (de )?(la |notre )?galaxie/.test(n) ? 'trounoir' : /doubles?\b|binaire/.test(n) ? 'doubles' : /systeme solaire|voyage|neptune|interstellaire/.test(n) ? 'voyage' : /eclipse|saragosse/.test(n) ? 'eclipse' : /apol+o|fusee|vaisseau|lune/.test(n) ? 'apollo8' : /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
+        const pick = /inter ?galacti|galaxies|(amas|groupe) local/.test(n) ? 'amaslocal' : sea ? sea : /trou noir|sagittarius|centre (de )?(la |notre )?galaxie/.test(n) ? 'trounoir' : /doubles?\b|binaire/.test(n) ? 'doubles' : /systeme solaire|voyage|neptune|interstellaire/.test(n) ? 'voyage' : /eclipse|saragosse/.test(n) ? 'eclipse' : /apol+o|fusee|vaisseau|lune/.test(n) ? 'apollo8' : /planete/.test(n) ? 'planetes' : /zodiaque|signes/.test(n) ? 'zodiaque' : /chin/.test(n) ? 'chine' : /viking|nordique|scandinav|odin|thor/.test(n) ? 'vikings'
           : /amerindien|indien|navajo|pieds? noirs?/.test(n) ? 'ameriques' : /egypt/.test(n) ? 'egypte' : /inuit|esquimau|arctique/.test(n) ? 'inuit' : /azteque|mexi/.test(n) ? 'azteques'
           : /aborigene|australi|boorong/.test(n) ? 'boorong'
           : /ourse|polaire/.test(n) ? 'ourses' : /orion|chasseur|hiver/.test(n) ? 'orion' : /ete|triangle|lyre|cygne|aigle|tisserande/.test(n) ? 'ete' : /andromede|persee|cassiopee|monstre|automne|constellation/.test(n) ? 'andromede' : null;
         if (pick) { tr.start(pick); return true; }
-        if (!tr.tour) { this.say('Balades : le ciel à l\'œil nu en hiver, au printemps, en été et en automne, Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, l\'éclipse de 2026, Apollo 8, la sortie du système solaire, les étoiles doubles, le trou noir central, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
+        if (!tr.tour) { this.say('Balades : le ciel à l\'œil nu en hiver, au printemps, en été et en automne, Andromède et Persée, les deux Ourses, Orion, le triangle d\'été, l\'éclipse de 2026, Apollo 8, la sortie du système solaire, les étoiles doubles, le trou noir central, le voyage intergalactique, les planètes, le zodiaque, et les ciels chinois, viking, amérindien, égyptien, inuit, aztèque et aborigène.'); app.toolbar && app.toolbar.toggle('tours'); return true; }
       }
     }
     // fin de recherche (« fin cherche », « arrête de rechercher »…)

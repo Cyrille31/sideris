@@ -1,5 +1,6 @@
 // Point d'entrée : menu de lancement puis vision VR.
 import { Tours } from './ui/tours.js';
+import { initRedMode } from './ui/redmode.js';
 import { installApp, isStandalone } from './ui/install.js';
 import { App } from './app.js';
 import { state, setState, onState, MOON_SITES } from './state.js';
@@ -7,6 +8,8 @@ import { HeadTracker } from './vr/head.js';
 import { ARTracker } from './vr/artrack.js';
 
 import { Toolbar, claudeKeyField } from './ui/toolbar.js';
+
+initRedMode();
 
 const $ = (id) => document.getElementById(id);
 const app = new App($('view'));

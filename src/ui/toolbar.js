@@ -1,6 +1,7 @@
 // Barre d'outils du mode 2D (en bas à gauche) : menus déroulants Temps, Lieu, Lune, Affichage et
 // Recherche ; le bouton ☰ (en haut à gauche) ouvre le menu général.
 import { MoonBox } from './moonbox.js';
+import { NightBox } from './nightbox.js';
 import { timeWheel, quickWheels } from './wheels.js';
 import { CtxMenu } from './ctxmenu.js';
 import { Joystick } from './joystick.js';
@@ -90,6 +91,7 @@ export class Toolbar {
     document.body.append(this.root);
     this.cursors = new Cursors(app, this);
     this.moonBox = new MoonBox(app);
+    this.nightBox = new NightBox(app, this);
     this.ctx = new CtxMenu(app, this);
     app.joystick = new Joystick(app);
     guardSliders();
@@ -422,6 +424,13 @@ export class Toolbar {
   // ---------------- Affichage ----------------
   render_view(p) {
     p.append(h('h3', {}, 'Affichage'));
+    // mode rouge et planètes de la nuit : en tête du menu
+    p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state.redMode, onchange: (e) => setState({ redMode: e.target.checked }) }), ' 🔴 Mode rouge (garder ses yeux habitués à la nuit)'));
+    if (state.redMode) {
+      const out = h('b', {}, `${Math.round(state.redLevel * 100)} %`);
+      p.append(h('label', {}, 'Luminosité du mode rouge ', out, h('input', { type: 'range', min: 0.15, max: 1, step: 0.05, value: state.redLevel, oninput: (e) => { out.textContent = `${Math.round(e.target.value * 100)} %`; setState({ redLevel: +e.target.value }); } })));
+    }
+    p.append(h('label', { class: 'chk', style: 'margin-bottom:8px' }, h('input', { type: 'checkbox', checked: !!state.nightPlan, onchange: (e) => { setState({ nightPlan: e.target.checked }); if (e.target.checked && p === this.panel) this.close(); } }), ' 🪐 Planètes de la nuit (fenêtre : levers, couchers, planning)'));
     const g = h('div', { class: 'tbChecks' });
     for (const [k, label] of [...TOGGLES, ['hoverId', "Nom de l'objet sous le pointeur"], ['hoverDetails', '… avec ses caractéristiques']]) {
       g.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!state[k], onchange: (e) => setState({ [k]: e.target.checked }) }), ' ' + label));

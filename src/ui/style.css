@@ -241,6 +241,7 @@ details.blk[open] { padding-bottom: 12px; }
 #tourBox.mini button { padding: 4px 8px; }
 @media (max-width: 480px) { #tourBox.mini { top: calc(54px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); } }
 /* menu ouvert (sauf Temps, en bas) : le texte de la balade s'efface pour ne pas le recouvrir */
+@media (orientation: landscape) and (max-height: 520px) { #tourBox:not(.mini) { max-height: calc(100vh - 116px); } }
 body.guideTour #tourBox:not(.mini) { top: auto; bottom: var(--tbTop, 80px); max-width: 760px; max-height: 46vh; }
 body.guideTour #tourTest, body.guideTour #tourDiag:empty { display: none; }
 body:has(#tbPanel:not(.hidden):not(.atBottom)) #tourBox:not(.mini) { visibility: hidden; }
@@ -293,3 +294,27 @@ body.curDragging #joystick { visibility: hidden; }
 #tbQuick .tbWheelCol.wide { flex-basis: 66px; }
 body.curDragging #tbQuick { visibility: hidden; }
 #joystick em { position: absolute; left: -12px; top: -12px; width: 36px; height: 36px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(140,170,230,0.6); background: rgba(12,24,50,0.85); color: #dbe6ff; font: normal 18px/34px system-ui, sans-serif; text-align: center; cursor: move; touch-action: none; }
+
+/* mode rouge (vision de nuit) : sur <html>, le filtre ne change pas la place des éléments fixes */
+html.redNight { filter: url(#redNight); color-scheme: dark; background: #000; }
+
+/* planètes de la nuit */
+#nightBox { position: fixed; z-index: 7; display: none; box-sizing: border-box; left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); top: calc(56px + env(safe-area-inset-top)); max-width: 560px; max-height: calc(100vh - 190px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px 10px; border-radius: 13px; border: 1px solid #2c3d6b; background: rgba(8,14,30,0.92); color: #e4ecff; font-size: 0.84rem; }
+#nightBox h3 { margin: 0 78px 1px 0; font-size: 1rem; color: #ffd166; }
+#nightBox .nbSub { color: #9fb0d8; margin: 0 0 6px 0; font-size: 0.8rem; }
+#nightBox .nbX { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 2px 9px; border-radius: 9px; border: 1px solid #2c3d6b; background: #13214a; color: #e4ecff; font-size: 1rem; }
+#nightBox .nbF { right: 46px; }
+#nightBox.fold .nbMore { display: none; }
+#nightBox svg { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: pointer; user-select: none; }
+#nightBox table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+#nightBox th { font-weight: 400; color: #9fb0d8; font-size: 0.76rem; text-align: left; padding: 2px 4px; }
+#nightBox td { padding: 5px 4px; border-top: 1px solid rgba(90,120,190,0.25); vertical-align: top; }
+#nightBox td:nth-child(2), #nightBox td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#nightBox tr.off td { opacity: 0.55; }
+#nightBox .nbGo { padding: 3px 7px; border-radius: 8px; border: 1px solid #2c3d6b; background: #13214a; color: #e4ecff; font-size: 0.84rem; white-space: nowrap; }
+#nightBox h4 { margin: 10px 0 2px; font-size: 0.9rem; color: #b9cbff; }
+#nightBox .nbPlan button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 4px; border: 0; border-top: 1px solid rgba(90,120,190,0.18); background: none; color: inherit; font-size: 0.84rem; }
+#nightBox .nbPlan b { flex: 0 0 48px; color: #ffd166; font-variant-numeric: tabular-nums; }
+#nightBox .nbPlan .past { opacity: 0.5; }
+@media (orientation: landscape) { #nightBox { left: auto; width: min(560px, 62vw); max-height: calc(100vh - 116px); } }
+body.curDragging #nightBox { visibility: hidden; }

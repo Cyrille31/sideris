@@ -154,6 +154,7 @@ export class VRMenu {
           this.build();
         } });
       tg2('crewVoice', 280, '🧑‍🚀 Voix de\nl\'équipage', 'crewVoice');
+      tg2('redMode', 520, '🔴 Mode\nrouge (nuit)', 'redMode');
       const ped = app.moon && app.moon.pedometer;
       items.push({ kind: 'text', x: 40, y: 845, h: 40, label: `Orientation : ${app.head.source}`, size: 24, color: '#9fb8e8' });
       if (ped) items.push({ kind: 'text', x: 40, y: 885, h: 36, label: ped.enabled ? `Pas : ${ped.steps} (${ped.cadence.toFixed(1)}/s) — hauteur ${ped.height.toFixed(2)} m${ped.lastMove ? ` — dernier mouvement ${ped.lastMove.h > 0 ? '+' : ''}${ped.lastMove.h.toFixed(2)} m ${ped.lastMove.ok ? '✔' : '✘'}` : ''}` : 'Podomètre : accéléromètre non disponible', size: 22, color: '#9fb8e8' });
