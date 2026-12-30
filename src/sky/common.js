@@ -11,6 +11,7 @@ export const skyUniforms = {
   uMagGain: { value: 0 },      // gain de magnitude dû au zoom
   uPx: { value: 1 },           // facteur taille de point (pixel ratio)
   uZoom: { value: 1 },
+  uSt: { value: new THREE.Vector2() }, // relief (casque) : décalage de l'image de cet œil pour un objet à 1 m (0 : pas de relief)
   uOcc: { value: new THREE.Vector4(0, 0, 1, 2) }, // disque du Soleil (direction monde, cos du rayon) : ce qui est derrière est caché
   uOccD: { value: 1e9 },        // distance de rendu du Soleil
   uSkyDim: { value: 1 },       // assombrissement du fond de ciel quand on zoome
@@ -137,6 +138,16 @@ export function bvToRgb(bv) {
   return [m + (R - m) * s, m + (G - m) * s, m + (B - m) * s];
 }
 
+// Relief des planètes (casque) : profondeur propre du sommet le long de la visée (uDp.xyz · v + uDp.w, en
+// unités de la distance apparente), comprimée pour rester confortable, puis décalage de l'image de chaque œil.
+export const RELIEF_GLSL = /* glsl */`
+  uniform vec2 uSt; uniform vec4 uDp; uniform float uDk;
+  vec4 relief(vec4 p, vec3 v) {
+    float d = dot(uDp.xyz, v) + uDp.w, f = 1.0 + d / (1.0 + abs(d) / (d < 0.0 ? 0.6 : 2.0));
+    p.xy += uSt * uDk / f * p.w; return p;
+  }`;
+export const reliefF = (d) => 1 + d / (1 + Math.abs(d) / (d < 0 ? 0.6 : 2));
+
 // Matériau « point lumineux » (étoiles, planètes vues comme points, satellites de Jupiter)
 export function makeStarMaterial() {
   return new THREE.ShaderMaterial({
@@ -146,6 +157,7 @@ export function makeStarMaterial() {
       attribute float aKeep; // 1 = étoile gardée malgré cette limite (balades des saisons)
       uniform float uMagCap; // limite imposée par « nombre maximum d'étoiles à l'écran »
       attribute float aMag;
+      attribute float aDq; uniform vec2 uSt; // relief : 1 / distance apparente (0 = à l'infini)
       attribute vec3 aColor;
       varying vec3 vColor;
       varying float vAlpha;
@@ -165,6 +177,7 @@ export function makeStarMaterial() {
         if (vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
         gl_PointSize = size * uPx;
         gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position.xy += uSt * aDq * gl_Position.w;
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vColor;

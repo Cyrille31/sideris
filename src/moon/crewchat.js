@@ -99,6 +99,8 @@ export class CrewChat {
       if (voice) { voice.speaking = true; try { voice.rec && voice.rec.abort(); } catch (e) { /* ignore */ } }
       u.onend = u.onerror = () => { if (voice) { voice.speaking = false; setTimeout(() => voice.restart(), 200); } };
       speechSynthesis.cancel();
+      const who = this.app.moon && this.app.moon.station.crew.find((c) => c.name === name);
+      if (who && who.speak) who.speak(Math.min(20, 1 + text.length / 14)); // les lèvres bougent
       speechSynthesis.speak(u);
     } catch (e) { if (voice) voice.speaking = false; }
   }

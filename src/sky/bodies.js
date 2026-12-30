@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as A from 'astronomy-engine';
 import { RADII, bodyOrientation, FR_NAMES, PLANETS, SHADOW_K } from '../astro.js';
-import { makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
+import { RELIEF_GLSL, reliefF, makeStarMaterial, bvToRgb, skyUniforms, SKY_GLSL, SKY_COLOR_GLSL } from './common.js';
 import { LabelSet } from './labels.js';
 import { SunRender } from './sun.js';
 import { Trails, T_END, NEAR_KM, depthOf } from './voyage.js';
@@ -19,9 +19,10 @@ export const MOON_OF = { Io: 'Jupiter', Europa: 'Jupiter', Ganymede: 'Jupiter', 
 export const SATS = Object.keys(MOON_OF);
 export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...SATS];
 
-const planetVS = `varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
+const RELIEF_BASE = 2.5; // distance apparente de l'astre regardé, en mètres
+const planetVS = `${RELIEF_GLSL} varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
   void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vLoc = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
-  gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`;
+  gl_Position = relief(projectionMatrix * (modelViewMatrix * vec4(position, 1.0)), vRel); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`;
 const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
   uniform sampler2D map; uniform sampler2D nightMap; uniform sampler2D normalMap; uniform vec3 uLight; uniform float uAmbient;
   uniform float uHasNight; uniform float uHasNormal; uniform float uLommel; uniform float uAtmoRim; uniform vec3 uTint; uniform float uEmissive;
@@ -129,7 +130,7 @@ export class Bodies {
       const u = {
         map: { value: load(TEX[name]) }, nightMap: { value: null }, normalMap: { value: null },
         uLight: { value: new THREE.Vector3(1, 0, 0) }, uAmbient: { value: 0.015 }, uHasNight: { value: 0 }, uHasNormal: { value: 0 },
-        uAtmoRim: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uSat: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uSatN: { value: 0 }, uSunAng: { value: 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uGainA: { value: 6.4 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
+        uAtmoRim: { value: 0 }, uDp: { value: new THREE.Vector4() }, uDk: { value: 0 }, uLommel: { value: ['Moon','Mercury','Mars','Io','Europa','Ganymede','Callisto'].includes(name) ? 1 : 0 }, uSat: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uSatN: { value: 0 }, uSunAng: { value: 0 }, uRingShadow: { value: name === 'Saturn' ? 1 : 0 }, uHiA: { value: null }, uBoxA: { value: new THREE.Vector4() }, uOnA: { value: 0 }, uGainA: { value: 6.4 }, uFullLit: { value: 0 }, uHiB: { value: null }, uBoxB: { value: new THREE.Vector4() }, uOnB: { value: 0 }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) }, uEmissive: { value: 0 }, uEclOn: { value: 0 }, uShAxis: { value: new THREE.Vector3(1, 0, 0) }, uMoonGeo: { value: new THREE.Vector3() }, uShK: { value: new THREE.Vector3(SHADOW_K.rE, SHADOW_K.ku, SHADOW_K.kp) },
       };
       if (name === 'Earth') { const n = loader.load(base + 'tex/earth_lights.png'); n.colorSpace = THREE.SRGBColorSpace; u.nightMap.value = n; u.uHasNight.value = 1; u.uAtmoRim.value = 0.8; }
       if (name === 'Moon') { u.normalMap.value = loader.load(base + 'tex/moon_normals.png'); u.uHasNormal.value = 1; u.uAmbient.value = 0.03; }
@@ -151,11 +152,11 @@ export class Bodies {
     // séparer l'anneau de la planète. On calcule donc l'occultation et l'ombre analytiquement,
     // dans le repère centré sur Saturne (petits nombres, bonne précision).
     this.ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
-      uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 1 } },
-      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
+      uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) }, uR: { value: 1 }, uSt: skyUniforms.uSt, uDp: this.meshes.Saturn.material.uniforms.uDp, uDk: this.meshes.Saturn.material.uniforms.uDk },
+      vertexShader: `${RELIEF_GLSL} varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
         void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vRel = mat3(modelMatrix) * position;
           vec4 w = modelMatrix * vec4(position, 1.0); vToCam = cameraPosition - w.xyz;
-          gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
+          gl_Position = relief(projectionMatrix * (modelViewMatrix * vec4(position, 1.0)), vRel); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
       fragmentShader: `uniform vec3 uLight; uniform float uR; varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
         // la demi-droite partant de P dans la direction d touche-t-elle la sphère de rayon R (centre 0) ?
         bool hits(vec3 P, vec3 d, float R) { float b = dot(P, d); float c = dot(P, P) - R * R; float h = b * b - c; return h > 0.0 && (-b + sqrt(h)) > 0.0 && (b < 0.0 || c < 0.0); }
@@ -197,6 +198,7 @@ export class Bodies {
     g.setAttribute('position', new THREE.BufferAttribute(this.ptPos, 3));
     g.setAttribute('aMag', new THREE.BufferAttribute(this.ptMag, 1));
     g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    this.ptDq = new Float32Array(n); g.setAttribute('aDq', new THREE.BufferAttribute(this.ptDq, 1));
     this.ptGeo = g;
     this.points = new THREE.Points(g, makeStarMaterial());
     this.points.renderOrder = 7.8; this.points.frustumCulled = false;
@@ -237,6 +239,32 @@ export class Bodies {
       um.uHiA.value = k.a; um.uBoxA.value.copy(k.box); um.uOnA.value = k.on; um.uGainA.value = 6.4;
       this.earthHi.dispose(); this.moonStrip.dispose();
     }
+  }
+
+  // Relief dans le casque : l'astre regardé (et sa famille) forme une maquette à 2,5 m, chaque satellite à sa
+  // vraie place en profondeur, dans l'échelle apparente de l'image zoomée. key : astre visé, ou null.
+  updateRelief(sky, key, zoom, dt) {
+    const R = this.rel = this.rel || { key: null, k: 0 };
+    if (!key || !sky.bodies[key]) key = null;
+    if (R.key !== key && R.k <= 0) R.key = key;
+    R.k = THREE.MathUtils.clamp(R.k + (key && R.key === key ? dt : -dt * 2), 0, 1); // l'effet monte et descend en douceur
+    const A = R.key && sky.bodies[R.key], P = A && (MOON_OF[R.key] || R.key), k = R.k * R.k * (3 - 2 * R.k) / RELIEF_BASE;
+    const rot = this.group.matrixWorld, v = new THREE.Vector3();
+    const per = A ? Math.min(1, A.angRadius * zoom) / RADII[R.key] : 0; // profondeur apparente par kilomètre
+    ALL_BODIES.forEach((name, i) => {
+      const b = sky.bodies[name], on = A && k > 0 && b && name !== 'Sun' && (name === P || MOON_OF[name] === P);
+      const d = on ? (b.distKm - A.distKm) * per : 0, q = on ? k / reliefF(d) : 0;
+      this.ptDq[i] = q; this.labels.depth[i] = q;
+      if (name === 'Sun') return;
+      const U = this.meshes[name].material.uniforms;
+      U.uDk.value = on ? k : 0;
+      if (!on) return;
+      const s = v.setFromMatrixColumn(this.meshes[name].matrix, 0).length() || 1;
+      v.copy(b.local).transformDirection(rot).multiplyScalar(per * RADII[name] / s);
+      U.uDp.value.set(v.x, v.y, v.z, d);
+    });
+    this.ptGeo.attributes.aDq.needsUpdate = true;
+    this.labels.geometry.attributes.aDq.needsUpdate = true;
   }
 
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct

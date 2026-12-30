@@ -43,7 +43,7 @@ export class MoonWorld {
     this.group.add(this.near.mesh, this.far.mesh);
     this.rocks = new Rocks();
     this.group.add(this.rocks.group);
-    const st = buildStation();
+    const st = buildStation(app.renderer);
     this.station = st;
     this.group.add(st.group);
     this.loadMyRoom();
@@ -473,7 +473,7 @@ export class MoonWorld {
     this._rc = this._rc || new THREE.Raycaster();
     this._rc.set(eye, dir); this._rc.far = Math.min(best, 200);
     if (sky && best < Infinity) return best;
-    let hits = this._rc.intersectObjects([this.station.group, this.rover.group], true);
+    let hits = this._rc.intersectObjects(this._rcList = this._rcList || [...this.station.group.children.filter((o) => o !== this.station.inner), this.rover.group], true);
     if (sky) hits = hits.filter((h) => h.object.visible && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.6));
     if (hits.length) best = Math.min(best, hits[0].distance);
     // rochers : approximés par des sphères (beaucoup plus rapide que les triangles)

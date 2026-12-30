@@ -62,6 +62,8 @@ export class LabelSet {
     geo.setAttribute('aCat', new THREE.InstancedBufferAttribute(cat, 1));
     geo.setAttribute('aMag', new THREE.InstancedBufferAttribute(mag, 1));
     geo.setAttribute('aVis', new THREE.InstancedBufferAttribute(this.visible, 1));
+    this.depth = new Float32Array(n); // relief : 1 / distance apparente
+    geo.setAttribute('aDq', new THREE.InstancedBufferAttribute(this.depth, 1));
     geo.instanceCount = n;
     this.geometry = geo;
     this.uniforms = {
@@ -71,13 +73,13 @@ export class LabelSet {
       uCatMag: { value: new Array(8).fill(99) },
       uScale: { value: 1 },
       uRot: { value: 0 },
-      uOcc: skyUniforms.uOcc, uOccD: skyUniforms.uOccD,
+      uSt: skyUniforms.uSt, uOcc: skyUniforms.uOcc, uOccD: skyUniforms.uOccD,
     };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: /* glsl */`
         attribute vec3 aPos; attribute vec4 aUv; attribute vec2 aSize; attribute vec2 aOff;
-        attribute float aCat; attribute float aMag; attribute float aVis;
+        attribute float aCat; attribute float aMag; attribute float aVis; attribute float aDq; uniform vec2 uSt;
         uniform vec4 uOcc; uniform float uOccD;
         uniform vec2 uViewport; uniform float uCatOn[8]; uniform float uCatMag[8]; uniform float uScale; uniform float uRot;
         varying vec2 vUv; varying float vA;
@@ -93,7 +95,7 @@ export class LabelSet {
           vec2 px = (position.xy * aSize + vec2(aOff.x, aOff.y)) * uScale;
           // image tournée d'un quart de tour (casque, écran en portrait) : le texte tourne avec elle
           if (uRot > 0.5) px = vec2(px.y, -px.x); else if (uRot < -0.5) px = vec2(-px.y, px.x);
-          clip.xy += px * 2.0 / uViewport * clip.w;
+          clip.xy += (px * 2.0 / uViewport + uSt * aDq) * clip.w;
           gl_Position = clip;
           vA = on;
           vUv = aUv.xy + vec2(position.x, position.y + 0.5) * aUv.zw;

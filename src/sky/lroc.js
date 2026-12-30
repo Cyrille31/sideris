@@ -5,6 +5,7 @@
 //  - niveau A : toute la face visible en 2048 × 2048 dès que la Lune est assez grande à l'écran ;
 //  - tuiles : uniquement la zone regardée, à la résolution de l'écran.
 import * as THREE from 'three';
+import { RELIEF_GLSL } from './common.js';
 
 const WMS0 = 'https://wms.im-ldi.com/?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&SRS=EPSG:4326&FORMAT=image/jpeg&LAYERS=';
 // base : mosaïque WAC globale (toute la Lune, face cachée comprise, 100 m/pixel) ;
@@ -123,11 +124,11 @@ export class MoonHiRes {
   qmDown() { return performance.now() < (this.qmUntil || 0); }
 
   tileMaterial(tex, gain, nac = false, qm = false) {
-    const uLight = this.app.bodies.meshes.Moon.material.uniforms.uLight;
+    const { uLight, uSt, uDp, uDk } = this.app.bodies.meshes.Moon.material.uniforms;
     return new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, uLight, uFull: this.uFull, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 }, uQm: { value: qm ? 1 : 0 }, uC: { value: new THREE.Vector3() } },
-      vertexShader: `uniform vec3 uC; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
-        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * (uC + position)); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
+      uniforms: { map: { value: tex }, uLight, uSt, uDp, uDk, uFull: this.uFull, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 }, uQm: { value: qm ? 1 : 0 }, uC: { value: new THREE.Vector3() } },
+      vertexShader: `${RELIEF_GLSL} uniform vec3 uC; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * (uC + position)); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = relief(projectionMatrix * (modelViewMatrix * vec4(position, 1.0)), mat3(modelMatrix) * (uC + position)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
       fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; uniform float uQm; uniform float uFull; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){
           vec3 h = texture2D(map, vUv).rgb;

@@ -990,6 +990,18 @@ export class App {
   // objet verrouillé : forcément visible (étoile trop faible, type d'objet masqué) et très lumineux (photo, dessin)
   // (objet cherché, verrouillé ou zoomé : montré même si sa catégorie est décochée dans Affichage, lui seul, et le temps de l'opération)
   wanted() { return (state.mode === 'earth' || state.mode === 'moon') && !this.holeOn() ? this.heldObject() || this.target || null : null; }
+  // astre à montrer en relief dans le casque : celui qui est verrouillé ou zoomé, sinon le plus gros à l'écran
+  reliefBody(fovRad) {
+    const o = this.wanted(), B = this.sky.bodies, min = 0.02 / this.zoom;
+    if (o && o.kind === 'body') return o.key !== 'Sun' && B[o.key] ? o.key : null;
+    const V = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
+    let best = null;
+    for (const k in this.bodies.meshes) {
+      const b = B[k];
+      if (b && b.angRadius > min * 2 && this.bodies.meshes[k].visible && (!best || b.angRadius > B[best].angRadius) && this.sky.localToWorldDir(b.local).angleTo(V) < fovRad * 0.7 + b.angRadius) best = k;
+    }
+    return best;
+  }
   updateSpot() {
     const o = this.wanted();
     const d = o && o.dir && o.dir();
@@ -1323,6 +1335,7 @@ export class App {
       this.lroc = this.lroc || new MoonHiRes(this);
       // caméra et Lune de la même image : une image de retard décale le sol de plusieurs kilomètres aux très forts zooms
       this.skyCam.quaternion.copy(this.qView); this.skyCam.updateMatrixWorld(); this.bodies.meshes.Moon.updateWorldMatrix(true, false);
+      this.bodies.updateRelief(this.sky, stereo && state.mode === 'earth' && !this.ship && !this.holeOn() ? this.reliefBody(fov * D2R) : null, this.zoom, dt);
       this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh });
       if (this.globe.on) this.globe.drawMarks();
     }
@@ -1463,6 +1476,10 @@ export class App {
       // ciel
       this.skyCam.fov = fovFor(fov); this.skyCam.aspect = aspect; this.skyCam.updateProjectionMatrix();
       this.skyCam.quaternion.copy(this.qView); offAxis(this.skyCam);
+      { // relief des planètes : décalage (NDC) de l'image de cet œil pour un objet à 1 m
+        const st = -e * (ipd / 2) / (Math.tan((fov0 * D2R) / 2) * (vw / vh));
+        skyUniforms.uSt.value.set(rotS ? 0 : st, rotS ? -rotS * st : 0);
+      }
       this.skyCam.position.copy(right).multiplyScalar(zoomIpd * (1 + this.stars.relief * 2));
       r.render(this.holeOn() ? this.ship.scene : this.skyScene, this.skyCam);
       if (this.issRange && state.mode !== 'moon') this.issModel.render(r, this.skyCam, this.issRange);
