@@ -11,12 +11,14 @@ import { Narrator, bestVoice } from './narrator.js';
 
 import { SEASONS } from './seasons.js';
 import { DEEPSKY } from './deepsky.js';
+import { MOONTOURS } from './moontours.js';
 import { SkyGuide } from '../sky/guide.js';
 
 // step : { t: nom de l'objet, k: 'const' | 'star' | 'dso' | 'body', z: zoom en % (sinon cadrage auto), text }
 export const TOURS = [
   ...SEASONS,
   ...DEEPSKY,
+  ...MOONTOURS,
   {
     id: 'andromede', title: 'Andromède, Persée et le monstre marin', icon: '⛓',
     sub: 'Le grand mythe du ciel d\'automne : Cassiopée, Céphée, Andromède, Persée, Pégase…',
@@ -360,6 +362,7 @@ export class Tours {
     if (this.tour) this.stop(true);
     const app = this.app;
     this.frozen = false;
+    if (tour.lunar && state.mode === 'moon') { app.switchMode('earth').then(() => { this.start(id); this.backMoon = true; }); return true; }
     if (tour.timed || tour.dated) {
       // balade à horaire : on part de la Terre ; date, vitesse, lieu et vue sont rétablis à la fin
       if (state.mode === 'moon') { app.switchMode('earth').then(() => { this.start(id); if (this.keep) this.keep.moon = true; }); return true; }
@@ -373,7 +376,7 @@ export class Tours {
       const real = !state.paused && state.timeSpeed === 1;
       this.keep = { sim: app.simTime, off: real ? app.simTime - Date.now() : null, yaw: app.head.mouse.yaw, pitch: app.head.mouse.pitch, yo: app.head.yawOffset, zoom: app.manualZoom };
     }
-    this.tour = tour;
+    this.tour = tour; document.body.classList.toggle('lunarTour', !!tour.lunar);
     if (this.oldGuide) { this.oldGuide.dispose(); this.oldGuide = null; } // (balade relancée pendant le fondu de la précédente)
     if (tour.guide) this.guide = new SkyGuide(app, state);
     app.bodies.nakedEye = !!tour.guide; document.body.classList.toggle('guideTour', !!tour.guide);
@@ -389,7 +392,7 @@ export class Tours {
     // centre de la Galaxie : début juillet, quand le Sagittaire est opposé au Soleil (en décembre, le Soleil est devant)
     if (tour.id === 'trounoir') app.simTime = Date.UTC(new Date(app.simTime).getUTCFullYear(), 6, 1, 12) - state.lon / 15 * 3600e3;
     // balade sur Terre en plein jour ou au crépuscule : on va d'abord à la nuit (sans animation)
-    if ((!tour.timed || tour.night) && !tour.dated && state.mode !== 'moon' && this.sunAlt(app.simTime) > -12) {
+    if ((!tour.timed || tour.night) && !tour.dated && !tour.lunar && state.mode !== 'moon' && this.sunAlt(app.simTime) > -12) {
       const msg = app.goTime('night');
       if (app.timeAnim) { app.simTime = app.timeAnim.to; app.timeAnim = null; }
       this.nightMsg = msg;
@@ -425,9 +428,10 @@ export class Tours {
     this.el.querySelector('#tourInfo').textContent = '';
     const step = tour.steps[i];
     const app = this.app;
-    const t = tour.timed ? null : this.find(step);
+    const t = tour.timed || tour.lunar ? null : this.find(step);
     clearTimeout(this.timer);
     let note = '';
+    if (tour.lunar) this.enterLunar(step);
     if (tour.timed) this.enter(step);
     else if (tour.dated) this.setDate(step);
     if (app.cultures) app.cultures.focus(step.k === 'cul' ? app.cultures.get(step.t) : null);
@@ -527,6 +531,28 @@ export class Tours {
       if (top && top.a >= want) { best = top; break; }
     }
     return (this.dates[key] = best ? best.t : this.keep.sim);
+  }
+
+  // balade lunaire : vol au-dessus du globe 3D ; dans le casque, zoom sur la vraie Lune
+  enterLunar(step) {
+    const app = this.app, G = app.globe, z0 = app.lockZoom0;
+    app.setTarget && app.setTarget(null);
+    if (!state.stereo) {
+      if (!G.on && !G.start()) return;
+      app.lockZoom0 = z0 ?? this.zoom0;
+      G.setMarks(step.m || []);
+      G.flyTo(step.p, step.w, step.wide, this.goal());
+      return;
+    }
+    const moon = app.bodyTarget('Moon'), mf = app.moonFeat;
+    G.turnTo(step.flat ? step.p : null);
+    const o = step.w && !step.flat ? mf.target({ name: step.t, lon: step.p[0], lat: step.p[1], size: step.w * 0.7, type: 'LF' }) : null;
+    if (o) { o.name = o.label = step.t; const b = app.sky.bodies.Moon; o.fit = () => step.w / (b.distKm - 1737.4); }
+    if (!o || !app.holdObject(o, true)) app.holdObject(moon, true);
+    // cadrage : w km (ou la Lune entière) dans la partie centrale de l'image
+    const b = app.sky.bodies.Moon, z = Math.tan(app.baseFov() * Math.PI / 360) * 1.1 / (step.w ? step.w / (b.distKm - 1737.4) : 2.2 * b.angRadius);
+    if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z;
+    app.lockZoom0 = z0 ?? this.zoom0;
   }
 
   // étape à horaire : date, vitesse, direction de la vue
@@ -799,6 +825,7 @@ export class Tours {
   tick() {
     const app = this.app;
     if (this.tour && this.tour.dated) { this.infoDate(); return; }
+    if (this.tour && this.tour.lunar) { const el = this.el && this.el.querySelector('#tourInfo'), c = 'Images : NASA/LROC, Lunar QuickMap'; if (el && el.textContent !== c) el.textContent = c; return; }
     if (!this.tour || !this.tour.timed) return;
     const tn = performance.now(), dtr = Math.min(0.1, (tn - (this.tickT || tn)) / 1000); this.tickT = tn;
     if (this.guide) { this.stepGuide(dtr); return; }
@@ -873,6 +900,7 @@ export class Tours {
     if (!on && state.stereo && this.tour) this.app.toastUntil = 0; // casque : texte déjà affiché dans le ciel
     const st = this.tour && this.tour.steps[this.i];
     if (this.app.holeOn()) this.aimHole();
+    if (this.tour && this.tour.lunar && !state.stereo && this.app.globe.on && !this.app.zoomUser) this.app.globe.flyTo(st.p, st.w, false, this.goal());
     if (this.tour && this.tour.dated && !state.stereo && !state.sensors2d) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
     if (this.guide && this.tour && !this.app.zoomUser) this.aimGuide(st.v);
     if (this.tour && this.tour.timed && st && (st.zoom || this.ph) && !state.stereo) { this.app.trackGoal = this.goal(); this.app.trackCenter = true; }
@@ -951,6 +979,9 @@ export class Tours {
     try { localStorage.removeItem('sideris.tourSaved'); } catch (e) { /* ignore */ }
     if (this.app.cultures) this.app.cultures.hide();
     this.app.releaseHold();
+    if (this.app.globe.on) this.app.globe.stop();
+    this.app.globe.turnTo(null); document.body.classList.remove('lunarTour');
+    if (this.backMoon) { this.backMoon = false; if (!silent) this.app.switchMode('moon'); }
     const K = this.keep;
     if (K) {
       const app = this.app; this.keep = null; this.end = null; this.ph = null; this.sim0 = null; this.turn = null; this.heldWide = null;

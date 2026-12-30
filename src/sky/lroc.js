@@ -82,7 +82,7 @@ export class MoonHiRes {
       }).catch(() => { this.A.state = 'wait'; setTimeout(() => { this.A.state = 'idle'; }, 5000); }); // réessai plus tard
     }
     // Lune plus grande que l'écran : on montre la photo pleinement éclairée (même à la nouvelle lune)
-    const globe = app.globe && app.globe.on; // globe 3D : toujours éclairé, tuiles partout (face cachée comprise)
+    const globe = app.globe && (app.globe.on || (app.tours && app.tours.tour && app.tours.tour.lunar)); // globe 3D : toujours éclairé, tuiles partout (face cachée comprise)
     const fullT = globe ? 1 : THREE.MathUtils.smoothstep(diskPx / Math.max(viewportW, viewportH), 0.95, 1.4);
     this.uFull.value += THREE.MathUtils.clamp(fullT - this.uFull.value, -dt * 1.5, dt * 1.5);
     u.uFullLit.value = this.uFull.value;
@@ -177,7 +177,7 @@ export class MoonHiRes {
     // niveau dont les tuiles de TILE pixels ont à peu près la résolution de l'écran (arrondi au plus proche :
     // arrondir au-dessus donnait des tuiles deux fois trop fines, donc quatre fois plus nombreuses)
     let L = Math.round(Math.log2((180 * pxPerDeg) / TILE));
-    const active = pxPerDeg > 4096 / 360 || !!(this.app.globe && this.app.globe.on);
+    const active = pxPerDeg > 4096 / 360 || !!(this.app.globe && (this.app.globe.on || (this.app.tours && this.app.tours.tour && this.app.tours.tour.lunar)));
     // plafond : au-delà, en zoomant, les tuiles grandissent à l'écran et il en faut de moins en moins
     L = Math.min(MAX_LEVEL, Math.max(2, L));
     const rawL = L;

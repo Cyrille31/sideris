@@ -154,7 +154,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running && !quitting) keepAwake(); });
 
-let launchT = -1e9, nightMsg = null;
+let launchT = -1e9, nightMsg = null, nightTo = null;
 async function launch() {
   launchT = performance.now();
   // le suivi par la caméra doit démarrer pendant le geste de l'utilisateur (avant toute attente)
@@ -187,9 +187,12 @@ async function launch() {
     app.setNow(); setState({ paused: false, timeSpeed: 1 });
     // il fait jour (ou le crépuscule est encore clair) : on avance jusqu'à la nuit
     if (state.startNight && state.mode === 'earth' && app.sunAltAt(app.simTime) > -12) {
+      const t0 = app.simTime;
       app.goTime('night');
-      if (app.timeAnim) { app.simTime = app.timeAnim.to ?? app.simTime; app.timeAnim = null; }
-      const d = new Date(app.simTime);
+      const to = app.timeAnim ? app.timeAnim.to : app.simTime;
+      app.timeAnim = null; app.simTime = t0;
+      nightTo = to;
+      const d = new Date(to);
       nightMsg = `Il fait jour : on avance à la nuit, ${d.toLocaleDateString('fr-FR')} à ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}. Pour l'heure réelle : Temps ▸ Maintenant.`;
     }
   }
@@ -202,6 +205,8 @@ async function launch() {
   app.resize();
   if (!running) { if (!arStarted) app.start(); running = true; }
   launchT = performance.now();
+  // le ciel de maintenant, puis la nuit tombe en 2 secondes
+  if (nightTo) { const to = nightTo; nightTo = null; setTimeout(() => { if (state.mode === 'earth' && !app.timeAnim && Math.abs(app.simTime - Date.now()) < 5000) app.timeAnim = { from: app.simTime, to, t: 0, dur: 2 }; }, 700); }
   if (nightMsg) { const m = nightMsg; nightMsg = null; setTimeout(() => toast(m, 5000), arStarted ? 5200 : 300); }
   if (arStarted) toast('Suivi par la caméra actif : déplacez-vous et accroupissez-vous réellement.', 5000);
 }

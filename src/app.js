@@ -574,6 +574,25 @@ export class App {
     const halfH = (window.innerHeight * mm) / 2;
     return Math.max(0.5, Math.tan((this.baseFov() * D2R) / 2) / (halfH / dist));
   }
+  // mètres sur la Lune par pixel d'écran, au centre du disque
+  moonMetersPerPx() {
+    const b = this.sky.bodies.Moon;
+    return b ? (2 * Math.tan((this.baseFov() * D2R) / 2) / this.zoom / (window.innerHeight || 800)) * (b.distKm - 1737.4) * 1000 : Infinity;
+  }
+  // échelle affichée quand on regarde la Lune : barre d'une longueur ronde
+  updateScale() {
+    const el = this.scEl || (this.scEl = { box: document.getElementById('moonScale'), t: document.getElementById('moonScaleT'), bar: document.getElementById('moonScaleB') });
+    if (!el.box) return;
+    const m = this.moonMetersPerPx(), L = this.lroc;
+    const on = state.mode === 'earth' && !state.stereo && !this.ship && L && L.inView && this.bodies.meshes.Moon.visible && 3474800 / m > 150;
+    const d = on ? 'flex' : 'none'; if (el.box.style.display !== d) el.box.style.display = d;
+    if (!on) return;
+    let n = 10 ** Math.floor(Math.log10(130 * m));
+    for (const k of [5, 2]) if (n * k <= 130 * m) { n *= k; break; }
+    el.bar.style.width = `${(n / m).toFixed(1)}px`;
+    const txt = n >= 1000 ? `${(n / 1000).toLocaleString('fr-FR')} km` : n >= 1 ? `${n} m` : `${Math.round(n * 100)} cm`;
+    if (el.t.textContent !== txt) el.t.textContent = txt;
+  }
   // Lune visée : jusqu'à voir les pixels des images (≈ 0,5 m) grands comme 10 pixels de l'écran, soit 5 cm par pixel d'écran
   maxZoom() {
     const z = 150000 * Math.max(1, this.zoomUnit()), b = this.sky.bodies.Moon;
@@ -626,6 +645,7 @@ export class App {
     this.lastTap = { t: now, x, y };
     // objet verrouillé : un toucher n'importe où le libère ; sinon, toucher = sélection, double-toucher = verrouillage
     const held = this.heldObject();
+    if (this.globe.on && !this.globe.hit(x, y, this.zoom) && !(this.tours && this.tours.tour)) { this.globe.quit(); return; } // à côté de la Lune : on quitte le globe
     if (this.globe.on) { // globe 3D : toucher nomme la formation, sans quitter le globe
       const f = this.pointedLunarFeature(td);
       if (f.t) this.showToast(`${f.t.name}${f.f.size ? ` · ${Math.round(f.f.size).toLocaleString('fr-FR')} km` : ''}`, 2500);
@@ -1304,6 +1324,7 @@ export class App {
       // caméra et Lune de la même image : une image de retard décale le sol de plusieurs kilomètres aux très forts zooms
       this.skyCam.quaternion.copy(this.qView); this.skyCam.updateMatrixWorld(); this.bodies.meshes.Moon.updateWorldMatrix(true, false);
       this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh });
+      if (this.globe.on) this.globe.drawMarks();
     }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
@@ -1478,6 +1499,7 @@ export class App {
     const now = performance.now();
     if (now - (this.ziT || 0) < 200) return;
     this.ziT = now;
+    this.updateScale();
     const el = this.ziEl || (this.ziEl = { box: document.getElementById('zoomInfo'), pct: document.getElementById('zoomPct'), load: document.getElementById('tileLoad'), txt: document.getElementById('tileTxt'), bar: document.getElementById('tileBar') });
     if (!el.box) return;
     let pr = this.lroc && this.lroc.progress;

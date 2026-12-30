@@ -64,6 +64,15 @@ button.primary:disabled { opacity: 0.6; }
 #zoomInfo { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-size: 0.85rem; color: #e8eefc; }
 #zoomInfo > span { background: rgba(10,20,40,0.82); border: 1px solid rgba(140,170,230,0.25); border-radius: 9px; padding: 5px 10px; }
 #zoomPct { font-weight: 700; font-variant-numeric: tabular-nums; }
+#zoomInfo > #moonScale { flex-direction: column; align-items: center; gap: 3px; font-size: 0.78rem; }
+#moonScale b { font-weight: 600; }
+#moonScale i { display: block; height: 6px; border: 1.5px solid #ffe2a8; border-top: 0; box-sizing: border-box; }
+#lunarMarks { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+#lunarMarks span { position: absolute; left: 0; top: 0; white-space: nowrap; color: #ffd98a; font-weight: 600; font-size: 0.9rem; text-shadow: 0 0 4px #000, 0 0 3px #000, 0 1px 2px #000; }
+#lunarMarks .site::before { content: ''; position: absolute; left: 50%; top: -18px; width: 6px; height: 6px; margin-left: -4px; border: 1.5px solid #ffd98a; border-radius: 50%; box-shadow: 0 0 3px #000; }
+#lunarMarks .site.up::before { top: auto; bottom: -16px; }
+/* balade lunaire, écran en hauteur : l'échelle passe sous le texte, au-dessus des boutons */
+@media (orientation: portrait) { body.lunarTour #zoomInfo > #moonScale { position: fixed; right: 12px; bottom: 112px; } }
 #globeBtn { pointer-events: auto; font-size: 0.8rem; color: #ffe2a8; background: rgba(12,18,40,0.8); border: 1px solid rgba(255,200,110,0.45); border-radius: 9px; padding: 8px 11px; cursor: pointer; }
 #qmLink { font-size: 0.68rem; color: #cfe0ff; opacity: 0.85; pointer-events: auto; padding: 5px 8px; text-decoration: none; background: rgba(12,18,40,0.6); border-radius: 8px; }
 #hdCredit { font-size: 0.68rem; opacity: 0.75; max-width: 62vw; text-align: right; }
