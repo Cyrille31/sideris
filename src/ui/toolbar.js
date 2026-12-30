@@ -493,9 +493,9 @@ export class Toolbar {
       if (state.searchZoom) { const ok = app.holdObject(t, true); this.close(); this.toast(ok ? `Zoom sur ${nm0}.` : `${nm0} n'est pas visible en ce moment.`); return; }
       const r = app.search(t); this.close(); const nm = (t.label || t.name).replace('\n', ' '); this.toast(r === 'arrow' ? `${nm} : suivez la flèche.` : `${nm} verrouillé au centre.`); };
     const filter = () => {
-      const n = q.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const n = q.value.trim().toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '');
       res.innerHTML = '';
-      const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const norm = (x) => x.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '');
       // tous les mots tapés doivent s'y trouver ; un mot entier (« ISS ») passe avant un bout de mot (« Poissons »)
       const words = n.split(/\s+/).filter(Boolean);
       const txt = (t) => `${norm(t.name)} ${t.label ? norm(t.label) : ''} ${t.alias ? norm(t.alias) : ''}`.replace(/\n/g, ' ');

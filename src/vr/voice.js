@@ -17,7 +17,7 @@ import { CREW_NAMES } from '../moon/crewchat.js';
 import { CITIES } from '../ui/lists.js';
 import { LUNAR_WORDS } from '../sky/moonfeatures.js';
 
-export const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export const norm = (s) => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[''’`]/g, ' ').replace(/[^a-z0-9]+/g, ' ')
   .replace(/\b(de ?)?zoum/g, (m, d) => (d ? 'dezoom' : 'zoom')).replace(/\bzoo m\b/g, 'zoom') // « zoum » : souvent entendu pour « zoom »
   .replace(/\bmessier\s*(\d+)/g, 'm$1').replace(/\bm\s+(\d+)\b/g, 'm$1')

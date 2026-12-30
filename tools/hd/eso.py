@@ -28,7 +28,7 @@ E=[
 (285.40,-37.0,.06,'NGC 6729','R Coronae Australis, Couronne australe','Jeunes étoiles et leurs jets'),
 (168.1,-61.25,.22,'NGC 3582','RCW 57','Arches de gaz géantes'),
 (134.86,-43.76,.13,'RCW 36','Gum 20, Hibou cosmique','Nuage où naissent des étoiles'),
-(261.25,-34.3,.45,'Nébuleuse du Homard','Homard, NGC 6357','Nuage où naissent des étoiles géantes'),
+(261.25,-34.3,.45,'NGC 6357','Nébuleuse du Homard, Homard','Nuage où naissent des étoiles géantes'),
 (174.74,-63.52,.25,'Nébuleuse du Poulet','Poulet courant, IC 2944, Lambda Centauri','Nuage où naissent des étoiles'),
 (270.75,-27.87,.12,'Barnard 86','Tache d\'encre, B86','Nuage de poussière sombre devant les étoiles'),
 (205.17,-19.88,.12,'Abell 36','',PN),(289.617,6.539,.05,'NGC 6781','Boule de neige',PN),(283.65,-8.83,.06,'IC 1295','',PN),

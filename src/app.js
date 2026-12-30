@@ -756,7 +756,8 @@ export class App {
         dir: () => this.sky.localToWorldDir(o.local), fit: () => Math.max(o.angSize * 1.3, 2e-5), size: () => o.angSize / 2,
       }));
       // noms usuels absents du catalogue
-      const EXTRA = { 'NGC 2244': 'Nébuleuse de la Rosette', 'IC 1805': 'Nébuleuse du Cœur', 'IC 1848': "Nébuleuse de l'Âme", 'NGC 7000': "Nébuleuse de l'Amérique du Nord", 'IC 5070': 'Nébuleuse du Pélican' };
+      const EXTRA = { 'NGC 2244': 'Nébuleuse de la Rosette', 'IC 1805': 'Nébuleuse du Cœur', 'IC 1848': "Nébuleuse de l'Âme", 'NGC 7000': "Nébuleuse de l'Amérique du Nord", 'IC 5070': 'Nébuleuse du Pélican',
+        "NGC 6357": "Nébuleuse du Homard", "NGC 3132": "Eight-Burst, Eight-Burst Nebula", "NGC 3372": "Eta Carinae", "NGC 2392": "Nébuleuse du Clown", "M17": "Nébuleuse du Cygne, Nébuleuse du Fer à cheval", "NGC 7293": "Œil de Dieu", "NGC 2264": "Sapin de Noël", "NGC 6188": "Rim Nebula", "NGC 2736": "Pencil Nebula, Rayon de Herschel", "M73": "4 Star asterism", "M77": "Cetus A", "M94": "Cat's Eye Galaxy", "M102": "Spindle", "NGC 40": "Bow-Tie nebula", "NGC 1555": "Hind's Nebula", "NGC 2174": "Monkey Head Nebula", "NGC 2261": "Hubble's Nebula", "NGC 2685": "Helix Galaxy", "NGC 3115": "Spindle Galaxy", "NGC 3532": "Wishing Well Cluster", "NGC 3561": "the Guitar", "NGC 3766": "Pearl Cluster", "NGC 3918": "Blue Planetary", "NGC 4490": "Cocoon Galaxy", "NGC 4567": "Butterfly Galaxies", "NGC 4651": "Umbrella Galaxy", "NGC 4755": "Herschel's Jewel Box", "NGC 6087": "S Nor Cluster", "NGC 6309": "Box Nebula", "NGC 6369": "Little Ghost Nebula", "NGC 6445": "Little Gem", "NGC 6537": "Red Spider Nebula", "NGC 6741": "Phantom Streak Nebula", "NGC 6818": "Little Gem Nebula", "NGC 6822": "Barnard's Galaxy", "NGC 6905": "Blue Flash Nebula", "IC 2220": "Toby Jug Nebula", "IC 2574": "Coddington's Nebula" };
       // objets connus seulement par leurs photos (IC 434 Tête de Cheval, Sharpless, Barnard…)
       if (this.photos && this.photos.tiles) {
         const byId = new Map(); this.dso.list.forEach((x, i) => { byId.set(x.id.toLowerCase(), l[i]); if (x.ngc) byId.set(x.ngc.toLowerCase(), l[i]); });
@@ -786,7 +787,7 @@ export class App {
         l.push({ name: o.name, label: o.name, alias: o.alias, kind: 'dso', photo: true, details: () => [o.info],
           dir: () => this.sky.localToWorldDir(o.dir), fit: () => Math.max(o.r * 2.1, 4e-6), size: () => o.r });
       }
-      for (const x of l) { const id = x.name.split(' ').slice(0, 2).join(' '); const al = EXTRA[id]; if (al && !x.name.includes(al)) x.alias = al; }
+      for (const x of l) { const w = x.name.split(' '), al = EXTRA[w.slice(0, 2).join(' ')] || EXTRA[w[0]]; if (al && !x.name.includes(al)) x.alias = x.alias ? `${x.alias}, ${al}` : al; }
       return l;
     }
     return [...this.cons.data].sort((a, b) => a.fr.localeCompare(b.fr, 'fr')).map((c) => ({
