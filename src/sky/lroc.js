@@ -1,8 +1,9 @@
-// Lune en très haute résolution : mosaïque LROC WAC « Nearside no-slew » (24 000 × 24 000 pixels,
-// NASA/GSFC/Arizona State University), servie par morceaux par le serveur de cartes Lunaserv.
-// On ne charge jamais l'image entière :
+// Lune en très haute résolution : images de la sonde LRO (NASA/GSFC/Arizona State University).
+// Source principale : les tuiles précalculées de Lunar QuickMap (Applied Coherent Technology / LROC),
+// 512 × 512 pixels, réparties sur un réseau de diffusion : 0,1 à 2 s par tuile, jusqu'à 0,5 m par pixel.
+// Secours, si QuickMap ne répond pas : le serveur Lunaserv, qui calcule chaque image à la demande (lent).
 //  - niveau A : toute la face visible en 2048 × 2048 dès que la Lune est assez grande à l'écran ;
-//  - niveau B : uniquement la zone regardée, à la résolution de l'écran, aux forts zooms.
+//  - tuiles : uniquement la zone regardée, à la résolution de l'écran.
 import * as THREE from 'three';
 
 const WMS0 = 'https://wms.im-ldi.com/?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&SRS=EPSG:4326&FORMAT=image/jpeg&LAYERS=';
@@ -12,14 +13,17 @@ const WAC = WMS0 + 'luna_wac_global';
 // face visible : mosaïque « Nearside no-slew » (24 000 × 24 000 pixels), servie beaucoup plus vite
 const NEAR = WMS0 + 'luna_wac_nearside_noslew';
 const NAC = WMS0 + 'luna_pds_nac_stamp';
-const NAC_LEVEL = 7; // tuiles de moins de 1,4° (1024 px) : images NAC
+// QuickMap : mosaïque WAC, puis images NAC et mosaïques NAC là où elles existent. Tuile z/x/y : 360/2^z degrés,
+// origine à −180° de longitude et +90° de latitude.
+const QM = 'https://lroc-tiles.quickmap.io/tiles/wac_nac_nacroi/lunar-fulleqc/';
+const NAC_LEVEL = 9;  // secours : tuiles de moins de 0,4° (512 px) demandées en images NAC
+const MAX_LEVEL = 15; // 0,33 m par pixel : au-delà, les images n'ont plus de détail
 const D2R = Math.PI / 180;
 export const WAC_GAIN = 7.5;
+const QM_GAIN = 6.4;
 const MOON_KM = 1737.4;
-const TILE = 1024;    // côté des tuiles WAC (pixels) : grandes tuiles = beaucoup moins de requêtes
-const TILE_NAC = 2048; // côté des tuiles NAC (forts zooms) : souvent 1 ou 2 tuiles à l'écran
-const tileSize = (L) => (L >= NAC_LEVEL ? TILE_NAC : TILE);
-const MAX_TILES = 40; // mémoire : au plus l'équivalent de 40 tuiles de 1024 px (une tuile 2048 compte pour 4)
+const TILE = 512;      // côté des tuiles (pixels)
+const MAX_TILES = 160; // mémoire : au plus 160 tuiles de 512 px
 
 // Les images WAC sont des réflectances brutes, très sombres (moyenne ~35/255) : on les étire pour retrouver
 // la luminosité de la Lune vue à l'œil. Les images NAC, d'exposition variable, sont normalisées une à une.
@@ -73,9 +77,9 @@ export class MoonHiRes {
     // niveau A
     if (diskPx > 350 && this.A.state === 'idle') {
       this.A.state = 'loading';
-      loadTex(`${NEAR}&BBOX=-90,-90,90,90&WIDTH=2048&HEIGHT=2048`, false, 30000).then((t) => {
+      this.loadNearSide().then((t) => {
         u.uHiA.value = t; u.uBoxA.value.set(-90 * D2R, -90 * D2R, 90 * D2R, 90 * D2R); this.A.state = 'ready';
-      }).catch(() => { this.A.state = 'idle'; }); // réessai plus tard
+      }).catch(() => { this.A.state = 'wait'; setTimeout(() => { this.A.state = 'idle'; }, 5000); }); // réessai plus tard
     }
     // Lune plus grande que l'écran : on montre la photo pleinement éclairée (même à la nouvelle lune)
     const fullT = THREE.MathUtils.smoothstep(diskPx / Math.max(viewportW, viewportH), 0.95, 1.4);
@@ -87,25 +91,56 @@ export class MoonHiRes {
     this.updateTiles(dt, mesh, b, fovRad, viewportH, viewportW);
   }
 
-  tileMaterial(tex, gain, nac = false) {
+  // face visible entière : 4 × 4 tuiles QuickMap assemblées (secours : une seule image Lunaserv)
+  async loadNearSide() {
+    if (!this.qmDown()) {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 4 * TILE;
+        const g = c.getContext('2d'), jobs = [];
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++)
+          jobs.push(loadTex(`${QM}3/${x + 2}/${y}.jpg`, false, 12000).then((t) => { g.drawImage(t.image, x * TILE, y * TILE); t.dispose(); }));
+        await Promise.all(jobs);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+        return t;
+      } catch (e) { /* secours ci-dessous */ }
+    }
+    return loadTex(`${NEAR}&BBOX=-90,-90,90,90&WIDTH=2048&HEIGHT=2048`, false, 30000);
+  }
+
+  // page QuickMap centrée sur la zone regardée (null si aucune tuile QuickMap n'est affichée)
+  quickMapUrl() {
+    if (!this.progress || !this.inView || !this.viewCenter || !this.viewSpan || !this.tiles) return null;
+    let on = false;
+    for (const t of this.tiles.values()) if (t.qm && t.mesh && t.alpha > 0) { on = true; break; }
+    if (!on) return null;
+    const [lon, lat] = this.viewCenter, h = this.viewSpan / 2, k = Math.max(3, Math.ceil(-Math.log10(h)) + 2);
+    return `https://quickmap.lroc.im-ldi.com/?extent=${[lon - h, lat - h, lon + h, lat + h].map((v) => v.toFixed(k)).join(',')}`;
+  }
+
+  // QuickMap muet (plusieurs échecs de suite) : serveur de secours pendant une minute, puis nouvel essai
+  qmDown() { return performance.now() < (this.qmUntil || 0); }
+
+  tileMaterial(tex, gain, nac = false, qm = false) {
     const uLight = this.app.bodies.meshes.Moon.material.uniforms.uLight;
     return new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, uLight, uFull: this.uFull, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 } },
+      uniforms: { map: { value: tex }, uLight, uFull: this.uFull, uAlpha: { value: 0 }, uGain: { value: gain }, uNac: { value: nac ? 1 : 0 }, uQm: { value: qm ? 1 : 0 } },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * (modelViewMatrix * vec4(position, 1.0)); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
-      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; uniform float uFull; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      fragmentShader: `uniform sampler2D map; uniform vec3 uLight; uniform float uAlpha; uniform float uGain; uniform float uNac; uniform float uQm; uniform float uFull; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main(){
           vec3 h = texture2D(map, vUv).rgb;
           if (h.r + h.g + h.b < 0.0004) discard;
           if (uNac > 0.5 && min(h.r, min(h.g, h.b)) > 0.93) discard; // NAC : zones sans image = blanc
           h *= uGain;
+          h = mix(h, h * 1.15 / (1.0 + h * 1.3), uQm); // QuickMap : courbe douce, pas de blancs brûlés
           vec3 n = normalize(vN);
           float mu0 = max(dot(n, normalize(uLight)), 0.0), mu = max(dot(n, normalize(cameraPosition - vW)), 0.0);
           float diff = 2.0 * mu0 / (mu0 + mu + 1e-4) * smoothstep(0.0, 0.08, mu0 + 0.02) * 0.62 + mu0 * 0.4;
           diff = mix(diff, 1.0, uFull);
           vec3 c = h * (diff * 1.15 + 0.02);
           c = mix(c, 0.75 + (c - 0.75) * 0.35, step(0.75, c)); // épaule douce : pas de blancs brûlés
-          vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.01, min(e.x, e.y));
+          vec2 e = min(vUv, 1.0 - vUv); float edge = mix(smoothstep(0.0, 0.01, min(e.x, e.y)), 1.0, uQm); // QuickMap : tuiles jointives, sans fondu au bord
           gl_FragColor = vec4(c, uAlpha * edge);
         }`,
       transparent: true, depthTest: false, depthWrite: false,
@@ -113,7 +148,7 @@ export class MoonHiRes {
   }
 
   tileGeometry(lon0, lat0, lon1, lat1, r) {
-    const N = 8, pos = [], uv = [], idx = [];
+    const N = lon1 - lon0 > 10 ? 24 : 8, pos = [], uv = [], idx = [];
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const lon = (lon0 + (lon1 - lon0) * i / N) * D2R, lat = (lat0 + (lat1 - lat0) * j / N) * D2R;
       pos.push(r * Math.cos(lat) * Math.cos(lon), r * Math.sin(lat), -r * Math.cos(lat) * Math.sin(lon));
@@ -132,16 +167,13 @@ export class MoonHiRes {
     this.tileClock = (this.tileClock || 0) + dt;
     // pixels d'écran par degré sélénographique
     const pxPerDeg = (viewportH / fovRad) * (MOON_KM * D2R / b.distKm);
+    this.viewSpan = Math.min(60, Math.min(viewportW, viewportH) / pxPerDeg); // degrés visibles
     // niveau dont les tuiles de TILE pixels ont à peu près la résolution de l'écran (arrondi au plus proche :
     // arrondir au-dessus donnait des tuiles deux fois trop fines, donc quatre fois plus nombreuses)
     let L = Math.round(Math.log2((180 * pxPerDeg) / TILE));
-    const active = pxPerDeg > 4096 / 360 && L >= 2;
-    // aux forts zooms (NAC), tuiles de 2048 px : un niveau de moins pour la même finesse, 4 fois moins de tuiles
-    const L2 = Math.round(Math.log2((180 * pxPerDeg) / TILE_NAC));
-    if (L2 >= NAC_LEVEL) L = L2;
-    // plafond ≈ 1,3 m par pixel (résolution typique des images NAC) : au-delà, en zoomant, les tuiles
-    // grandissent à l'écran et il en faut de moins en moins (souvent 1 ou 2 au zoom maximal)
-    L = Math.min(11, Math.max(2, L)); // 2^11 × 2048 px = même finesse que 2^12 × 1024
+    const active = pxPerDeg > 4096 / 360;
+    // plafond : au-delà, en zoomant, les tuiles grandissent à l'écran et il en faut de moins en moins
+    L = Math.min(MAX_LEVEL, Math.max(2, L));
     // niveau stable depuis 0,4 s : on ne télécharge pas les niveaux qu'on ne fait que traverser en zoomant
     if (L !== this.lastL) { this.lastL = L; this.stableT = 0; } else this.stableT = (this.stableT || 0) + dt;
     if (this.tileClock > 0.3) {
@@ -149,8 +181,8 @@ export class MoonHiRes {
       this.wanted = new Set();
       const box = active ? this.visibleBox(mesh) : null;
       if (box) {
-        // niveau demandé + (aux forts zooms) le niveau WAC le plus fin, en dessous, comme filet de sécurité
-        const levels = L >= NAC_LEVEL ? [NAC_LEVEL - 1, L] : [L];
+        // niveau demandé + un niveau trois fois plus grossier : une ou deux tuiles qui donnent tout de suite un aperçu
+        const levels = L >= 5 ? [L - 3, L] : [L];
         // centre de l'écran sur la Lune (sinon centre de la zone visible)
         const [x0, y0, x1, y1] = box, cx = this.viewCenter ? this.viewCenter[0] : (x0 + x1) / 2, cy = this.viewCenter ? this.viewCenter[1] : (y0 + y1) / 2;
         const todo = [];
@@ -173,25 +205,23 @@ export class MoonHiRes {
         todo.sort((a, b) => a[0] - b[0]);
         // on attend que le zoom soit arrivé (et stable) : rien n'est demandé pour les niveaux traversés
         const app = this.app, settled = Math.abs(Math.log(app.zoom / Math.max(1e-6, app.zoomTarget))) < 0.03;
-        if (this.stableT >= 0.4 && settled) for (const [, key, LL, tx, ty, span] of todo) this.loadTile(mesh, key, LL, tx, ty, span);
+        if (this.stableT >= 0.2 && settled) for (const [, key, LL, tx, ty, span] of todo) this.loadTile(mesh, key, LL, tx, ty, span);
       }
       // téléchargements devenus inutiles (hors de la vue depuis plus de 1,5 s) : annulés
       for (const [k, t] of this.tiles) {
         if (t.mesh || !t.ctl) continue;
         t.away = this.wanted.has(k) ? 0 : (t.away || 0) + 0.3;
-        if (t.away > 1.5) { t.ctl.abort(); this.tiles.delete(k); }
+        if (t.away > 1.5) { t.ctl.cancelled = true; t.ctl.abort(); this.tiles.delete(k); }
       }
       // mémoire : au plus MAX_TILES tuiles
-      const units = (t) => (tileSize(t.L) / TILE) ** 2;
-      let used = 0;
-      for (const t of this.tiles.values()) used += units(t);
+      let used = this.tiles.size;
       if (used > MAX_TILES) {
         const old = [...this.tiles.entries()].filter(([k]) => !this.wanted.has(k)).sort((a, c) => a[1].used - c[1].used);
         for (const [k, t] of old) {
           if (used <= MAX_TILES) break;
           if (t.mesh) { mesh.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); }
-          else if (t.ctl) t.ctl.abort();
-          used -= units(t); this.tiles.delete(k);
+          else if (t.ctl) (t.ctl.cancelled = true, t.ctl.abort());
+          used--; this.tiles.delete(k);
         }
       }
     }
@@ -226,35 +256,30 @@ export class MoonHiRes {
     const t = { L, tx, ty, alpha: 0, used: performance.now(), mesh: null, ctl: new AbortController() };
     this.tiles.set(key, t);
     const lon0 = -180 + tx * span, lat0 = -90 + ty * span, lon1 = lon0 + span, lat1 = lat0 + span;
-    // file d'attente : le serveur NAC est lent (~15 s par tuile), on limite les requêtes simultanées
-    // (2 à la fois pour les NAC : la tuile du centre arrive en premier)
-    const nac = L >= NAC_LEVEL;
+    const qm = t.qm = !this.qmDown();
+    const nac = !qm && L >= NAC_LEVEL;
     const near = !nac && Math.abs(lon0) <= 85 && Math.abs(lon1) <= 85 && Math.abs(lat0) <= 85 && Math.abs(lat1) <= 85;
-    const url = `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=${tileSize(L)}&HEIGHT=${tileSize(L)}`;
-    this.queue = this.queue || { nac: 0, wac: 0 };
-    const kind = nac ? 'nac' : 'wac', maxQ = nac ? 2 : 8;
+    const url = qm ? `${QM}${L + 1}/${tx}/${2 ** L - 1 - ty}.jpg`
+      : `${nac ? NAC : near ? NEAR : WAC}&BBOX=${lon0.toFixed(6)},${lat0.toFixed(6)},${lon1.toFixed(6)},${lat1.toFixed(6)}&WIDTH=${TILE}&HEIGHT=${TILE}`;
+    this.queue = this.queue || { qm: 0, nac: 0, wac: 0 };
+    const kind = qm ? 'qm' : nac ? 'nac' : 'wac', maxQ = qm ? 12 : nac ? 2 : 8;
     if (this.queue[kind] >= maxQ) { this.tiles.delete(key); return; } // redemandée au prochain passage
     this.queue[kind]++;
-    const done = () => { this.queue[kind]--; };
-    loadTex(url, true, nac ? 120000 : 20000, t.ctl).finally(done).then((tex) => {
-      if (!this.tiles.has(key)) { tex.dispose(); return; }
+    loadTex(url, nac, qm ? 15000 : nac ? 120000 : 20000, t.ctl).finally(() => { this.queue[kind]--; }).then((tex) => {
+      if (qm) this.qmFail = 0;
+      if (this.tiles.get(key) !== t) { tex.dispose(); return; }
       const ml = tex.userData.meanLin;
-      // NAC : même luminosité moyenne que la tuile WAC qui la contient (pas de « patchwork » sombre/clair)
-      let target = TARGET;
-      if (nac) {
-        const k = 2 ** (L - (NAC_LEVEL - 1));
-        const par = this.tiles.get(`${NAC_LEVEL - 1}/${Math.floor(tx / k)}/${Math.floor(ty / k)}`);
-        const pm = par && par.mesh && par.mesh.material.uniforms.map.value.userData.meanLin;
-        if (pm > 0) target = pm * WAC_GAIN;
-      }
-      const gain = nac ? THREE.MathUtils.clamp(ml > 0 ? target / ml : 1, 0.2, 12) : near ? WAC_GAIN * 0.85 : WAC_GAIN;
-      const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1.0004 + L * 0.0001), this.tileMaterial(tex, gain, nac));
+      const gain = qm ? QM_GAIN : nac ? THREE.MathUtils.clamp(ml > 0 ? TARGET / ml : 1, 0.2, 12) : near ? WAC_GAIN * 0.85 : WAC_GAIN;
+      const m = new THREE.Mesh(this.tileGeometry(lon0, lat0, lon1, lat1, 1), this.tileMaterial(tex, gain, nac, qm));
       m.renderOrder = 7.05 + L * 0.01;
       m.frustumCulled = false;
       m.visible = false;
       mesh.add(m);
       t.mesh = m;
-    }).catch(() => { this.tiles.delete(key); });
+    }).catch(() => {
+      if (this.tiles.get(key) === t) this.tiles.delete(key);
+      if (qm && !t.ctl.cancelled && (this.qmFail = (this.qmFail || 0) + 1) >= 6) { this.qmFail = 0; this.qmUntil = performance.now() + 60000; }
+    });
   }
 
   differs(a, b, tol = 0.25) {

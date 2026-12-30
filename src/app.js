@@ -1457,6 +1457,12 @@ export class App {
       ct = '';
     }
     if (cr && cr.textContent !== ct) { cr.textContent = ct; cr.style.display = ct ? 'block' : 'none'; }
+    // images QuickMap de la Lune : crédit demandé par le site, avec un lien vers la page au même endroit
+    const ql = document.getElementById('qmLink'), qe = !state.stereo && !(this.tours && this.tours.tour) && this.lroc && this.lroc.quickMapUrl();
+    if (ql) {
+      if (qe && ql.dataset.u !== qe) { ql.dataset.u = qe; ql.href = qe; }
+      const d = qe ? 'block' : 'none'; if (ql.style.display !== d) ql.style.display = d;
+    }
     const pctTxt = `${Math.round((this.zoom / this.zoomUnit()) * 100).toLocaleString('fr-FR')} %`;
     if (state.stereo) {
       el.box.style.display = 'none';
