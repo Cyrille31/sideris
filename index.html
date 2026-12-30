@@ -29,7 +29,8 @@
           <button type="button" data-mode="earth">🌍 Sur Terre</button>
           <button type="button" data-mode="moon">🌙 Sur la Lune</button>
         </div>
-        <div id="earthPlace"><div id="placeBox" class="tbEmbed"><p class="hint">Chargement…</p></div></div>
+        <div id="earthPlace"><div id="placeBox" class="tbEmbed"><p class="hint">Chargement…</p></div>
+        <label class="chk"><input type="checkbox" id="startNight" /> Au lancement, avancer jusqu'à la nuit s'il fait jour</label></div>
         <div id="moonPlace">
           <label>Site lunaire <select id="moonSite"></select></label>
           <label class="chk"><input type="checkbox" id="sunUpOnMoon" /> Arriver pendant le jour lunaire (Soleil levé)</label>
@@ -81,7 +82,7 @@
   </div>
   <button id="exitBtn" title="Menu">☰</button>
   <div id="toast"></div>
-  <div id="zoomInfo"><span id="zoomPct"></span><span id="tileLoad"><span class="hg">⏳</span> <span id="tileTxt"></span><span class="bar"><i id="tileBar"></i></span></span><span id="hdCredit" style="display:none"></span><a id="qmLink" target="_blank" rel="noopener" style="display:none">📷 Lunar QuickMap · NASA/LROC ↗</a></div>
+  <div id="zoomInfo"><span id="zoomPct"></span><span id="tileLoad"><span class="hg">⏳</span> <span id="tileTxt"></span><span class="bar"><i id="tileBar"></i></span></span><span id="hdCredit" style="display:none"></span><a id="qmLink" target="_blank" rel="noopener" style="display:none">📷 Lunar QuickMap · NASA/LROC ↗</a><button id="globeBtn" type="button" style="display:none">🌐 Quitter le globe</button></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

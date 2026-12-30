@@ -49,7 +49,7 @@ function setupForm() {
   range('dwell', 'dwell', (v) => v.toFixed(1));
   $('cursorDist').value = String(state.cursorDist);
   $('cursorDist').onchange = () => setState({ cursorDist: +$('cursorDist').value });
-  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn', 'crewChatOn']) { $(k).checked = !!state[k]; $(k).onchange = () => { setState({ [k]: $(k).checked }); $('claudeKeyBox').style.display = state.crewChatOn ? '' : 'none'; }; }
+  for (const k of ['voice', 'voiceReply', 'hoverId', 'hoverDetails', 'crouchOn', 'crewChatOn', 'startNight']) { $(k).checked = !!state[k]; $(k).onchange = () => { setState({ [k]: $(k).checked }); $('claudeKeyBox').style.display = state.crewChatOn ? '' : 'none'; }; }
   const dbtn = [...$('displaySeg').querySelectorAll('button')];
   const drefresh = () => { dbtn.forEach((b) => b.classList.toggle('on', (b.dataset.v === 'vr') === state.stereo)); $('sensors2dRow').style.display = state.stereo ? 'none' : ''; };
   dbtn.forEach((b) => { b.onclick = () => { setState({ stereo: b.dataset.v === 'vr' }); drefresh(); }; });
@@ -154,7 +154,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running && !quitting) keepAwake(); });
 
-let launchT = -1e9;
+let launchT = -1e9, nightMsg = null;
 async function launch() {
   launchT = performance.now();
   // le suivi par la caméra doit démarrer pendant le geste de l'utilisateur (avant toute attente)
@@ -183,7 +183,16 @@ async function launch() {
   await HeadTracker.requestPermission();
   if (state.voice) app.voice.start();
   // date : maintenant au premier lancement, sauf si elle a été réglée dans le bloc « Quand ? »
-  if (!running && !timeTouched) { app.setNow(); setState({ paused: false, timeSpeed: 1 }); }
+  if (!running && !timeTouched) {
+    app.setNow(); setState({ paused: false, timeSpeed: 1 });
+    // il fait jour (ou le crépuscule est encore clair) : on avance jusqu'à la nuit
+    if (state.startNight && state.mode === 'earth' && app.sunAltAt(app.simTime) > -12) {
+      app.goTime('night');
+      if (app.timeAnim) { app.simTime = app.timeAnim.to ?? app.simTime; app.timeAnim = null; }
+      const d = new Date(app.simTime);
+      nightMsg = `Il fait jour : on avance à la nuit, ${d.toLocaleDateString('fr-FR')} à ${String(d.getHours()).padStart(2, '0')} h ${String(d.getMinutes()).padStart(2, '0')}. Pour l'heure réelle : Temps ▸ Maintenant.`;
+    }
+  }
   $('launcher').classList.add('hidden');
   if (homeHist) { homeHist = false; history.back(); }
   toolbar && toolbar.show(!state.stereo);
@@ -193,6 +202,7 @@ async function launch() {
   app.resize();
   if (!running) { if (!arStarted) app.start(); running = true; }
   launchT = performance.now();
+  if (nightMsg) { const m = nightMsg; nightMsg = null; setTimeout(() => toast(m, 5000), arStarted ? 5200 : 300); }
   if (arStarted) toast('Suivi par la caméra actif : déplacez-vous et accroupissez-vous réellement.', 5000);
 }
 

@@ -35,7 +35,7 @@ export class CtxMenu {
     rc.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2), app.skyCam);
     const dir = rc.ray.direction.clone().normalize();
     const held = app.heldObject();
-    if (held) add(`🔓 Déverrouiller ${nm(held)}`, () => app.releaseHold());
+    if (held) add(app.globe && app.globe.on ? '🌐 Quitter le globe 3D' : `🔓 Déverrouiller ${nm(held)}`, () => app.globe && app.globe.on ? app.globe.quit() : app.releaseHold());
     if (!app.ship && !app.skyHidden(dir)) {
       const all = [], lab = app.labelAt(x, y);
       app.pickHover(dir, 4, all);
@@ -48,6 +48,7 @@ export class CtxMenu {
         if (sys) zoom(app.bodyTarget(sys, true), `le système ${FR_NAMES[sys]}`);
         if (o.key === 'Moon' && state.mode === 'earth') { const f = app.pointedLunarFeature(dir); if (f.t) zoom(f.t); }
       }
+      if (app.globe && !app.globe.on && app.globe.can() && !app.pointedLunarFeature(dir).err) add('🌐 Tourner la Lune (globe 3D)', () => app.globe.start());
       const c = app.pointedConstellation(dir), t = c && !c.below && (app.allTargets || []).find((k) => k.kind === 'const' && k.name === c.fr);
       if (t) zoom(t, `la constellation : ${c.fr}`);
       if (objs[0] && !held) add(`🔒 Verrouiller ${nm(objs[0])}`, () => app.holdObject(objs[0], false, true));

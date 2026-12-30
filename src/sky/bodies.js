@@ -303,6 +303,7 @@ export class Bodies {
         const m = new THREE.Matrix4();
         // (voyage : la Terre ferait 30 tours par seconde ; on la montre chaque jour à la même heure)
         bodyOrientation(MOON_OF[name] || name, this.voyage ? A.MakeTime(new Date((Math.floor(sky.time.date.getTime() / 864e5) + 0.5) * 864e5)) : sky.time, m);
+        if (name === 'Moon' && this.moonQuat) { m.makeRotationFromQuaternion(this.moonQuat); this.labels.setVisible(i, false); } // globe 3D : tournée par l'utilisateur
         m.scale(new THREE.Vector3(s, s, s)).setPosition(p);
         mesh.matrix.copy(m);
         mesh.matrixWorldNeedsUpdate = true;

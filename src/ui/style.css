@@ -64,6 +64,7 @@ button.primary:disabled { opacity: 0.6; }
 #zoomInfo { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); z-index: 5; display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; font-size: 0.85rem; color: #e8eefc; }
 #zoomInfo > span { background: rgba(10,20,40,0.82); border: 1px solid rgba(140,170,230,0.25); border-radius: 9px; padding: 5px 10px; }
 #zoomPct { font-weight: 700; font-variant-numeric: tabular-nums; }
+#globeBtn { pointer-events: auto; font-size: 0.8rem; color: #ffe2a8; background: rgba(12,18,40,0.8); border: 1px solid rgba(255,200,110,0.45); border-radius: 9px; padding: 8px 11px; cursor: pointer; }
 #qmLink { font-size: 0.68rem; color: #cfe0ff; opacity: 0.85; pointer-events: auto; padding: 5px 8px; text-decoration: none; background: rgba(12,18,40,0.6); border-radius: 8px; }
 #hdCredit { font-size: 0.68rem; opacity: 0.75; max-width: 62vw; text-align: right; }
 #tileLoad { display: none; align-items: center; gap: 8px; }

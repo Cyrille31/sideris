@@ -44,6 +44,7 @@ const DEFAULTS = {
   starOrbits: false,        // tracé des orbites des étoiles doubles (zoom)
   eco: true, // économie d'énergie
   zoomStop: 100,
+  startNight: true,         // au lancement, avancer jusqu'à la nuit s'il fait jour
   searchZoom: false,
   tourTts: 'browser',
   tourVoiceName: '',

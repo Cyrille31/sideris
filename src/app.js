@@ -16,6 +16,7 @@ import { DSO } from './sky/dso.js';
 import { Photos } from './sky/photos.js';
 import { HdPhotos } from './sky/hdphotos.js';
 import { MoonHiRes } from './sky/lroc.js';
+import { MoonGlobe } from './ui/moonglobe.js';
 import { RealHorizon } from './sky/horizon.js';
 import { Bodies, JOVIAN, SATS, MOON_OF } from './sky/bodies.js';
 import { Satellites } from './sky/satellites.js';
@@ -109,6 +110,7 @@ export class App {
     this.head.panHook = (dx, dy) => {
       // sortie du système solaire : le doigt ou la souris fait tourner le point de vue autour de la Terre
       if (this.ship && this.ship.turn && !state.stereo) { this.ship.turn(-dx * Math.PI / window.innerWidth, dy * Math.PI / window.innerHeight); return true; }
+      if (this.globe && this.globe.on) { this.globe.drag(dx, dy); return true; }
       const n = this.track && !state.stereo && this.trackNdc;
       if (!n) return false;
       this.trackCenter = false;
@@ -122,6 +124,7 @@ export class App {
   // objet verrouillé (2D) : le zoom au doigt ou à la molette se fait autour du point visé, et l'objet
   // s'écarte d'autant à l'écran — on peut ainsi grossir une partie de l'objet, son centre sortant de l'écran
   zoomLockedAbout(px, py, k) {
+    if (this.globe && this.globe.on) { this.globe.zoomed(px, py, k); return true; }
     const n = this.track && !state.stereo && this.trackNdc;
     if (!n) return false;
     const ax = (2 * px) / window.innerWidth - 1, ay = 1 - (2 * py) / window.innerHeight;
@@ -161,6 +164,11 @@ export class App {
     const rise = set && A.SearchRiseSet(A.Body.Sun, obs, 1, set.date, 1.2);
     if (!set || !rise) return [noon.getTime(), noon.getTime() + 86400e3]; // jour ou nuit polaire
     return [set.date.getTime() - 30 * 60e3, rise.date.getTime() + 30 * 60e3];
+  }
+
+  sunAltAt(t) {
+    const d = new Date(t), obs = new A.Observer(state.lat, state.lon, 0), e = A.Equator(A.Body.Sun, d, obs, true, true);
+    return A.Horizon(d, obs, e.ra, e.dec, 'normal').altitude;
   }
 
   // « ce soir », « la nuit », lever / coucher du Soleil : calcule la date visée et y va progressivement
@@ -352,6 +360,7 @@ export class App {
     this.planes = new Aircraft();
     this.skyRoot.add(this.planes.group);
     this.moonFeat = new MoonFeatures(this);
+    this.globe = new MoonGlobe(this);
     setTimeout(() => this.moonFeat.load(), 1500);
     this.sats = new Satellites();
     this.issModel = new IssModel();
@@ -565,7 +574,12 @@ export class App {
     const halfH = (window.innerHeight * mm) / 2;
     return Math.max(0.5, Math.tan((this.baseFov() * D2R) / 2) / (halfH / dist));
   }
-  maxZoom() { return 150000 * Math.max(1, this.zoomUnit()); }
+  // Lune visée : jusqu'à voir les pixels des images (≈ 0,5 m) grands comme 10 pixels de l'écran, soit 5 cm par pixel d'écran
+  maxZoom() {
+    const z = 150000 * Math.max(1, this.zoomUnit()), b = this.sky.bodies.Moon;
+    if (state.mode !== 'earth' || this.ship || !b || !this.lroc || !this.lroc.progress || !this.lroc.inView) return z;
+    return Math.max(z, Math.tan((this.baseFov() * D2R) / 2) * 2 * (b.distKm - 1737) / (5e-5 * (window.innerHeight || 800)));
+  }
 
   // zoom manuel. En 2D on peut dézoomer en dessous de 100 % (champ plus large) ; en passant 100 %,
   // le zoom marque un petit arrêt (cran) pour qu'on puisse s'y arrêter facilement.
@@ -612,6 +626,11 @@ export class App {
     this.lastTap = { t: now, x, y };
     // objet verrouillé : un toucher n'importe où le libère ; sinon, toucher = sélection, double-toucher = verrouillage
     const held = this.heldObject();
+    if (this.globe.on) { // globe 3D : toucher nomme la formation, sans quitter le globe
+      const f = this.pointedLunarFeature(td);
+      if (f.t) this.showToast(`${f.t.name}${f.f.size ? ` · ${Math.round(f.f.size).toLocaleString('fr-FR')} km` : ''}`, 2500);
+      return;
+    }
     if (held) {
       this.releaseHold();
       this.showToast(`${held.name} déverrouillé`, 1500);
@@ -867,6 +886,14 @@ export class App {
   // (« zoom sur Mars ») ; au déverrouillage, on revient au zoom d'avant.
   holdObject(o, zoomFit = false, inPlace = false) {
     if (o && o.kind === 'sat') this.locateSat(o.name);
+    if (this.globe && this.globe.on) {
+      if (o && o.kind === 'crater') { // globe 3D : il tourne jusqu'à la formation, face cachée comprise
+        this.globe.goTo(o.feature);
+        if (zoomFit) this.manualZoom = this.zoomTarget = THREE.MathUtils.clamp((this.baseFov() * D2R * 0.75) / this.fitOf(o), 1, this.maxZoom());
+        return true;
+      }
+      if (!o || o.key !== 'Moon') this.globe.stop();
+    }
     if (o && o.kind === 'crater' && (state.mode !== 'earth' || !o.facing())) return false;
     if (!o || !o.dir || !o.dir()) return false;
     this.zoomUser = false; // zoom commandé par l'application : l'objet reste la référence
@@ -924,7 +951,7 @@ export class App {
   craterWhy(t) {
     const nm = (t.label || t.name);
     if (state.mode !== 'earth') return `${nm} : disponible seulement depuis la Terre.`;
-    if (!t.facing()) return `${nm} est sur la face cachée de la Lune en ce moment.`;
+    if (!t.facing()) return `${nm} est sur la face cachée de la Lune : ouvrez le globe 3D (clic droit sur la Lune) pour y aller.`;
     return `${nm} n'est pas visible en ce moment.`;
   }
   releaseHold(quiet = false) {
@@ -1184,6 +1211,7 @@ export class App {
     // tête et regard
     // objet verrouillé (double-clic, 2D) : il reste à sa position sur l'écran (pas forcément au centre)
     // quand on zoome et quand le temps passe ; faire glisser le déplace sur l'écran.
+    this.globe.pre(dt);
     if (this.track && !state.stereo) {
       const d = this.track.dir && this.track.dir();
       if (d) {
@@ -1269,8 +1297,14 @@ export class App {
 
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.syncRelief();
+    this.bodies.moonQuat = this.globe.quat();
     this.bodies.update(this.sky, this.celestial, { still, depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, planetOnly: (() => { const o = this.wanted(); return o && o.kind === 'body' ? MOON_OF[o.key] || o.key : null; })(), realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
-    if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { this.lroc = this.lroc || new MoonHiRes(this); this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh }); }
+    if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { 
+      this.lroc = this.lroc || new MoonHiRes(this);
+      // caméra et Lune de la même image : une image de retard décale le sol de plusieurs kilomètres aux très forts zooms
+      this.skyCam.quaternion.copy(this.qView); this.skyCam.updateMatrixWorld(); this.bodies.meshes.Moon.updateWorldMatrix(true, false);
+      this.lroc.update(dt, { fovRad: fov * D2R, viewportW: vw, viewportH: vh });
+    }
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
@@ -1891,7 +1925,8 @@ export class App {
         const wd = o.dir();
         if (wd) {
           const lines = [(this.track === o ? '🔒 ' : '') + o.name, ...(sel || state.hoverDetails ? o.details().filter(Boolean) : [])];
-          this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.radius() * this.zoom, D);
+          if (this.globe.on && o.key === 'Moon') this.hover.update(this.eye, qHead, null); // globe 3D : rien au milieu de l'image
+          else this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.radius() * this.zoom, D);
         } else this.hover.update(this.eye, qHead, null);
       } else this.hover.update(this.eye, qHead, null);
     } else {

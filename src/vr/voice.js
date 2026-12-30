@@ -559,6 +559,11 @@ export class Voice {
       setState({ wakeWord: wo });
       this.say(wo ? 'D\'accord. Commencez chaque commande par Sideris.' : 'D\'accord. Plus besoin de commencer par Sideris.'); return true;
     }
+    // globe 3D : la Lune tourne sous le doigt
+    if (/\bglobe\b/.test(n) || /^(fais |faire )?(tourner?|tourne) la lune$/.test(n)) {
+      if (/\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|arret\w*|stop\w*|ferme\w*|sans|fin)\b/.test(n)) { this.say(app.globe.quit() ? 'Je quitte le globe.' : 'Le globe 3D n\'est pas ouvert.'); return true; }
+      this.say(app.globe.start() ? 'Globe 3D : faites glisser la Lune pour la tourner.' : state.stereo ? 'Le globe 3D ne marche pas dans le casque.' : 'Le globe 3D est disponible depuis la Terre, hors balade.'); return true;
+    }
     // mode rouge (vision de nuit)
     if (/\b(mode|ecran|affichage|vision|lumiere|filtre) (en |de )?(rouge|nuit|nocturne)\b|\btout en rouge\b/.test(n)) {
       const off = /\b(quitt\w*|sors|sort|sortir|enleve\w*|desactiv\w*|des activ\w*|arret\w*|coupe\w*|stop\w*|sans|fin|supprime\w*|retire\w*)\b/.test(n);
