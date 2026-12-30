@@ -143,10 +143,10 @@ export function bvToRgb(bv) {
 export const RELIEF_GLSL = /* glsl */`
   uniform vec2 uSt; uniform vec4 uDp; uniform float uDk;
   vec4 relief(vec4 p, vec3 v) {
-    float d = dot(uDp.xyz, v) + uDp.w, f = 1.0 + d / (1.0 + abs(d) / (d < 0.0 ? 0.6 : 2.0));
+    float d = dot(uDp.xyz, v) + uDp.w, q = d / (d < 0.0 ? 0.45 : 2.0), f = 1.0 + d / sqrt(1.0 + q * q);
     p.xy += uSt * uDk / f * p.w; return p;
   }`;
-export const reliefF = (d) => 1 + d / (1 + Math.abs(d) / (d < 0 ? 0.6 : 2));
+export const reliefF = (d) => 1 + d / Math.hypot(1, d / (d < 0 ? 0.45 : 2));
 
 // Matériau « point lumineux » (étoiles, planètes vues comme points, satellites de Jupiter)
 export function makeStarMaterial() {

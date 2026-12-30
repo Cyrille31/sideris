@@ -1868,6 +1868,11 @@ export class App {
       this.cursorD = this.cursorD ? Math.exp(Math.log(this.cursorD) + (Math.log(target) - Math.log(this.cursorD)) * 0.35) : target;
       D = this.cursorD;
     }
+    // planète en relief : le pointeur se pose sur elle, sinon il paraît enfoncé dans le globe et gêne la vision
+    if (!moon && state.stereo) {
+      const t = this.bodies.reliefDist(this.sky, new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)) || D;
+      if (t !== D || this.relD) { this.relD = Math.exp(Math.log(this.relD || D) + (Math.log(t) - Math.log(this.relD || D)) * 0.2); D = this.relD; if (t === state.cursorDist || (t >= 3000 && D > 2500)) this.relD = 0; }
+    }
     let progress = 0, active = false, cdist = D;
     let menuUv = null;
     let hitObj = null;

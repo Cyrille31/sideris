@@ -19,7 +19,17 @@ export const MOON_OF = { Io: 'Jupiter', Europa: 'Jupiter', Ganymede: 'Jupiter', 
 export const SATS = Object.keys(MOON_OF);
 export const ALL_BODIES = ['Sun', 'Moon', 'Earth', ...PLANETS, ...SATS];
 
-const RELIEF_BASE = 2.5; // distance apparente de l'astre regardé, en mètres
+const RELIEF_BASE = 1.8; // distance apparente de l'astre regardé, en mètres
+// Anneaux de Saturne : opacité à r rayons de la planète (anneaux C, B, division de Cassini, A et sa fine division
+// d'Encke) ; les détails plus fins que w (largeur d'un pixel) sont effacés : pas de moiré
+const RING_GLSL = `float ringDensity(float r, float w) {
+    float e = max(w, 0.004);
+    float C = smoothstep(1.239 - e, 1.239 + e, r), B = smoothstep(1.527 - e, 1.527 + e, r), V = smoothstep(1.951 - e, 1.951 + e, r), A = smoothstep(2.027 - e, 2.027 + e, r), O = smoothstep(2.269 - e, 2.269 + e, r);
+    float d = C * 0.2 + B * 0.74 - V * 0.86 + A * 0.62 - O * 0.7;
+    d -= 0.45 * (1.0 - smoothstep(0.0, max(w, 0.005), abs(r - 2.214))) * min(1.0, 0.005 / e);
+    float fine = 0.16 * sin(r * 61.0) * sin(r * 23.0) * exp(-pow(w * 61.0, 2.0)) + 0.1 * sin(r * 210.0 + 2.0 * sin(r * 47.0)) * exp(-pow(w * 210.0, 2.0));
+    return clamp(d * (1.0 + fine), 0.0, 1.0);
+  }`;
 const planetVS = `${RELIEF_GLSL} varying vec3 vN; varying vec2 vUv; varying vec3 vW; varying vec3 vRel; varying vec3 vLoc;
   void main(){ vUv = uv; vRel = mat3(modelMatrix) * position; vLoc = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
   gl_Position = relief(projectionMatrix * (modelViewMatrix * vec4(position, 1.0)), vRel); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`;
@@ -42,13 +52,7 @@ const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
     float valid = step(0.0004, h.r + h.g + h.b); // pas de données = noir absolu seulement
     return mix(c, h * gain, on * e * valid); // réflectance WAC brute, étirée (même gain que les tuiles)
   }
-  float ringDensity(float r) { // r : rayon en rayons planétaires
-    float x = (r - 1.24) / (2.27 - 1.24);
-    if (x < 0.0 || x > 1.0) return 0.0;
-    float d = 0.55 + 0.45 * sin(x * 90.0) * sin(x * 37.0);
-    d *= smoothstep(0.0, 0.05, x) * (1.0 - smoothstep(0.52, 0.56, x) * (1.0 - smoothstep(0.58, 0.62, x))) * (1.0 - smoothstep(0.96, 1.0, x));
-    return d * mix(0.35, 1.0, smoothstep(0.08, 0.3, x));
-  }
+  ${RING_GLSL}
   void main(){
     vec3 n = normalize(vN);
     if (uHasNormal > 0.5) {
@@ -73,11 +77,13 @@ const planetFS = `${SKY_GLSL}${SKY_COLOR_GLSL}
       float mu = max(dot(normalize(vN), v), 0.0);
       diff = 2.0 * diff / (diff + mu + 1e-4) * smoothstep(0.0, 0.08, diff + 0.02) * 0.62 + diff * 0.4;
     }
+    // planètes gazeuses : disque assombri vers le bord, ce qui lui donne son aspect de boule
+    if (uLommel < 0.5 && uAtmoRim <= 0.0) diff *= mix(0.4, 1.0, pow(max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0), 0.65));
     if (uRingShadow > 0.5) {
       // ombre des anneaux sur Saturne : on suit le rayon solaire jusqu'au plan des anneaux
       vec3 Ls = normalize(uLight); vec3 P = vRel; float R = length(vRel);
       float dn = dot(Ls, uPole);
-      if (abs(dn) > 1e-4) { float t = -dot(P, uPole) / dn; if (t > 0.0) diff *= 1.0 - 0.85 * ringDensity(length(P + Ls * t) / R); }
+      if (abs(dn) > 1e-4) { float t = -dot(P, uPole) / dn; if (t > 0.0) diff *= 1.0 - 0.85 * ringDensity(length(P + Ls * t) / R, 0.035); }
     }
     // ombres des satellites sur leur planète : on suit le rayon solaire depuis le point de la surface
     if (uSatN > 0.0) {
@@ -145,7 +151,7 @@ export class Bodies {
       this.group.add(m);
     }
     // anneaux de Saturne
-    const ringGeo = new THREE.RingGeometry(1.24, 2.27, 128, 1);
+    const ringGeo = new THREE.RingGeometry(1.24, 2.27, 256, 4);
     const pos = ringGeo.attributes.position; const uv = ringGeo.attributes.uv;
     for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i)); uv.setXY(i, (r - 1.24) / (2.27 - 1.24), 0.5); }
     // Les distances sont énormes devant la taille de Saturne : le tampon de profondeur ne peut pas
@@ -157,18 +163,17 @@ export class Bodies {
         void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vRel = mat3(modelMatrix) * position;
           vec4 w = modelMatrix * vec4(position, 1.0); vToCam = cameraPosition - w.xyz;
           gl_Position = relief(projectionMatrix * (modelViewMatrix * vec4(position, 1.0)), vRel); } // modelView calculée en double précision : pas de tremblement aux très forts zooms`,
-      fragmentShader: `uniform vec3 uLight; uniform float uR; varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
+      fragmentShader: `${RING_GLSL} uniform vec3 uLight; uniform float uR; varying vec2 vUv; varying vec3 vN; varying vec3 vRel; varying vec3 vToCam;
         // la demi-droite partant de P dans la direction d touche-t-elle la sphère de rayon R (centre 0) ?
         bool hits(vec3 P, vec3 d, float R) { float b = dot(P, d); float c = dot(P, P) - R * R; float h = b * b - c; return h > 0.0 && (-b + sqrt(h)) > 0.0 && (b < 0.0 || c < 0.0); }
         void main(){
           vec3 P = vRel;
           if (hits(P, normalize(vToCam), uR)) discard;           // derrière la planète
-          float r = vUv.x; float dens = 0.55 + 0.45*sin(r*90.0)*sin(r*37.0);
-          dens *= smoothstep(0.0,0.05,r) * (1.0 - smoothstep(0.52,0.56,r) * (1.0 - smoothstep(0.58,0.62,r))) * (1.0 - smoothstep(0.96,1.0,r));
-          dens *= mix(0.35, 1.0, smoothstep(0.08, 0.3, r));
-          float l = 0.35 + 0.65*abs(dot(normalize(vN), normalize(uLight)));
+          float r = 1.24 + vUv.x * 1.03, dens = ringDensity(r, fwidth(r));
+          vec3 n = normalize(vN), L = normalize(uLight);
+          float l = dot(n, L) * dot(n, vToCam) > 0.0 ? 0.8 + 0.2 * abs(dot(n, L)) : 0.4; // face éclairée, ou vue par-dessous
           if (hits(P, normalize(uLight), uR)) l *= 0.08;         // ombre de Saturne sur l'anneau
-          gl_FragColor = vec4(vec3(0.93,0.85,0.7)*l, dens*0.92); }`,
+          gl_FragColor = vec4(mix(vec3(0.72,0.66,0.58), vec3(1.0,0.92,0.78), smoothstep(0.2, 0.9, dens)) * l, dens); }`,
       transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false,
     }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -250,7 +255,10 @@ export class Bodies {
     R.k = THREE.MathUtils.clamp(R.k + (key && R.key === key ? dt : -dt * 2), 0, 1); // l'effet monte et descend en douceur
     const A = R.key && sky.bodies[R.key], P = A && (MOON_OF[R.key] || R.key), k = R.k * R.k * (3 - 2 * R.k) / RELIEF_BASE;
     const rot = this.group.matrixWorld, v = new THREE.Vector3();
-    const per = A ? Math.min(1, A.angRadius * zoom) / RADII[R.key] : 0; // profondeur apparente par kilomètre
+    // profondeur apparente par kilomètre. Aux proportions exactes, un globe qui n'occupe que 10 à 20° n'aurait
+    // presque pas de relief sur l'écran d'un téléphone : on le creuse davantage.
+    const a = A ? A.angRadius * zoom : 0, per = A ? Math.max(Math.min(1, a), 0.42 * (1 - Math.exp(-a / 0.08))) / RADII[R.key] : 0;
+    R.deep = A ? per * RADII[R.key] : 0;
     ALL_BODIES.forEach((name, i) => {
       const b = sky.bodies[name], on = A && k > 0 && b && name !== 'Sun' && (name === P || MOON_OF[name] === P);
       const d = on ? (b.distKm - A.distKm) * per : 0, q = on ? k / reliefF(d) : 0;
@@ -265,6 +273,13 @@ export class Bodies {
     });
     this.ptGeo.attributes.aDq.needsUpdate = true;
     this.labels.geometry.attributes.aDq.needsUpdate = true;
+  }
+
+  // casque : distance apparente (m) de l'astre en relief sous la direction dir (monde) ; 0 si aucun
+  reliefDist(sky, dir) {
+    const R = this.rel, A = R && R.k > 0 && sky.bodies[R.key]; if (!A) return 0;
+    const x = new THREE.Vector3().copy(A.local).transformDirection(this.group.matrixWorld).angleTo(dir) / A.angRadius;
+    return x < 1 ? RELIEF_BASE * reliefF(-(R.deep || 0) * Math.sqrt(1 - x * x)) * 0.97 : x < 4 ? RELIEF_BASE : 0;
   }
 
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
@@ -378,10 +393,24 @@ export class Bodies {
       p.toArray(this.ptPos, i * 3);
       this.labels.setPos(i, p);
       const diskPx = b.angRadius * 2 * pxPerRad;
+      // nom d'une planète : pas en travers de son disque ; nom d'un satellite : coupé par la planète s'il est derrière
+      if ((PLANETS.includes(name) && diskPx > 40 || name === 'Moon' && diskPx > 120) && !this.shipOn) this.labels.setVisible(i, false);
+      const J = MOON_OF[name] && sky.bodies[MOON_OF[name]];
+      this.labels.setBehind(i, J ? (b.distKm - J.distKm) / RADII[MOON_OF[name]] : -1e6);
       this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : !this.voyage ? b.mag : name === 'Sun' ? Math.max(b.mag, -7) : name === 'Earth' ? -2 : name === 'Moon' ? -0.5 : -1; // (voyage : planètes toujours visibles)
       // de très loin, les noms des planètes intérieures se superposent : on ne garde que la Terre
       if (this.voyage) { const d = this.voyage.info.sun; if ((d > 12 && ['Sun', 'Mercury', 'Venus', 'Mars'].includes(name))) this.labels.setVisible(i, false); }
     });
+    // planète qui cache les noms de ses satellites : celle qui est la plus proche du centre de la vue
+    let hide = null, near = Infinity;
+    const fwd = new THREE.Vector3(0, 0, -1); if (viewQ) fwd.applyQuaternion(viewQ);
+    for (const k of ['Mars', 'Jupiter', 'Saturn']) {
+      if (!this.meshes[k].visible || !sky.bodies[k]) continue;
+      const a = tmp.copy(sky.bodies[k].local).applyMatrix4(rot).angleTo(fwd);
+      if (a < near) { near = a; hide = k; }
+    }
+    this.labels.setPlanet(hide && sky.bodies[hide].local.clone().multiplyScalar(rd(sky.bodies[hide].distKm)), hide ? sky.bodies[hide].angRadius : 0,
+      hide === 'Saturn' ? this.meshes.Saturn.material.uniforms.uPole.value : null, hide ? this.ptDq[ALL_BODIES.indexOf(hide)] : 0);
     if (this.trails) this.trails.update(sky, viewportW || viewportH, viewportH, skyUniforms.uPx.value, base);
     if (big) {
       const dw = big.local.clone().applyMatrix4(rot).normalize();

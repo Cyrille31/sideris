@@ -64,6 +64,8 @@ export class LabelSet {
     geo.setAttribute('aVis', new THREE.InstancedBufferAttribute(this.visible, 1));
     this.depth = new Float32Array(n); // relief : 1 / distance apparente
     geo.setAttribute('aDq', new THREE.InstancedBufferAttribute(this.depth, 1));
+    this.behind = new Float32Array(n).fill(-1e6); // satellites : distance derrière leur planète, en rayons de celle-ci
+    geo.setAttribute('aBeh', new THREE.InstancedBufferAttribute(this.behind, 1));
     geo.instanceCount = n;
     this.geometry = geo;
     this.uniforms = {
@@ -73,6 +75,7 @@ export class LabelSet {
       uCatMag: { value: new Array(8).fill(99) },
       uScale: { value: 1 },
       uRot: { value: 0 },
+      uPl: { value: new THREE.Vector4() }, uPlQ: { value: 0 }, uPlN: { value: new THREE.Vector3() }, // planète qui cache les noms (position, demi-angle), son relief, axe de ses anneaux
       uSt: skyUniforms.uSt, uOcc: skyUniforms.uOcc, uOccD: skyUniforms.uOccD,
     };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
@@ -82,7 +85,8 @@ export class LabelSet {
         attribute float aCat; attribute float aMag; attribute float aVis; attribute float aDq; uniform vec2 uSt;
         uniform vec4 uOcc; uniform float uOccD;
         uniform vec2 uViewport; uniform float uCatOn[8]; uniform float uCatMag[8]; uniform float uScale; uniform float uRot;
-        varying vec2 vUv; varying float vA;
+        attribute float aBeh; uniform vec4 uPl; uniform float uPlQ; uniform vec3 uPlN;
+        varying vec2 vUv; varying float vA; varying vec2 vD; varying float vBeh; varying vec3 vPole;
         void main() {
           int c = int(aCat + 0.5);
           float on = 0.0; float mm = 0.0;
@@ -97,12 +101,23 @@ export class LabelSet {
           if (uRot > 0.5) px = vec2(px.y, -px.x); else if (uRot < -0.5) px = vec2(-px.y, px.x);
           clip.xy += (px * 2.0 / uViewport + uSt * aDq) * clip.w;
           gl_Position = clip;
+          vBeh = uPl.w > 0.0 ? aBeh : -1e6; vD = vec2(9.0); vPole = vec3(0.0);
+          if (vBeh > -1e5) { // écart au centre de la planète, en rayons de celle-ci, dans l'image de cet œil
+            vec4 q = projectionMatrix * modelViewMatrix * vec4(uPl.xyz, 1.0);
+            vD = (clip.xy / clip.w - q.xy / q.w - uSt * uPlQ) * uViewport / (projectionMatrix[1][1] * uViewport.y * uPl.w);
+            vPole = mat3(viewMatrix) * uPlN;
+          }
           vA = on;
           vUv = aUv.xy + vec2(position.x, position.y + 0.5) * aUv.zw;
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D map; varying vec2 vUv; varying float vA;
-        void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.02) discard; gl_FragColor = vec4(t.rgb, t.a * 0.92); }`,
+        uniform sampler2D map; varying vec2 vUv; varying float vA; varying vec2 vD; varying float vBeh; varying vec3 vPole;
+        void main() { vec4 t = texture2D(map, vUv); if (t.a < 0.02) discard;
+          if (vBeh > 0.0 && dot(vD, vD) < 1.0) discard; // derrière le globe
+          if (vBeh > -1e5 && abs(vPole.z) > 0.01) { // derrière les anneaux (B et A)
+            float z = -dot(vPole.xy, vD) / vPole.z, r = length(vec3(vD, z));
+            if (-z < vBeh && r > 1.527 && r < 2.269 && !(r > 1.951 && r < 2.027)) t.a *= 0.15;
+          } gl_FragColor = vec4(t.rgb, t.a * 0.92); }`,
       transparent: true, depthTest: false, depthWrite: false,
     }));
     this.mesh.frustumCulled = false;
@@ -142,9 +157,16 @@ export class LabelSet {
     const p = this.p64, q = this.pos;
     for (let k = 0; k < q.length; k += 3) { q[k] = p[k] - o.x; q[k + 1] = p[k + 1] - o.y; q[k + 2] = p[k + 2] - o.z; }
     this.geometry.attributes.aPos.needsUpdate = true;
+    if (this._pl) { const u = this.uniforms.uPl.value, c = this._pl; u.x = c.x - o.x; u.y = c.y - o.y; u.z = c.z - o.z; }
     m.position.copy(o);
     m.updateMatrix(); m.matrixWorldNeedsUpdate = true;
   }
   setVisible(i, on) { this.visible[i] = typeof on === 'number' ? Math.max(0, Math.min(1, on)) : on ? 1 : 0; this.geometry.attributes.aVis.needsUpdate = true; }
+  setBehind(i, v) { if (this.behind[i] !== v) { this.behind[i] = v; this.geometry.attributes.aBeh.needsUpdate = true; } }
+  // p : position (repère des étiquettes), ang : demi-angle, pole : axe des anneaux (monde) ou null, q : relief
+  setPlanet(p, ang, pole, q) {
+    const U = this.uniforms; this._pl = p; U.uPl.value.w = p ? ang : 0; if (p) U.uPl.value.set(p.x - this.origin.x, p.y - this.origin.y, p.z - this.origin.z, ang);
+    U.uPlQ.value = q; if (pole) U.uPlN.value.copy(pole); else U.uPlN.value.set(0, 0, 0);
+  }
   setViewport(w, h) { this.uniforms.uViewport.value.set(w, h); }
 }
