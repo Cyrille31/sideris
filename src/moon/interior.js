@@ -131,7 +131,9 @@ export class Kit {
     if (!this.parts.has(mat)) this.parts.set(mat, []); this.parts.get(mat).push(g);
   }
   // boîte aux arêtes adoucies, centrée ; r = 0 : arêtes vives
-  b(mat, w, h, d, x, y, z, r = 0.005, rx = 0, ry = 0, rz = 0) { r = Math.min(r, w / 2.01, h / 2.01, d / 2.01); this.add(r > 0 ? new RoundedBoxGeometry(w, h, d, r > 0.02 ? 3 : 1, r) : new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz); }
+  b(mat, w, h, d, x, y, z, r = 0.005, rx = 0, ry = 0, rz = 0) {
+    if (mat === this.M.gap && h > 0.1) { w -= 0.008; h -= 0.004; d -= 0.004; } // fond noir des joints : en retrait des flancs, sinon les deux faces confondues clignotent
+    r = Math.min(r, w / 2.01, h / 2.01, d / 2.01); this.add(r > 0 ? new RoundedBoxGeometry(w, h, d, r > 0.02 ? 3 : 1, r) : new THREE.BoxGeometry(w, h, d), mat, x, y, z, rx, ry, rz); }
   c(mat, r1, r2, h, x, y, z, seg = 20, rx = 0, rz = 0) { this.add(new THREE.CylinderGeometry(r1, r2, h, seg), mat, x, y, z, rx, 0, rz); }
   l(mat, pts, x, y, z, seg = 24, rx = 0, rz = 0) { this.add(new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg), mat, x, y, z, rx, 0, rz); }
   t(mat, pts, r, seg = 24, rs = 8) { this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, rs), mat); }
@@ -169,7 +171,7 @@ export function furnish(K, { y0, H, solid }) {
     const n = units.length, u = w / n;
     units.forEach((k, i) => {
       const x = -w / 2 + (i + 0.5) * u; if (k === ' ') return;
-      K.b(M.gap, u, h - 0.1, d - 0.03, x, 0.1 + (h - 0.1) / 2, -d / 2 - 0.015, 0); K.b(M.rubber, u, 0.1, d - 0.08, x, 0.05, -d / 2 - 0.04, 0);
+      K.b(M.gap, u, h - 0.1, d - 0.03, x, 0.1 + (h - 0.1) / 2, -d / 2 - 0.015, 0); K.b(M.rubber, u - 0.008, 0.1, d - 0.08, x, 0.05, -d / 2 - 0.04, 0);
       const f = (y, q) => { K.b(M.ivory, u - 0.006, q - 0.006, 0.02, x, y, -0.002, 0.004); };
       if (k === 'd') { let y = 0.1; for (const q of [0.36, 0.24, 0.16]) { const e = q * (h - 0.1) / 0.76; f(y + e / 2, e); bar(x, y + e - 0.045, 0.008, u * 0.5); y += e; } } else { f(0.1 + (h - 0.1) / 2, h - 0.1); bar(x + (i % 2 ? -1 : 1) * (u / 2 - 0.05), h - 0.17, 0.008, 0.16, true); }
       if (units[i - 1] === ' ' || i === 0) K.b(M.ivory, 0.018, h, d, x - u / 2 + 0.009, h / 2, -d / 2, 0.003); if (units[i + 1] === ' ' || i === n - 1) K.b(M.ivory, 0.018, h, d, x + u / 2 - 0.009, h / 2, -d / 2, 0.003);
