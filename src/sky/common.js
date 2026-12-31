@@ -18,7 +18,7 @@ export const skyUniforms = {
   uNoGround: { value: 0 },
   uSunVis: { value: 1 },       // éclipse de Soleil : fraction du disque visible
   uMoonLight: { value: 1 },    // éclipse de Lune : lumière reçue par la Lune
-  uStarSize: { value: 0.7 }, uPhotoB: { value: 1 }, uFit: { value: 1 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
+  uStarSize: { value: 0.7 }, uStarBlur: { value: 1 }, uPhotoB: { value: 1 }, uFit: { value: 1 },   // diamètre apparent des étoiles (réglage)     // 1 = sol masqué : les astres sous l'horizon restent visibles
 };
 
 const SQM = [21.99, 21.89, 21.69, 21.25, 20.49, 19.5, 18.94, 18.38, 17.8];
@@ -161,6 +161,7 @@ export function makeStarMaterial() {
       attribute vec3 aColor;
       varying vec3 vColor;
       varying float vAlpha;
+      uniform float uStarBlur;
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vec3 d = normalize(wp.xyz - cameraPosition * 0.0);
@@ -172,7 +173,7 @@ export function makeStarMaterial() {
         if (occulted(wp.xyz)) delta = 0.0; // derrière le disque du Soleil
         if (delta <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
         float size = 2.4 + 0.9 * delta + 0.16 * delta * delta;
-        size = min(size, 30.0) * uStarSize;
+        size = min(size, 30.0) * uStarSize * (1.0 + 0.5 * max(uStarBlur - 1.0, 0.0));
         vAlpha = clamp(delta / 1.2, 0.0, 1.0) * max(aKeep, clamp((uMagCap - aMag) / 0.3 + 0.5, 0.0, 1.0));
         if (vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
         gl_PointSize = size * uPx;
@@ -182,13 +183,15 @@ export function makeStarMaterial() {
     fragmentShader: /* glsl */`
       varying vec3 vColor;
       varying float vAlpha;
+      uniform float uStarBlur; // flou : 0 = petit disque net, 1 = normal, 2 = grand halo
       void main() {
         vec2 p = gl_PointCoord * 2.0 - 1.0;
         float r2 = dot(p, p);
         if (r2 > 1.0) discard;
         float core = exp(-r2 * 7.0);
-        float halo = exp(-r2 * 2.2) * 0.4;
-        float a = (core * 1.4 + halo) * vAlpha;
+        float k = max(uStarBlur, 1.0), halo = exp(-r2 * 2.2 / k) * 0.4 * k * (k > 1.0 ? 1.0 - r2 * r2 * min(k - 1.0, 1.0) : 1.0);
+        float r = sqrt(r2), w = max(fwidth(r), 0.03), disc = 1.3 * (1.0 - smoothstep(0.42 - w, 0.42 + w, r));
+        float a = mix(disc, core * 1.4 + halo, min(uStarBlur, 1.0)) * vAlpha;
         gl_FragColor = vec4(vColor * a, 1.0);
       }`,
     transparent: true,

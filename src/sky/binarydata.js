@@ -1,11 +1,12 @@
 // Étoiles doubles liées par la gravitation : orbites apparentes de B autour de A (éléments publiés, voir LICENSE).
 // P période (années), a demi-grand axe (″), e excentricité, i inclinaison, O nœud, w argument du périastre (°, pour B),
 // T passage au périastre (année) ; m, bv : magnitudes et couleurs de A et B ; M : masses (Soleil) ; hip : étoile A
-// du catalogue ; also : composante B si elle y a son propre numéro
+// du catalogue ; C : troisième étoile, immobile (″ nord, est par rapport à A ; m : éclat à l'écran) ; also : composante B si elle y a son propre numéro
 export const BINARIES = [
   { hip: 32349, name: 'Sirius', b: 'naine blanche', P: 50.1284, a: 7.4957, e: 0.59142, i: 136.336, O: 45.4, w: 149.161, T: 1994.5715, m: [-1.46, 8.44], bv: [0.0, -0.03], M: [2.063, 1.018] },
   { hip: 37279, name: 'Procyon', b: 'naine blanche', P: 40.84, a: 4.3075, e: 0.39785, i: 31.408, O: 100.683, w: 89.23, T: 1968.076, m: [0.37, 10.7], bv: [0.42, 0.0], M: [1.478, 0.592] },
   { hip: 71683, also: 71681, name: 'Alpha du Centaure', b: 'étoile orangée', P: 79.762, a: 17.493, e: 0.51947, i: 79.243, O: 205.073, w: 231.519, T: 1955.564, m: [-0.01, 1.35], bv: [0.71, 0.9], M: [1.079, 0.909] },
+  { hip: 26727, name: 'Alnitak', b: 'deux étoiles bleues, et une troisième plus loin', P: 1508.6, a: 2.728, e: 0.07, i: 72, O: 155.5, w: 47.3, T: 2070.6, m: [1.88, 3.7], bv: [-0.2, -0.19], M: [47, 16], C: { n: 56.7, e: 9.7, m: 6.5 } },
   { hip: 104214, also: 104217, name: '61 du Cygne', b: 'naine orangée', P: 678, a: 24.272, e: 0.49, i: 51, O: 178, w: 149, T: 1709, m: [5.2, 6.05], bv: [1.07, 1.31], M: [0.7, 0.63] },
   { hip: 88601, name: '70 d’Ophiuchus', b: 'naine orangée', P: 88.38, a: 4.554, e: 0.4992, i: 121.16, O: 302.12, w: 14, T: 1984.32, m: [4.2, 6.0], bv: [0.78, 1.15], M: [0.9, 0.7] },
   { hip: 36850, name: 'Castor', b: 'étoile blanche', P: 459.1, a: 6.722, e: 0.3382, i: 115.107, O: 41.3, w: 249.5, T: 1959.6, m: [1.93, 2.97], bv: [0.03, 0.04], M: [2.76, 2.2] },

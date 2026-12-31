@@ -461,6 +461,7 @@ export class Toolbar {
     range('Cran du zoom (petit arrêt en zoomant)', 'zoomStop', 20, 150, 5, (v) => `${Math.round(v)} %`);
     range('Pas du zoom (« zoom » / « dézoome » à la voix)', 'zoomStep', 1.2, 10, 0.1, (v) => `×${v.toFixed(1).replace('.', ',')} (${Math.round(v * 100)} %)`);
     range('Diamètre des étoiles et planètes', 'starSize', 0.3, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
+    range('Flou des étoiles (0 : points nets)', 'starBlur', 0, 2, 0.05, (v) => v < 0.03 ? 'net' : `×${v.toFixed(2).replace('.', ',')}`);
     range('Taille des noms des astres', 'labelSize', 0.5, 2, 0.05, (v) => `×${v.toFixed(2).replace('.', ',')}`);
     range('Opacité du sol et du relief (0 % : transparent)', 'groundAlpha', 0, 1, 0.05, (v) => `${Math.round(v * 100)} %`);
     p.append(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.relief > 0, onchange: (e) => setState({ relief: e.target.checked ? 1 : 0 }) }), ' Relief : les étoiles proches se détachent du fond (stéréo)'));

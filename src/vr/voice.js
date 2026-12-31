@@ -58,6 +58,7 @@ const FEATURES = [
   [/(plan de l )?ecliptique|zodiaque/, 'ecliptic', "l'écliptique"],
   [/voie lactee|notre galaxie/, 'milkyWay', 'la Voie lactée'],
   [/planetes/, 'planets', 'les planètes'],
+  [/points? cardina|\bboussole\b/, 'cardinals', 'les points cardinaux'],
   [/\bsol\b|\bhorizon\b|\bpaysage\b/, 'ground', 'le sol'],
   [/atmosphere|ciel bleu/, 'atmosphere', "l'atmosphère"],
   [/noms? des satellites/, 'satNames', 'les noms des satellites'],

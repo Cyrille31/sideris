@@ -18,6 +18,7 @@ import { HdPhotos } from './sky/hdphotos.js';
 import { EsoPhotos } from './sky/esophotos.js';
 import { MoonHiRes } from './sky/lroc.js';
 import { MoonGlobe } from './ui/moonglobe.js';
+import { Cardinals } from './sky/cardinals.js';
 import { RealHorizon } from './sky/horizon.js';
 import { Bodies, JOVIAN, SATS, MOON_OF } from './sky/bodies.js';
 import { Satellites } from './sky/satellites.js';
@@ -351,7 +352,7 @@ export class App {
     };
 
     // repère de l'objet verrouillé : une étoile trop faible pour être affichée reste visible
-    this.spot = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1], 3)),
+    this.spot = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)),
       new THREE.ShaderMaterial({
         uniforms: { uPx: skyUniforms.uPx },
         vertexShader: `uniform float uPx; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = 16.0 * uPx; }`,
@@ -376,6 +377,7 @@ export class App {
     this.realHorizon = new RealHorizon((m) => this.showToast && this.showToast(m, 2500));
     this.earthGround.group.add(this.realHorizon.group);
     this.worldScene.add(this.earthGround.group);
+    this.cardinals = new Cardinals(); this.worldScene.add(this.cardinals.labels.mesh);
     this.worldScene.add(new THREE.AmbientLight(0xffffff, 0.0));
 
     // --- HUD ---
@@ -504,7 +506,7 @@ export class App {
   applyLive() {
     const moon = state.mode === 'moon';
     skyUniforms.uSkyB.value = bortleToNl(state.bortle);
-    skyUniforms.uStarSize.value = state.starSize ?? 0.7;
+    skyUniforms.uStarSize.value = state.starSize ?? 0.7; skyUniforms.uStarBlur.value = state.starBlur ?? 1;
     skyUniforms.uPhotoB.value = state.photoBright ?? 1;
     uGroundA.value = state.groundAlpha ?? 1;
     if (this.realHorizon && this.realHorizon.bMat) this.realHorizon.bMat.opacity = uGroundA.value;
@@ -747,7 +749,7 @@ export class App {
       return l;
     }
     if (cat === 'stars') {
-      const bin = this.binaries, dbl = (i) => { const s = bin && bin.byIdx.get(i); return s ? { fit: () => bin.fit(i), radius: () => bin.markRadius(i), details: () => [`Étoile double (${s.b})`, bin.info(i)], label: `${s.ia === i ? this.starName(i, s) : s.name + ' B'} (étoile double)`, alias: `${s.name}, ${s.name} B, étoile double ${s.name}` } : {}; };
+      const bin = this.binaries, dbl = (i) => { const s = bin && bin.byIdx.get(i); return s ? { fit: () => bin.fit(i), radius: () => bin.markRadius(i), details: () => [`Étoile ${s.C ? 'triple' : 'double'} (${s.b})`, bin.info(i)], label: `${s.ia === i ? this.starName(i, s) : s.name + ' B'} (étoile ${s.C ? 'triple' : 'double'})`, alias: `${s.name}, ${s.name} B, étoile double ${s.name}` } : {}; };
       const more = bin ? bin.list.filter((s) => !this.stars.names.some((n) => n[0] === s.ia && n[2] <= 3.2)).map((s) => [s.ia, s.name, s.m[0]]) : [];
       return [...this.stars.names.filter((n) => n[2] <= 3.2), ...more].sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([i, name]) => ({
         name, kind: 'star', dir: () => this.sky.localToWorldDir(this.stars.dir(i)), fit: () => null, size: () => 0.004, ...dbl(i),
@@ -844,7 +846,7 @@ export class App {
     const E = this.eso, tour = this.tours && this.tours.tour, o = this.wanted(), wd = o && (o.kind === 'dso' || o.kind === 'photo') && o.dir && o.dir();
     const inv = new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert(), focus = wd ? wd.clone().applyMatrix4(inv).normalize() : null;
     if (E.pin && (!focus || focus.angleTo(E.pin.dir) > 1e-3)) E.pin = null; // autre objet verrouillé, ou déverrouillage
-    const on = state.hdPhotos !== false && !this.ship && !(tour && tour.hd && !tour.src && !E.pin) ? this.fades.dso || (focus ? 1 : 0) : 0;
+    const on = state.hdPhotos !== false && !this.ship && !(tour && tour.hd && !tour.src && !E.pin) ? (this.fades.dso || (focus ? 1 : 0)) * this.binFade : 0;
     // les photos de Hubble, James Webb, Euclid… choisies une par une restent prioritaires à leur place
     const other = !tour || !tour.src ? (this.hd ? this.hd.list.filter((h) => h.s !== 'eso' && !h.tour && h.dir.angleTo(V) < fovRad + h.r) : []) : [];
     const small = (h) => 2 * h.r / fovRad * viewportH;
@@ -1394,7 +1396,7 @@ export class App {
     for (const g of [this.gridEqA, this.gridAzA]) if (g.group.visible) g.update(this.qView, fov * D2R, vh, vw);
     this.syncRelief();
     this.bodies.moonQuat = this.globe.quat();
-    this.bodies.update(this.sky, this.celestial, { still, depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, planetOnly: (() => { const o = this.wanted(); return o && o.kind === 'body' ? MOON_OF[o.key] || o.key : null; })(), realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw });
+    this.bodies.update(this.sky, this.celestial, { still, depthBase: this.voyageDepth(), zoom: this.zoom, fovRad: fov * D2R, viewportH: vh, planetsOn: state.planets, planetOnly: (() => { const o = this.wanted(); return o && o.kind === 'body' ? MOON_OF[o.key] || o.key : null; })(), realSun: state.realSun, dt, viewQ: this.qView, viewportW: vw, hold: (() => { const o = this.heldObject(); return o && o.kind === 'body' ? o.key : null; })() });
     if (!moonMode && !this.ship && (this.sky.sunVis ?? 1) > 0.999) { 
       this.lroc = this.lroc || new MoonHiRes(this);
       // caméra et Lune de la même image : une image de retard décale le sol de plusieurs kilomètres aux très forts zooms
@@ -1406,8 +1408,10 @@ export class App {
     if (this.photos && this.fades) {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
-      this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso, only: this.wantPhoto });
-      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null, src: this.tours && this.tours.tour && this.tours.tour.src, mute: this.eso && ((h) => (h.s === 'eso' || this.eso.pin || this.eso.active.some((p) => p.auto === 3 && this.eso.holds(p, h.dir)) ? this.eso.covers(h.dir) : 0)) });
+      // étoile double vue de près : les photos du fond, éblouies par l'étoile, s'effacent
+      this.binFade = Math.min(1, Math.max(0, (this.binFade ?? 1) + (this.binaries && this.binaries.active ? -1 : 1) * dt * 1.5));
+      this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso * this.binFade, only: this.wantPhoto });
+      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso * this.binFade : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null, src: this.tours && this.tours.tour && this.tours.tour.src, mute: this.eso && ((h) => (h.s === 'eso' || this.eso.pin || this.eso.active.some((p) => p.auto === 3 && this.eso.holds(p, h.dir)) ? this.eso.covers(h.dir) : 0)) });
       if (this.eso) this.updateEso(dt, viewDirLocal, fov * D2R * Math.max(1, vw / vh), Math.max(vw, vh), Math.min(vw, vh));
       // objet verrouillé en haute définition : la grande photo floue qui l'entoure s'assombrit
       const hf = this.hd && this.wantHd && this.hd.list.filter((h) => h.a > 0 && h.shown > 0 && this.wantHd(h)).reduce((a, h) => (!a || h.r > a.r ? h : a), null);
@@ -1490,9 +1494,10 @@ export class App {
       this.deep.update(state.deepStars !== false && !this.ship, this.zoom / Math.max(1, this.zoomUnit()), vl, Math.atan(Math.tan(fov * D2R / 2) * Math.hypot(1, vw / vh)), state.stereo);
     }
     if (this.holeOn()) this.ship.update(dt, this.simTime, { vw, vh, px: xrT ? xrScale : pr, fovRad: fov * D2R, base: 2.2, paused: state.paused, speed: Math.abs(state.timeSpeed) });
+    this.cardinals.update(state.cardinals !== false && !moonMode && !this.ship && !this.holeOn(), this.qView, fov * D2R, vw / vh, state.stereo ? null : -1 + 2 * (this.toolbar && window.innerHeight > window.innerWidth ? 158 : 112) / window.innerHeight);
     // labels : viewport
     const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView);
-    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.earthGround.labels, this.sats.labels, this.binaries && this.binaries.labels, this.holeOn() && this.ship.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
+    for (const ls of [this.gridEqA.labels, this.gridAzA.labels, this.celLabels, this.bodies.labels, this.cardinals.labels, this.sats.labels, this.binaries && this.binaries.labels, this.holeOn() && this.ship.labels, this.moon && this.moon.labels, this.cultures && this.cultures.labels]) {
       if (ls) {
         if (rotS) ls.setViewport(vh, vw); else ls.setViewport(vw, vh);
         ls.uniforms.uScale.value = (xrT ? xrScale : pr) * (state.labelSize ?? 1);
@@ -2037,7 +2042,7 @@ export class App {
         if (wd) {
           const lines = [(this.track === o ? '🔒 ' : '') + o.name, ...(sel || state.hoverDetails ? o.details().filter(Boolean) : [])];
           if (this.globe.on && o.key === 'Moon') this.hover.update(this.eye, qHead, null); // globe 3D : rien au milieu de l'image
-          else this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.radius() * this.zoom, D);
+          else this.hover.update(this.eye, qHead, this.apparentDir(wd, qHead), lines, o.kind === 'star' ? (sel && this.binaries && this.binaries.byName(o.name) ? 0.15 : 0.035) : o.radius() * this.zoom, D); // étoile : repère de taille fixe, quel que soit le zoom
         } else this.hover.update(this.eye, qHead, null);
       } else this.hover.update(this.eye, qHead, null);
     } else {

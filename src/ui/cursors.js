@@ -63,6 +63,10 @@ export function cursorParams(app) {
       get: () => (state.starSize - 0.3) / 1.7,
       set: (f) => live({ starSize: Math.round(lerp(0.3, 2, f) * 100) / 100 }),
       text: () => `×${num(state.starSize, 2)}` },
+    starBlur: { label: 'Flou des étoiles',
+      get: () => (state.starBlur ?? 1) / 2,
+      set: (f) => live({ starBlur: Math.round(f * 200) / 100 }),
+      text: () => (state.starBlur < 0.03 ? 'net' : `×${num(state.starBlur ?? 1, 2)}`) },
     labelSize: { label: 'Taille des noms',
       get: () => (state.labelSize - 0.5) / 1.5,
       set: (f) => live({ labelSize: Math.round(lerp(0.5, 2, f) * 100) / 100 }),
@@ -169,7 +173,7 @@ export class Cursors {
       document.body.classList.remove('curDragging');
       track.classList.remove('active');
       // enregistrement des réglages modifiés (menus, stockage)
-      setState({ groundAlpha: state.groundAlpha, bortle: state.bortle, starSize: state.starSize, photoBright: state.photoBright, labelSize: state.labelSize,
+      setState({ groundAlpha: state.groundAlpha, bortle: state.bortle, starSize: state.starSize, starBlur: state.starBlur, photoBright: state.photoBright, labelSize: state.labelSize,
         starNameMag: state.starNameMag, starNames: state.starNames, maxStars: state.maxStars, ground: state.ground });
       e && e.stopPropagation && e.stopPropagation();
     };

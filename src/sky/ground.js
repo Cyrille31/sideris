@@ -1,6 +1,5 @@
 // Sol du planétarium (Terre) : plaine + silhouette d'horizon + points cardinaux.
 import * as THREE from 'three';
-import { LabelSet } from './labels.js';
 
 // opacité du sol, partagée (sol, collines, relief réel) : 1 = opaque, 0 = transparent
 export const uGroundA = { value: 1 };
@@ -57,13 +56,6 @@ export class EarthGround {
     }));
     this.group.add(hills);
     this.hills = hills;
-
-    const card = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SO', 225], ['O', 270], ['NO', 315]];
-    this.labels = new LabelSet(card.map(([t, az]) => {
-      const a = THREE.MathUtils.degToRad(az);
-      return { text: t, color: t.length === 1 ? '#ff8080' : '#d08888', size: t.length === 1 ? 1.6 : 1.1, offset: [-8, 0], pos: new THREE.Vector3(Math.sin(a) * 300, 3, -Math.cos(a) * 300) };
-    }), { renderOrder: 20 });
-    this.group.add(this.labels.mesh);
   }
 
   // éclairage selon le Soleil et la Lune

@@ -213,6 +213,53 @@ export class Bodies {
     this.group.add(this.labels.mesh);
   }
 
+  // noms des satellites : au-dessus ou au-dessous d'eux, assez loin pour ne pas être sur la planète ni sur ses
+  // anneaux, et sans se recouvrir. hide : planète la plus proche du centre ; hold : astre verrouillé (son nom est dessous)
+  placeMoonNames(sky, rot, viewQ, fovRad, vh, hide, hold, dt = 0.016) {
+    const L = this.labels, A = L.geometry.attributes, U = Math.max(0.2, L.uniforms.uScale.value), K = vh / 2 / Math.tan(fovRad / 2) / U, H = vh / 2 / U;
+    const qi = viewQ.clone().invert(), v = new THREE.Vector3(), N = this.names2 || (this.names2 = {});
+    const px = (l) => { v.copy(l).applyMatrix4(rot).applyQuaternion(qi); return v.z < -1e-6 ? [v.x / -v.z * K, v.y / -v.z * K] : null; };
+    for (const P of ['Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']) {
+      const b = sky.bodies[P], c = b && px(b.local); if (!c) continue;
+      const r = b.angRadius * K, boxes = [], list = [];
+      if (hold === P) boxes.push(r > 38 ? [c[0] - 20, c[1] - r * 1.15 - 22, 60, 14] : [c[0] + r * 1.15 + 105, c[1], 90, 12]); // nom de l'astre verrouillé
+      let ring = null;
+      if (P === 'Saturn') { // ellipse des anneaux à l'écran : grand axe (cos, sin), demi-axes a et b
+        v.copy(this.meshes.Saturn.material.uniforms.uPole.value).applyQuaternion(qi);
+        const h = Math.hypot(v.x, v.y) || 1; ring = { x: v.y / h, y: -v.x / h, a: 2.27 * r, b: 2.27 * r * Math.max(0.03, Math.abs(v.z)) };
+      }
+      // hauteur du bord (globe et anneaux) à l'abscisse x, du côté s
+      const edge = (x, s) => {
+        let e = Math.abs(x) < r ? Math.sqrt(r * r - x * x) : -1e9;
+        if (ring && Math.abs(x) < 2.27 * r) {
+          const q = 1 / ring.a ** 2, p = 1 / ring.b ** 2, a = ring.y ** 2 * q + ring.x ** 2 * p, B = 2 * x * ring.x * ring.y * (q - p), C = x * x * (ring.x ** 2 * q + ring.y ** 2 * p) - 1, d = B * B - 4 * a * C;
+          if (d >= 0) e = Math.max(e, s * (-B + s * Math.sqrt(d)) / (2 * a));
+        }
+        return e;
+      };
+      for (const name of SATS) {
+        if (MOON_OF[name] !== P) continue;
+        const i = ALL_BODIES.indexOf(name), m = sky.bodies[name], q = m && L.visible[i] ? px(m.local) : null;
+        if (!q) { delete N[name]; continue; }
+        list.push({ name, i, x: q[0] - c[0], y: q[1] - c[1], r: m.angRadius * K });
+      }
+      for (const o of list) {
+        const n = N[o.name], w = A.aSize.array[o.i * 2] / 2;
+        let s = n ? n.s : o.y < 0 ? -1 : 1; if (Math.abs(o.y) > 6) s = Math.sign(o.y);
+        const near = o.y + s * (o.r + 17); let y = near;
+        for (const x of [-w, -w / 2, 0, w / 2, w]) y = s * Math.max(s * y, edge(o.x + x, s) + 13);
+        if (Math.abs(c[1] + y) > H * 0.86) y = near; // planète plus grande que l'écran : le nom reste près du satellite
+        const hit = () => boxes.some((k) => Math.abs(k[0] - c[0] - o.x) < k[2] + w && Math.abs(k[1] - c[1] - y) < k[3] + 8);
+        for (let k = 0; k < 12 && hit(); k++) y += s * 9;
+        boxes.push([c[0] + o.x, c[1] + y, w, 8]);
+        const goal = y - o.y, f = n ? n.y + (goal - n.y) * (1 - Math.exp(-10 * dt)) : goal;
+        N[o.name] = { s, y: f };
+        A.aOff.array[o.i * 2] = -w; A.aOff.array[o.i * 2 + 1] = f;
+      }
+    }
+    A.aOff.needsUpdate = true;
+  }
+
   // vaisseau (Apollo 8) : Terre et Lune vues de très près, cartes plus fines et sphères plus lisses
   // ship.voyage : sortie du système solaire (sky/voyage.js), avec les trajectoires des planètes
   setShip(ship) {
@@ -285,7 +332,7 @@ export class Bodies {
   // distance de rendu (monotone avec la distance réelle) pour un ordre de profondeur correct
   static renderDist(km) { return 500 + 120 * Math.log10(Math.max(km, 1e4) / 1e4); }
 
-  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, planetOnly, realSun, dt, viewQ, viewportW, depthBase, still }) {
+  update(sky, celestial, { zoom, fovRad, viewportH, planetsOn, planetOnly, realSun, dt, viewQ, viewportW, hold, depthBase, still }) {
     const rot = new THREE.Matrix4().extractRotation(celestial.matrixWorld);
     const tmp = new THREE.Vector3();
     const base = this.voyage && sky.bodies.Sun ? depthBase || 0 : 0;
@@ -375,7 +422,7 @@ export class Bodies {
         // satellites cachés derrière leur planète
         if (MOON_OF[name] && sky.bodies[MOON_OF[name]]) {
           const J = sky.bodies[MOON_OF[name]];
-          if (b.distKm > J.distKm && b.local.angleTo(J.local) < J.angRadius) { mesh.visible = false; this.ptMag[i] = 99; this.labels.setVisible(i, false); p.toArray(this.ptPos, i * 3); return; }
+          if (b.distKm > J.distKm && b.local.angleTo(J.local) < J.angRadius) { mesh.visible = false; this.ptMag[i] = 99; p.toArray(this.ptPos, i * 3); this.labels.setPos(i, p); this.labels.setBehind(i, (b.distKm - J.distKm) / RADII[MOON_OF[name]]); return; } // (le nom reste : seule sa partie cachée s'efface, voir labels.js)
         }
         if (name === 'Moon') {
           const U = mesh.material.uniforms;
@@ -394,7 +441,7 @@ export class Bodies {
       this.labels.setPos(i, p);
       const diskPx = b.angRadius * 2 * pxPerRad;
       // nom d'une planète : pas en travers de son disque ; nom d'un satellite : coupé par la planète s'il est derrière
-      if ((PLANETS.includes(name) && diskPx > 40 || name === 'Moon' && diskPx > 120) && !this.shipOn) this.labels.setVisible(i, false);
+      if ((PLANETS.includes(name) && diskPx > 40 || name === 'Moon' && diskPx > 120) && !this.shipOn || name === hold) this.labels.setVisible(i, false); // (astre verrouillé : son nom est déjà écrit avec le repère)
       const J = MOON_OF[name] && sky.bodies[MOON_OF[name]];
       this.labels.setBehind(i, J ? (b.distKm - J.distKm) / RADII[MOON_OF[name]] : -1e6);
       this.ptMag[i] = diskPx > (name === 'Sun' ? 6 : 2.5) ? 99 : !this.voyage ? b.mag : name === 'Sun' ? Math.max(b.mag, -7) : name === 'Earth' ? -2 : name === 'Moon' ? -0.5 : -1; // (voyage : planètes toujours visibles)
@@ -411,6 +458,7 @@ export class Bodies {
     }
     this.labels.setPlanet(hide && sky.bodies[hide].local.clone().multiplyScalar(rd(sky.bodies[hide].distKm)), hide ? sky.bodies[hide].angRadius : 0,
       hide === 'Saturn' ? this.meshes.Saturn.material.uniforms.uPole.value : null, hide ? this.ptDq[ALL_BODIES.indexOf(hide)] : 0);
+    if (viewQ) this.placeMoonNames(sky, rot, viewQ, fovRad, viewportH, hide, hold, dt);
     if (this.trails) this.trails.update(sky, viewportW || viewportH, viewportH, skyUniforms.uPx.value, base);
     if (big) {
       const dw = big.local.clone().applyMatrix4(rot).normalize();

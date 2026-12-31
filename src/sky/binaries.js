@@ -36,7 +36,7 @@ export class Binaries {
 
     this.group = new THREE.Group(); this.group.visible = false;
     const geo = new THREE.BufferGeometry();
-    for (const [n, k] of [['position', 3], ['aMag', 1], ['aColor', 3]]) geo.setAttribute(n, new THREE.BufferAttribute(new Float32Array(2 * k), k));
+    for (const [n, k] of [['position', 3], ['aMag', 1], ['aColor', 3]]) geo.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k));
     const mat = makeStarMaterial();
     // positions données par rapport au couple (matrice calculée en double précision) : pas de tremblement
     mat.vertexShader = mat.vertexShader.replace('projectionMatrix * viewMatrix * wp', 'projectionMatrix * modelViewMatrix * vec4(position, 1.0)');
@@ -48,7 +48,8 @@ export class Binaries {
     this.lines = [line(0xffd28a), line(0x8ab8ff)];
     this.group.add(...this.lines, this.points);
     for (const o of [this.points, ...this.lines]) o.frustumCulled = false;
-    this.labels = new LabelSet(this.list.flatMap((s) => ['A', 'B'].map((c, k) => ({ text: `${s.name} ${c}`, color: k ? '#bcd4ff' : '#ffe6bd', offset: k ? [10, 12] : [12, -12], pos: new THREE.Vector3() }))), { renderOrder: 9 });
+    this.labels = new LabelSet(this.list.flatMap((s) => ['A', 'B'].map((c, k) => ({ text: `${s.name} ${c}`, color: k ? '#bcd4ff' : '#ffe6bd', offset: k ? [10, 12] : [12, -12], pos: new THREE.Vector3() }))).concat(this.list.filter((s) => s.C).map((s) => ({ text: `${s.name} C`, color: '#dfe6f5', offset: [10, 12], pos: new THREE.Vector3() }))), { renderOrder: 9 });
+    this.list.filter((s) => s.C).forEach((s, i) => { s.liC = this.list.length * 2 + i; this.labels.setVisible(s.liC, false); });
     this.list.forEach((s, i) => { this.labels.setVisible(i * 2, false); this.labels.setVisible(i * 2 + 1, false); });
   }
 
@@ -64,6 +65,7 @@ export class Binaries {
     s._y = Y;
     return s;
   }
+  byName(n) { return this.list.find((s) => n === s.name || n.startsWith(s.name + ' ') || this.app.stars.names.some(([i, m]) => m === n && this.byIdx.get(i) === s)); }
   dir(i) { const s = this.byIdx.get(i); return s ? this.frame(s).c : null; }
   // champ à montrer pour voir toute l'orbite (null : étoile simple)
   fit(i) { const s = this.byIdx.get(i); return s ? s.max * AS * 2.3 * Math.max(1, window.innerHeight / window.innerWidth) : null; }
@@ -74,7 +76,7 @@ export class Binaries {
   info(i) {
     const s = this.byIdx.get(i); if (!s) return null;
     const x = this.sepNow(s);
-    return `à ${(this.app.stars.dist[i] * 3.2616).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} a.-l. · double : ${this.period(s)}, écart ${x.toLocaleString('fr-FR', { maximumFractionDigits: x < 1 ? 2 : 1 })}″`;
+    return `à ${(this.app.stars.dist[i] * 3.2616).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} a.-l. · ${s.C ? 'triple : A et B' : 'double :'} ${this.period(s)}, écart ${x.toLocaleString('fr-FR', { maximumFractionDigits: x < 1 ? 2 : 1 })}″`;
   }
 
   // viewLocal : direction de la vue (repère local) ; pxRad : taille d'un pixel (radians)
@@ -94,7 +96,12 @@ export class Binaries {
     const put = (arr, o, r, f) => { for (let a = 0; a < 3; a++) arr[o + a] = (s.N.getComponent(a) * r.n + s.E.getComponent(a) * r.e) * f * AS * SKY_R; };
     const r = relOrbit(s, 2000 + years), pos = this.points.geometry.attributes.position;
     this.group.position.copy(s.c).multiplyScalar(SKY_R); this.group.updateMatrix(); this.group.matrixWorldNeedsUpdate = true;
-    put(pos.array, 0, r, -s.f); put(pos.array, 3, r, 1 - s.f); pos.needsUpdate = true;
+    put(pos.array, 0, r, -s.f); put(pos.array, 3, r, 1 - s.f);
+    if (s.C) { // C ne tourne pas : elle suit A telle qu'elle était à J2000
+      put(pos.array, 6, { n: s.C.n - s.f * s.r0.n, e: s.C.e - s.f * s.r0.e }, 1);
+      this.labels.setVisible(s.liC, showNames); this.labels.setPos(s.liC, new THREE.Vector3().fromArray(pos.array, 6).add(this.group.position));
+    }
+    pos.needsUpdate = true;
     this.lines.forEach((l, j) => {
       l.visible = showOrbits; if (!showOrbits) return;
       const p = l.geometry.attributes.position; s.path.forEach((q, n) => put(p.array, n * 3, q, j ? 1 - s.f : -s.f)); p.needsUpdate = true;
@@ -113,15 +120,16 @@ export class Binaries {
     const st = this.app.stars, old = this.active, L = this.app.labelOfStar, C = this.app.celLabels;
     if (old) {
       for (const [i, m] of old.saved) st.mags[i] = m;
-      const k = this.list.indexOf(old) * 2; this.labels.setVisible(k, false); this.labels.setVisible(k + 1, false); for (const li of old.lbl) C.setVisible(li, true);
+      const k = this.list.indexOf(old) * 2; this.labels.setVisible(k, false); this.labels.setVisible(k + 1, false); if (old.C) this.labels.setVisible(old.liC, false); for (const li of old.lbl) if (li !== this.app._hidLbl) C.setVisible(li, true);
     }
     this.active = s;
     if (s) {
       s.saved = new Map(); s.lbl = st.names.filter(([i, n]) => s.hide.includes(i) && L.has(n)).map(([, n]) => L.get(n));
       const g = this.points.geometry.attributes;
       for (let j = 0; j < 2; j++) { g.aMag.array[j] = s.m[j]; g.aColor.array.set(bvToRgb(s.bv[j]), j * 3); }
+      g.aMag.array[2] = s.C ? s.C.m : 99; g.aColor.array.set([0.9, 0.95, 1], 6);
       g.aMag.needsUpdate = g.aColor.needsUpdate = true;
-      if (!s.told && !(this.app.tours && this.app.tours.tour)) { s.told = true; this.app.showToast(`${s.name} : étoile double, un tour en ${this.period(s)}. Pour la voir tourner, touchez la vitesse du temps et choisissez ${s.P < 2 ? '1 j/s' : s.P < 200 ? '1 an/s' : '10 ans/s'}.`, 7000); }
+      if (!s.told && !(this.app.tours && this.app.tours.tour)) { s.told = true; this.app.showToast(`${s.name} : étoile ${s.C ? 'triple. C est un peu plus loin (dézoomez) ; A et B font' : 'double,'} un tour en ${this.period(s)}. Pour la voir tourner, touchez la vitesse du temps et choisissez ${s.P < 2 ? '1 j/s' : s.P < 200 ? '1 an/s' : '10 ans/s'}.`, 7000); }
     }
     st.geometry.attributes.aMag.needsUpdate = true;
   }
