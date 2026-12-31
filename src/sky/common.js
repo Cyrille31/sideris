@@ -45,8 +45,8 @@ uniform float uStarSize;
 uniform float uPhotoB;
 uniform float uFit; // plus petite dimension du champ (radians)
 // luminosité d'une photo de diamètre D (radians) : le réglage, puis, s'il est inférieur à 1, remontée progressive
-// jusqu'à 1 quand l'objet occupe l'écran
-float photoK(float D) { return uPhotoB >= 1.0 ? uPhotoB : pow(max(uPhotoB, 0.01), 1.0 - clamp(log(max(D / uFit, 1e-6) / 0.05) / log(0.55 / 0.05), 0.0, 1.0)); }
+// jusqu'à 1 quand l'objet occupe l'écran (seulement si l'on a zoomé : champ de moins de 14°, complet sous 7°)
+float photoK(float D) { return uPhotoB >= 1.0 ? uPhotoB : pow(max(uPhotoB, 0.01), 1.0 - clamp(log(max(D / uFit, 1e-6) / 0.05) / log(0.55 / 0.05), 0.0, 1.0) * (1.0 - smoothstep(0.122, 0.244, uFit))); }
 uniform float uSunVis;
 uniform float uMoonLight;
 float altY(vec3 d) { return uNoGround > 0.5 ? abs(d.y) : d.y; }
