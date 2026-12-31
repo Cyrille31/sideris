@@ -700,6 +700,10 @@ export class Voice {
     if (/\b(debloqu\w*|deverrouill\w*|des? (bloqu|verrouill)\w*|liber\w*|lache\w*|relache\w*|unlock)\b/.test(n) || /\b(arret\w*|stop\w*|fin|annule\w*|enleve\w*|supprime\w*)\b.*\b(blocage|verrouillage)\b/.test(n)) {
       this.say(app.releaseHold() ? 'Déverrouillé.' : "Aucun objet n'est verrouillé."); return true;
     }
+    // photos de l'ESO du même endroit
+    if (/\b(autre|suivante?|prochaine|change (de )?)\b.*\b(photo|image)\b|\b(photo|image) (suivante|d apres)\b/.test(n) || /\b(photo|image) (precedente|d avant)\b|\bprecedente (photo|image)\b/.test(n)) {
+      const p = app.photoStep(/preced|avant/.test(n) ? -1 : 1); this.say(p ? p.title : 'Pas d\'autre photo de l\'ESO à cet endroit.'); return true;
+    }
     const zoomW = /^(zoom\w*|grossi\w*|agrandi\w*)\b/;
     // zoom sur l'objet verrouillé / pointé : verrouillage, puis zoom jusqu'à ce qu'il occupe l'écran
     if (zoomW.test(n) && /\b(bloque|verrouille)\b/.test(n)) {

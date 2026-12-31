@@ -137,7 +137,7 @@ export class HdPhotos {
     if (t.mesh) { this.group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); this.count--; }
   }
 
-  update(dt, { viewDirLocal: V, fovRad, viewportH, on, only, src }) {
+  update(dt, { viewDirLocal: V, fovRad, viewportH, on, only, src, mute }) {
     const px = fovRad / viewportH, half = fovRad * 0.75, now = performance.now();
     let done = 0, total = 0; const cr = new Set(), all = [];
     // (balade : une grande image qui entoure le petit objet montré ne s'affiche pas)
@@ -147,6 +147,7 @@ export class HdPhotos {
       // balade d'une seule source (src) : ses images seulement ; « tour » : images réservées à ces balades
       const w = near && (src ? o.s === src && !(only && o.r > least * 4 && only(o)) : !o.tour) && (on > 0 || (only && only(o))) ? (only && only(o) ? THREE.MathUtils.smoothstep(size, 40, 90) : THREE.MathUtils.smoothstep(size, 150, 250)) : 0;
       if (!w && !o.a && !o.tiles.size) continue;
+      const veil = mute ? mute(o) : 0; // une photo entière de l'ESO recouvre l'assemblage
       o.a += THREE.MathUtils.clamp(w - o.a, -dt * 1.5, dt * 1.5); if (o.a < 0.002) o.a = 0;
       if (this.src[o.s].draw) { // dessin (aucune photo libre) : une seule image, faite ici
         const key = 'd'; let e = o.tiles.get(key);
@@ -156,7 +157,7 @@ export class HdPhotos {
         continue;
       }
       const keep = new Set(), d0 = done, t0 = total;
-      if (w) {
+      if (w && veil < 0.99) {
         const S = this.src[o.s], k = THREE.MathUtils.clamp(Math.ceil(Math.log2(1.0233 / (512 * (window.devicePixelRatio > 1.5 ? 2 : 1.6) * px))), 3, S.order);
         // une vue d'ensemble grossière d'abord, puis les détails, du centre vers les bords
         const lists = [this.cover(o, Math.max(3, k - 2), V, half), this.cover(o, k, V, half).sort((a, b) => a.a - b.a).slice(0, MAX)];
@@ -170,7 +171,7 @@ export class HdPhotos {
           if (e && e.state === 'none' && now > e.retry) { o.tiles.delete(key); e = null; }
           if (!e) { if (this.pending >= PARALLEL) { total++; continue; } o.tiles.set(key, e = t); this.request(o, e); }
           e.used = now; total++; if (e.state !== 'loading') done++;
-          if (e.state === 'ready') cr.add(S.credit);
+          if (e.state === 'ready' && veil < 0.9) cr.add(S.credit);
         }
       }
       const hi = only && only(o) ? 1 : 0; o.shown = 0;
@@ -179,7 +180,7 @@ export class HdPhotos {
           t.a = Math.min(1, t.a + dt * 2.5);
           // (les tuiles du zoom précédent restent affichées jusqu'à l'arrivée des nouvelles, puis en mémoire, cachées)
           const show = o.a > 0 && (keep.has(key) || !w || done - d0 < total - t0); t.mesh.visible = show; if (show) o.shown = Math.max(o.shown, t.a * o.a);
-          t.mesh.material.uniforms.uAlpha.value = t.a * o.a; t.mesh.material.uniforms.uHi.value = hi;
+          t.mesh.material.uniforms.uAlpha.value = t.a * o.a * (1 - veil); t.mesh.material.uniforms.uHi.value = hi;
         }
         if (t.state !== 'loading' && !keep.has(key)) all.push([t.used, o, key, t]);
       }

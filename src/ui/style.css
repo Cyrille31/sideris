@@ -75,6 +75,9 @@ button.primary:disabled { opacity: 0.6; }
 @media (orientation: portrait) { body.lunarTour #zoomInfo > #moonScale { position: fixed; right: 12px; bottom: 112px; } }
 #globeBtn { pointer-events: auto; font-size: 0.8rem; color: #ffe2a8; background: rgba(12,18,40,0.8); border: 1px solid rgba(255,200,110,0.45); border-radius: 9px; padding: 8px 11px; cursor: pointer; }
 #qmLink { font-size: 0.68rem; color: #cfe0ff; opacity: 0.85; pointer-events: auto; padding: 5px 8px; text-decoration: none; background: rgba(12,18,40,0.6); border-radius: 8px; }
+#zoomInfo > #photoBar { align-items: center; gap: 8px; max-width: min(70vw, 420px); font-size: 0.78rem; }
+#photoBar > span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#photoBar button { pointer-events: auto; flex: none; min-width: 38px; min-height: 34px; padding: 0; border-radius: 8px; border: 1px solid rgba(140,170,230,0.35); background: #1b2b52; color: #fff; font-size: 0.9rem; }
 #hdCredit { font-size: 0.68rem; opacity: 0.75; max-width: 62vw; text-align: right; }
 #tileLoad { display: none; align-items: center; gap: 8px; }
 #tileLoad .hg { display: inline-block; animation: hgspin 1.6s ease-in-out infinite; }

@@ -309,7 +309,7 @@ export class Tours {
   find(step) {
     const app = this.app, all = app.allTargets || [];
     if (step.k === 'xy') { // position et cadre donnés
-      const d = radecToLocal(step.ra, step.dec), r = step.r * Math.PI / 180;
+      const ph = step.p && app.eso && app.eso.get(step.p), d = ph ? ph.dir : radecToLocal(step.ra, step.dec), r = ph ? ph.r * 0.92 : step.r * Math.PI / 180;
       return { name: step.t, label: step.t, kind: 'dso', photo: true, details: () => [], dir: () => app.sky.localToWorldDir(d), fit: () => r * 2.1, size: () => r };
     }
     if (step.k === 'cul') { const c = app.cultures && app.cultures.get(step.t); return c ? app.cultures.target(c) : null; }
@@ -452,6 +452,7 @@ export class Tours {
       app.setTarget && app.setTarget(null);
       const z0 = app.lockZoom0;
       app.holdObject(t, !step.z && !step.rad);
+      if (step.p && app.eso) app.eso.pin = app.eso.get(step.p) || null;
       if (tour.hd && !state.stereo) { // l'objet entier, sans passer sous le panneau ni les boutons
         const z = ((app.fly && app.fly.lockAfter && app.fly.zoomTo) || app.zoomTarget) * (window.innerWidth < window.innerHeight ? 0.68 : 0.82) * (step.f || 1);
         if (app.fly && app.fly.lockAfter) app.fly.zoomTo = z; else app.manualZoom = app.zoomTarget = z;

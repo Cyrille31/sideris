@@ -15,6 +15,7 @@ import { buildMilkyWay } from './sky/milkyway.js';
 import { DSO } from './sky/dso.js';
 import { Photos } from './sky/photos.js';
 import { HdPhotos } from './sky/hdphotos.js';
+import { EsoPhotos } from './sky/esophotos.js';
 import { MoonHiRes } from './sky/lroc.js';
 import { MoonGlobe } from './ui/moonglobe.js';
 import { RealHorizon } from './sky/horizon.js';
@@ -298,6 +299,7 @@ export class App {
     this.dso = await new DSO().load(BASE);
     this.photos = await new Photos().load(BASE).catch(() => null);
     this.hd = await new HdPhotos().load(BASE).catch(() => null);
+    this.eso = await new EsoPhotos().load(BASE).catch(() => null);
     progress('Voie lactée…');
     this.milky = await buildMilkyWay(BASE);
     progress('Planètes…');
@@ -319,7 +321,7 @@ export class App {
     this.skyRoot.add(this.gridAz);
     this.aurora = new Aurora();
     this.skyRoot.add(this.aurora.mesh);
-    this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), ...(this.hd ? [this.hd.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
+    this.celestial.add(this.milky, ...(this.photos ? [this.photos.group] : []), ...(this.hd ? [this.hd.group] : []), ...(this.eso ? [this.eso.group] : []), this.dso.mesh, this.cons.art, this.gridEq, this.ecl, this.cons.lines, this.stars.points, this.bodies.group);
 
     // étiquettes célestes : 0 étoiles, 1 constellations, 2 galaxies, 3 nébuleuses/amas
     const items = [];
@@ -788,6 +790,18 @@ export class App {
         l.push({ name: o.name, label: o.name, alias: o.alias, kind: 'dso', photo: true, details: () => [o.info],
           dir: () => this.sky.localToWorldDir(o.dir), fit: () => Math.max(o.r * 2.1, 4e-6), size: () => o.r });
       }
+      // archive de l'ESO : objets qui n'étaient pas encore dans la recherche
+      if (this.eso) {
+        for (const p of this.eso.list) if (p.auto > 1 && p.name) { // cadrage sur la photo montrée en premier
+          const x = l.find((x) => x.name === p.name || x.name.startsWith(p.name + ' ')); if (x && !(p.auto < 3 && this.hd && this.hd.list.some((h) => h.s !== 'eso' && !h.tour && h.dir.angleTo(p.dir) < h.r))) { x.fit = () => p.r * 2.1; x.dir = () => this.sky.localToWorldDir(p.dir); }
+        }
+        const have = new Set(l.flatMap((x) => [x.name, x.name.split(' ').slice(0, 2).join(' '), x.name.split(' ')[0]]));
+        for (const p of this.eso.list) {
+          if (!p.name || !p.auto || have.has(p.name)) continue; have.add(p.name);
+          const best = this.eso.list.filter((q) => q.name === p.name && q.auto).sort((a, b) => b.big - a.big || b.w - a.w)[0];
+          l.push({ name: p.name, label: p.name, kind: 'dso', photo: true, details: () => [best.title], dir: () => this.sky.localToWorldDir(best.dir), fit: () => best.r * 2.1, size: () => best.r });
+        }
+      }
       for (const x of l) { const w = x.name.split(' '), al = EXTRA[w.slice(0, 2).join(' ')] || EXTRA[w[0]]; if (al && !x.name.includes(al)) x.alias = x.alias ? `${x.alias}, ${al}` : al; }
       return l;
     }
@@ -824,6 +838,48 @@ export class App {
   }
   // direction visée : le pointeur (souris, doigt) en 2D manuel, sinon le centre de la vue
   aimDir() { return this.pointerDir() || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView); }
+  // ---------------- photos de l'ESO ----------------
+  updateEso(dt, V, fovRad, viewportH, minPx) {
+    this.fovNow = fovRad * minPx / viewportH;
+    const E = this.eso, tour = this.tours && this.tours.tour, o = this.wanted(), wd = o && (o.kind === 'dso' || o.kind === 'photo') && o.dir && o.dir();
+    const inv = new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert(), focus = wd ? wd.clone().applyMatrix4(inv).normalize() : null;
+    if (E.pin && (!focus || focus.angleTo(E.pin.dir) > 1e-3)) E.pin = null; // autre objet verrouillé, ou déverrouillage
+    const on = state.hdPhotos !== false && !this.ship && !(tour && tour.hd && !tour.src && !E.pin) ? this.fades.dso || (focus ? 1 : 0) : 0;
+    // les photos de Hubble, James Webb, Euclid… choisies une par une restent prioritaires à leur place
+    const other = !tour || !tour.src ? (this.hd ? this.hd.list.filter((h) => h.s !== 'eso' && !h.tour && h.dir.angleTo(V) < fovRad + h.r) : []) : [];
+    const small = (h) => 2 * h.r / fovRad * viewportH;
+    E.update(dt, { viewDirLocal: V, fovRad, viewportH, minPx, on, focus,
+      busyAt: (p) => !(p.auto === 3 && 2 * p.r < this.fovNow * 2.5) && (other.some((h) => focus && h.dir.angleTo(focus) < h.r * 1.05 && E.holds(p, focus)) || other.some((h) => small(h) > 150 && h.dir.angleTo(p.dir) < (h.r + p.r) * 0.8 && (p.r < h.r * 3))) });
+  }
+  // photos de l'ESO du lieu regardé : liste gardée pendant qu'on les parcourt
+  esoHere() {
+    const E = this.eso; if (!E || state.hdPhotos === false || this.ship || state.mode === 'moon') return null;
+    if (E.pin && this.esoList && this.esoList.includes(E.pin)) return this.esoList;
+    const V = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView), o = this.wanted(), d = (o && o.kind === 'dso' && o.dir && o.dir()) || V;
+    const L = d.clone().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert()).normalize();
+    const f = this.fovNow || 1; // (ni les vues très larges, ni les détails invisibles à ce zoom)
+    return (this.esoList = E.at(L).filter((p) => 2 * p.r < f * 8 && 2 * p.r > f / 25));
+  }
+  photoStep(k) {
+    const l = this.esoHere(), E = this.eso; if (!l || !l.length) return null;
+    const cur = E.pin || E.main, i = l.indexOf(cur), p = l[i < 0 ? 0 : (i + k + l.length) % l.length];
+    this.showPhoto(p); this.esoList = l; return p;
+  }
+  showPhoto(p, fit = true) {
+    const t = { name: p.name || p.title, label: p.name || p.title, kind: 'dso', photo: true, details: () => [p.title, `📷 ${p.credit}`],
+      dir: () => this.sky.localToWorldDir(p.dir), fit: () => p.r * 2.15, size: () => p.r };
+    this.holdObject(t, fit); this.eso.pin = p;
+  }
+  photoBar() {
+    const b = this.pbEl || (this.pbEl = document.getElementById('photoBar')); if (!b) return;
+    const tour = this.tours && this.tours.tour, now = performance.now(); if (now - (this.pbT || 0) < 250) return; this.pbT = now;
+    const E = this.eso, l = !tour && !state.stereo && E && (E.main || this.hd && this.hd.credit) ? this.esoHere() : null, on = !!(l && l.length && (l.length > 1 || E.main));
+    b.style.display = on ? 'flex' : 'none'; if (!on) return;
+    const i = l.indexOf(E.pin || E.main), p = l[i], tx = p ? `${l.length > 1 ? `${i + 1}/${l.length} · ` : ''}${p.title}` : `${l.length} photo${l.length > 1 ? 's' : ''} de l'ESO ici`;
+    const sp = b.querySelector('span'); if (sp.textContent !== tx) sp.textContent = tx;
+    b.querySelectorAll('button').forEach((x) => { x.style.display = l.length > 1 || !p ? '' : 'none'; });
+    if (!b.dataset.ok) { b.dataset.ok = 1; const [u, v] = b.querySelectorAll('button'); u.onclick = () => this.photoStep(-1); v.onclick = () => this.photoStep(1); }
+  }
   // départ d'une balade « de proche en proche » : objet verrouillé, sinon dernier endroit pointé, sinon centre de la vue
   restDir() {
     const h = this.heldObject(), d = h && h.dir && h.dir(); if (d) return d.clone();
@@ -1351,10 +1407,11 @@ export class App {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
       this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso, only: this.wantPhoto });
-      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null, src: this.tours && this.tours.tour && this.tours.tour.src });
+      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null, src: this.tours && this.tours.tour && this.tours.tour.src, mute: this.eso && ((h) => (h.s === 'eso' || this.eso.pin || this.eso.active.some((p) => p.auto === 3 && this.eso.holds(p, h.dir)) ? this.eso.covers(h.dir) : 0)) });
+      if (this.eso) this.updateEso(dt, viewDirLocal, fov * D2R * Math.max(1, vw / vh), Math.max(vw, vh), Math.min(vw, vh));
       // objet verrouillé en haute définition : la grande photo floue qui l'entoure s'assombrit
       const hf = this.hd && this.wantHd && this.hd.list.filter((h) => h.a > 0 && h.shown > 0 && this.wantHd(h)).reduce((a, h) => (!a || h.r > a.r ? h : a), null);
-      for (const t of this.photos.tiles) if (t.mesh && t.mesh.material.uniforms.uDim) t.mesh.material.uniforms.uDim.value = hf && (t.radius > hf.r * 3 || (hf.black && hf.black < 0.1)) ? 1 - 0.85 * hf.shown : 1;
+      for (const t of this.photos.tiles) if (t.mesh && t.mesh.material.uniforms.uDim) t.mesh.material.uniforms.uDim.value = hf && (t.radius > hf.r * 3 || (hf.black && hf.black < 0.1)) ? 1 - 0.85 * hf.shown : this.eso ? 1 - 0.9 * this.eso.covers(t.center) : 1;
       this.photoClock = (this.photoClock || 0) + dt;
       if (this.photoClock > 0.25) {
         this.photoClock = 0;
@@ -1532,7 +1589,9 @@ export class App {
     const hp = !loading && this.hd && this.hd.progress, hdL = !!(hp && hp.done < hp.total);
     if (hdL) { pr = hp; loading = true; }
     // crédit des photos haute définition affichées
-    const cr = document.getElementById('hdCredit'); let ct = this.hd && this.hd.credit && !state.stereo ? `📷 ${this.hd.credit}` : '';
+    const cr = document.getElementById('hdCredit'), cs = [this.eso && this.eso.credit, this.hd && this.hd.credit].filter(Boolean).join(' · ');
+    let ct = cs && !state.stereo ? `📷 ${cs}` : '';
+    this.photoBar();
     if (this.tours && this.tours.tour && ct) { // balade : le crédit va dans le panneau
       if (this.tours.tour.hd) { const ti = document.getElementById('tourInfo'); if (ti && ti.textContent !== ct) ti.textContent = ct; }
       ct = '';

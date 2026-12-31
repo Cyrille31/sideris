@@ -1,5 +1,5 @@
 // Balade des nébuleuses, à partir des images de l'ESO : les étapes sont triées au départ, de la plus proche du
-// pointeur à la plus lointaine. [nom, ascension droite, déclinaison, rayon à montrer (°), texte]
+// pointeur à la plus lointaine. [nom, ascension droite, déclinaison, rayon à montrer (°), texte, photo imposée (data/eso.json)]
 const N = [
   ['Nébuleuse du Crayon', 134.9515, -46.0101, 0.2, 'La nébuleuse du Crayon, dans les Voiles. Une étoile a explosé ici il y a environ onze mille ans, et voici un bout de l\'onde de choc. Elle file encore à plus de six cent mille kilomètres à l\'heure. Le bleu est le gaz le plus chaud, le rouge le plus froid.'],
   ['Rémanent des Voiles', 127.87, -43.89, 0.9, 'Les restes de la grande explosion des Voiles. Ces filaments sont le gaz de l\'étoile, mêlé à celui qu\'il a balayé. L\'ensemble est si vaste dans le ciel qu\'il dépasse de loin la taille de la pleine Lune.'],
@@ -43,11 +43,24 @@ const N = [
   ['M78', 86.68, 0.06, 0.2, 'M78, dans Orion, à treize cent cinquante années-lumière. La poussière renvoie la lumière bleue de deux jeunes étoiles. Une bande plus épaisse, toute noire, passe devant.'],
   ['Nébuleuse Trifide', 270.6, -23.03, 0.1, 'La Trifide, dans le Sagittaire. Trois nébuleuses en une : le rose, c\'est le gaz qui brille ; le bleu, la poussière qui renvoie la lumière des étoiles ; et les bandes noires, la poussière qui la cache.'],
   ['Nébuleuse de l\'Hélice', 337.41, -20.84, 0.17, 'L\'Hélice, dans le Verseau, à près de sept cents années-lumière. C\'est l\'une des plus proches de nous. Une étoile semblable au Soleil a soufflé ces anneaux. Le nôtre fera sans doute de même, dans cinq milliards d\'années.'],
+  ['Nébuleuse de la Carène', 161.1, -59.65, 0.5, 'La grande nébuleuse de la Carène, à environ sept mille cinq cents années-lumière. C\'est l\'une des plus vastes et des plus brillantes du ciel. Elle abrite Êta Carinae, une étoile géante et instable, qui finira par exploser.', 'eso1250a'],
+  ['Nébuleuse de la Tarentule', 84.68, -69.1, 0.1, 'La Tarentule, dans le Grand Nuage de Magellan, à cent soixante mille années-lumière. Ses filaments rappellent des pattes d\'araignée. Si elle était aussi près de nous que la nébuleuse d\'Orion, elle éclairerait nos nuits au point de faire des ombres.', 'tarantula'],
+  ['Nébuleuse Oméga', 275.2, -16.18, 0.2, 'La nébuleuse Oméga, dans le Sagittaire, à environ cinq mille cinq cents années-lumière. On l\'appelle aussi le Cygne ou le Fer à cheval. Le gaz rose est de l\'hydrogène, allumé par des étoiles toutes jeunes.', 'eso1537a'],
+  ['Nébuleuse de la Lagune', 270.92, -24.35, 0.4, 'La Lagune, dans le Sagittaire. Par une nuit bien noire, on la devine à l\'œil nu. C\'est un nuage géant, d\'une centaine d\'années-lumière, où naissent des étoiles.', 'eso1403a'],
+  ['Nébuleuse de l\'Aigle', 274.7, -13.81, 0.25, 'La nébuleuse de l\'Aigle, dans le Serpent. Au centre, cherchez trois petites colonnes sombres : ce sont les fameux Piliers de la création, vus ici dans leur décor.', 'eso0926a'],
+  ['Nébuleuse d\'Orion', 83.82, -5.39, 0.3, 'La grande nébuleuse d\'Orion, à mille trois cent cinquante années-lumière. C\'est la plus proche des grandes pouponnières d\'étoiles. On la voit à l\'œil nu, comme une petite tache floue sous la ceinture du chasseur.', 'eso1103a'],
+  ['Nébuleuse de la Patte de chat', 260.2, -35.9, 0.25, 'La Patte de chat, dans le Scorpion ! Ces trois taches rondes ressemblent à des coussinets. La poussière, entre elles et nous, arrête la lumière bleue : c\'est pourquoi elles sont si rouges.', 'eso1003a'],
+  ['Nébuleuse de la Flamme', 85.43, -1.9, 0.3, 'La Flamme, juste à côté de la ceinture d\'Orion. Cette image infrarouge traverse la poussière et montre l\'amas de jeunes étoiles caché derrière. Plus loin, cherchez la petite silhouette de la Tête de Cheval.', 'eso0949a'],
+  ['IC 2220', 119.2, -59.1, 0.05, 'La nébuleuse de la Chope, dans la Carène, à environ mille deux cents années-lumière. Une étoile géante rouge perd son gaz et sa poussière, et les éclaire. L\'arc, sur le côté, dessine l\'anse.', 'eso1343a'],
+  ['NGC 2020 et NGC 2014', 83.0, -67.7, 0.06, 'Un duo étonnant, dans le Grand Nuage de Magellan. L\'anneau bleu est soufflé par une seule étoile, très chaude, qui fait briller l\'oxygène. Le nuage rouge est éclairé par un amas de jeunes étoiles.', 'eso1335a'],
+  ['Superbulle N 44', 80.5, -67.95, 0.1, 'Une superbulle, dans le Grand Nuage de Magellan. Elle a été creusée par le vent des étoiles d\'un amas, et par l\'explosion des plus grosses d\'entre elles.', 'eso1125a'],
+  ['NGC 2467', 118.1, -26.4, 0.2, 'NGC 2467, dans la Poupe : un feu d\'artifice de couleurs. Ici se superposent plusieurs groupes d\'étoiles, situés à des distances différentes.', 'eso0544a'],
+  ['Nébuleuse du Homard', 261.27, -34.3, 0.6, 'Le Homard, dans le Scorpion, à environ huit mille années-lumière. L\'infrarouge y révèle une foule d\'étoiles, de longs rubans de poussière, et des nuages où naissent de futures géantes.', 'eso1309a'],
 ];
 
 export const NEBTOUR = {
   id: 'nebuleuses', title: 'Les nébuleuses, de proche en proche', icon: '🌸', hd: true, night: true, near: true, src: 'eso',
   show: { dso: true, photos: true, hdPhotos: true, constArt: false, constLines: true, planets: false, gridAz: false, gridEq: false, iss: false, satellites: false, starlink: false, aircraft: false, aurora: false },
   sub: `${N.length} images de l'ESO, en partant de la plus proche de votre pointeur et en s'éloignant`,
-  steps: N.map(([t, ra, dec, r, text]) => ({ t, k: 'xy', ra, dec, r, text })),
+  steps: N.map(([t, ra, dec, r, text, p]) => ({ t, k: 'xy', ra, dec, r, text, p })),
 };
