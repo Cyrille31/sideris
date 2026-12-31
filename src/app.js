@@ -81,14 +81,15 @@ export class App {
     canvas.addEventListener('pointerup', (e) => { if (state.stereo && e.pointerType !== 'mouse') this.tap = true; });
     this.head.onTap = (x, y) => { if (state.stereo) this.tap = true; else if (performance.now() - (this.menuShutT || -1e9) > 450) this.tapAt = { x, y }; }; // un toucher qui ferme un menu ne déverrouille pas l'objet
     // mode 2D manuel : le pointeur est la souris (ou le dernier doigt posé)
+    // dernier endroit où le pointeur s'est posé (en allant ensuite vers un menu, la souris traverse le ciel)
+    const rest = (now) => { clearTimeout(this.restT); const n = this.pointerNdc.clone(); if (now) this.restNdc = n; else this.restT = setTimeout(() => { this.restNdc = n; }, 350); };
     canvas.addEventListener('pointermove', (e) => {
-
       this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       if (this.lockPx && Math.hypot(e.clientX - this.lockPx.x, e.clientY - this.lockPx.y) > 25) this.lockPx = null; // la souris a bougé depuis le zoom
-      this.lastPx = { x: e.clientX, y: e.clientY };
+      this.lastPx = { x: e.clientX, y: e.clientY }; rest(false);
     });
-    canvas.addEventListener('pointerdown', (e) => { this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; });
-    canvas.addEventListener('pointerleave', () => { this.pointerNdc = null; });
+    canvas.addEventListener('pointerdown', (e) => { this.pointerNdc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); this.centerOn = null; rest(true); });
+    canvas.addEventListener('pointerleave', () => { clearTimeout(this.restT); this.pointerNdc = null; });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (this.target && this.target.auto) { this.target = null; this.locked = false; }
@@ -823,6 +824,12 @@ export class App {
   }
   // direction visée : le pointeur (souris, doigt) en 2D manuel, sinon le centre de la vue
   aimDir() { return this.pointerDir() || new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView); }
+  // départ d'une balade « de proche en proche » : objet verrouillé, sinon dernier endroit pointé, sinon centre de la vue
+  restDir() {
+    const h = this.heldObject(), d = h && h.dir && h.dir(); if (d) return d.clone();
+    const n = this.pointerNdc; if (this.restNdc) this.pointerNdc = this.restNdc;
+    const v = this.aimDir(); this.pointerNdc = n; return v;
+  }
   // constellation visée (limites officielles de l'UAI) : { fr, la }
   pointedConstellation(dir = this.aimDir()) {
     const loc = dir.clone().applyMatrix4(new THREE.Matrix4().extractRotation(this.sky.celestialMatrix).invert());
@@ -1344,7 +1351,7 @@ export class App {
       const viewDirLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.qView)
         .applyMatrix4(new THREE.Matrix4().extractRotation(this.celestial.matrixWorld).invert());
       this.photos.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: vh, on: this.fades.dso, only: this.wantPhoto });
-      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null });
+      if (this.hd) this.hd.update(dt, { viewDirLocal, fovRad: fov * D2R * Math.max(1, vw / vh), viewportH: Math.max(vw, vh), on: state.hdPhotos !== false && !this.ship ? this.fades.dso : 0, only: state.hdPhotos !== false && !this.ship ? this.wantHd : null, src: this.tours && this.tours.tour && this.tours.tour.src });
       // objet verrouillé en haute définition : la grande photo floue qui l'entoure s'assombrit
       const hf = this.hd && this.wantHd && this.hd.list.filter((h) => h.a > 0 && h.shown > 0 && this.wantHd(h)).reduce((a, h) => (!a || h.r > a.r ? h : a), null);
       for (const t of this.photos.tiles) if (t.mesh && t.mesh.material.uniforms.uDim) t.mesh.material.uniforms.uDim.value = hf && (t.radius > hf.r * 3 || (hf.black && hf.black < 0.1)) ? 1 - 0.85 * hf.shown : 1;

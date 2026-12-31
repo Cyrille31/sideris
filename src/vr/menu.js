@@ -166,7 +166,7 @@ export class VRMenu {
       const cols = 3, bw = (W - 80 - 2 * 14) / cols, bh = 62;
       list.forEach((t, i) => {
         const c = i % cols, r = Math.floor(i / cols);
-        items.push({ id: 'tour_' + t.id, x: 40 + c * (bw + 14), y: 170 + r * (bh + 10), w: bw, h: bh, label: `${t.icon} ${t.title.length > 32 ? t.title.slice(0, 31) + '…' : t.title}`, size: 21, active: cur === t,
+        items.push({ id: 'tour_' + t.id, x: 40 + c * (bw + 14), y: 170 + r * (bh + 10), w: bw, h: bh, label: `${t.icon} ${t.title.length > 32 ? t.title.slice(0, 31) + '…' : t.title}`, size: 21, active: !!cur && cur.id === t.id,
           onClick: () => { tr.start(t.id); app.closeMenu && app.closeMenu(); this.page = 'main'; this.build(); } });
       });
       const yb = 170 + Math.ceil(list.length / cols) * (bh + 10) + 10;

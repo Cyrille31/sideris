@@ -57,7 +57,7 @@ export class HdPhotos {
   async load(base) {
     const d = await fetch(base + 'data/hd.json').then((r) => r.json());
     this.src = d.sources;
-    this.list = d.objects.map(([s, ra, dec, r, name, alias, info, black]) => ({ s, black, name, alias, info, r: r * Math.PI / 180, dir: radecToLocal(ra, dec), a: 0, tiles: new Map() }));
+    this.list = d.objects.map(([s, ra, dec, r, name, alias, info, black, tour]) => ({ s, black, tour, name, alias, info, r: r * Math.PI / 180, dir: radecToLocal(ra, dec), a: 0, tiles: new Map() }));
     this.group = new THREE.Group(); this.group.renderOrder = 2; // même rang que les anciennes photos : les tuiles passent dessus
     this.loader = new THREE.TextureLoader(); this.loader.setCrossOrigin('anonymous');
     this.count = 0; this.pending = 0; this.progress = { done: 0, total: 0 }; this.credit = '';
@@ -137,12 +137,15 @@ export class HdPhotos {
     if (t.mesh) { this.group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.uniforms.map.value.dispose(); t.mesh.material.dispose(); this.count--; }
   }
 
-  update(dt, { viewDirLocal: V, fovRad, viewportH, on, only }) {
+  update(dt, { viewDirLocal: V, fovRad, viewportH, on, only, src }) {
     const px = fovRad / viewportH, half = fovRad * 0.75, now = performance.now();
     let done = 0, total = 0; const cr = new Set(), all = [];
+    // (balade : une grande image qui entoure le petit objet montré ne s'affiche pas)
+    const least = src && only ? Math.min(...this.list.filter((o) => o.s === src && only(o)).map((o) => o.r)) : 0;
     for (const o of this.list) {
       const near = o.dir.angleTo(V) < o.r + half, size = 2 * o.r / px;
-      const w = near && (on > 0 || (only && only(o))) ? (only && only(o) ? THREE.MathUtils.smoothstep(size, 40, 90) : THREE.MathUtils.smoothstep(size, 150, 250)) : 0;
+      // balade d'une seule source (src) : ses images seulement ; « tour » : images réservées à ces balades
+      const w = near && (src ? o.s === src && !(only && o.r > least * 4 && only(o)) : !o.tour) && (on > 0 || (only && only(o))) ? (only && only(o) ? THREE.MathUtils.smoothstep(size, 40, 90) : THREE.MathUtils.smoothstep(size, 150, 250)) : 0;
       if (!w && !o.a && !o.tiles.size) continue;
       o.a += THREE.MathUtils.clamp(w - o.a, -dt * 1.5, dt * 1.5); if (o.a < 0.002) o.a = 0;
       if (this.src[o.s].draw) { // dessin (aucune photo libre) : une seule image, faite ici

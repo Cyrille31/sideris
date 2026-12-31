@@ -11,6 +11,8 @@ import { Narrator, bestVoice } from './narrator.js';
 
 import { SEASONS } from './seasons.js';
 import { DEEPSKY } from './deepsky.js';
+import { radecToLocal } from '../astro.js';
+import { NEBTOUR } from './nebtour.js';
 import { MOONTOURS } from './moontours.js';
 import { SkyGuide } from '../sky/guide.js';
 
@@ -18,6 +20,7 @@ import { SkyGuide } from '../sky/guide.js';
 export const TOURS = [
   ...SEASONS,
   ...DEEPSKY,
+  NEBTOUR,
   ...MOONTOURS,
   {
     id: 'andromede', title: 'Andromède, Persée et le monstre marin', icon: '⛓',
@@ -305,6 +308,10 @@ export class Tours {
 
   find(step) {
     const app = this.app, all = app.allTargets || [];
+    if (step.k === 'xy') { // position et cadre donnés
+      const d = radecToLocal(step.ra, step.dec), r = step.r * Math.PI / 180;
+      return { name: step.t, label: step.t, kind: 'dso', photo: true, details: () => [], dir: () => app.sky.localToWorldDir(d), fit: () => r * 2.1, size: () => r };
+    }
     if (step.k === 'cul') { const c = app.cultures && app.cultures.get(step.t); return c ? app.cultures.target(c) : null; }
     if (step.k === 'dso') return all.find((x) => x.kind === 'dso' && x.name === step.t) || all.find((x) => x.kind === 'dso' && (DSO_ID(x.name) === step.t || x.name.startsWith(step.t + ' '))) || null;
     const t = all.find((x) => x.kind === step.k && x.name === step.t);
@@ -357,8 +364,14 @@ export class Tours {
   }
 
   start(id) {
-    const tour = TOURS.find((x) => x.id === id);
+    let tour = TOURS.find((x) => x.id === id);
     if (!tour) return false;
+    // étapes triées de la plus proche de l'endroit pointé (ou de l'objet verrouillé) à la plus lointaine
+    if (tour.near && state.mode !== 'moon') {
+      const from = this.app.restDir(), far = (s) => this.app.sky.localToWorldDir(radecToLocal(s.ra, s.dec)).angleTo(from);
+      const c = this.app.pointedConstellation(from);
+      tour = { ...tour, from: c && c.fr, steps: tour.steps.map((s) => [far(s), s]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) };
+    }
     if (this.tour) this.stop(true);
     const app = this.app;
     this.frozen = false;
@@ -459,6 +472,7 @@ export class Tours {
       if (d && d.y < 0 && state.mode === 'earth') note = ' (sous l\'horizon en ce moment : le sol est retiré pour la voir)';
     }
     this.el.querySelector('#tourStep').textContent = ` · ${i + 1}/${tour.steps.length}`;
+    if (tour.from && !i) note = ` (Départ : ${tour.from}.)${note}`;
     this.el.querySelector('#tourText').textContent = step.text + note;
     this.el.querySelector('#tourPrev').disabled = i === 0;
     this.el.querySelector('#tourNext').textContent = i === tour.steps.length - 1 ? '✔' : '▶';

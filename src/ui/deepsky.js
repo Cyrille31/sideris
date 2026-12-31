@@ -40,7 +40,7 @@ export const DEEPSKY = [
   },
   {
     id: 'bestiaire', title: 'Le bestiaire du ciel', icon: '🦋', hd: true, night: true, show,
-    sub: 'Cheval, chat, papillon, clown, carré… : les formes les plus étonnantes, en photos',
+    sub: 'Cheval, chat, papillon, clown, crayon, piliers… : les formes les plus étonnantes, en photos',
     steps: [
       { t: 'IC 434', k: 'dso', text: 'La Tête de Cheval, dans Orion, photographiée par le télescope Euclid. Ce n\'est qu\'un nuage de poussière sombre, qui se découpe devant un voile de gaz lumineux. Il est en train de s\'user, et disparaîtra dans quelques millions d\'années.' },
       { t: 'NGC 6302', k: 'dso', text: 'Le Papillon, dans le Scorpion. Ses ailes sont deux jets de gaz, chauffés par une étoile mourante parmi les plus chaudes que l\'on connaisse. Elle est cachée au centre, derrière un anneau de poussière.' },
@@ -49,8 +49,9 @@ export const DEEPSKY = [
       { t: 'Nébuleuse du Sablier', k: 'dso', text: 'Le Sablier. Le gaz s\'échappe par les deux côtés, serré à la taille par un anneau plus dense. Au milieu, on croit voir un œil qui nous regarde.' },
       { t: 'Nébuleuse du Spirographe', k: 'dso', text: 'Le Spirographe, dans le Lièvre. On dirait un dessin tracé avec ce jouet à roues dentées. L\'origine de ces fines dentelles reste mal comprise.' },
       { t: 'Rectangle rouge', k: 'dso', text: 'Le Rectangle rouge, dans la Licorne. Deux étoiles y tournent l\'une autour de l\'autre, dans un épais disque de poussière. Il oblige le gaz à sortir en deux cônes, que nous voyons de côté : cela dessine un X, avec des barreaux, comme une échelle.' },
-      { t: 'Carré rouge (MWC 922)', k: 'dso', text: 'Encore plus étonnant, le Carré rouge, autour de l\'étoile chaude MWC 922, à environ cinq mille années-lumière. Attention, ceci est un dessin, fait d\'après l\'image infrarouge des télescopes Palomar et Keck. On pense à deux cônes de gaz, pointe contre pointe, vus de côté.' },
       { t: 'NGC 7635', k: 'dso', text: 'La Bulle, dans Cassiopée. Une étoile bien plus lourde que le Soleil souffle un vent si puissant qu\'il gonfle le gaz autour d\'elle. Cette bulle mesure sept années-lumière.' },
+      { t: 'NGC 2736', k: 'dso', f: 2, text: 'Le Crayon, dans les Voiles. C\'est un bout de l\'onde de choc d\'une étoile qui a explosé il y a environ onze mille ans. Le gaz file encore à plus de six cent mille kilomètres à l\'heure.' },
+      { t: 'Piliers de la création', k: 'dso', text: 'Les Piliers de la création, dans le Serpent. On y voit une main, ou des trompes d\'éléphant. Ces colonnes de gaz et de poussière mesurent plusieurs années-lumière, et des étoiles naissent au bout de leurs doigts.' },
       { t: 'Nébuleuse du Boomerang', k: 'dso', text: 'Le Boomerang, dans le Centaure. C\'est l\'endroit naturel le plus froid que l\'on connaisse : un degré seulement au-dessus du zéro absolu. Le gaz s\'y détend si vite qu\'il se refroidit, comme celui d\'un aérosol.' },
       { t: 'V838 Monocerotis', k: 'dso', text: 'En 2002, l\'étoile V838 de la Licorne s\'est mise à briller des centaines de milliers de fois plus que le Soleil. Ces volutes ne sont pas une explosion : c\'est l\'éclair qui se propage et éclaire, l\'une après l\'autre, des poussières déjà là.' },
       { t: 'Arp 273', k: 'dso', text: 'Et une rose pour terminer. Deux galaxies, dans Andromède, à trois cents millions d\'années-lumière. La plus petite a sans doute traversé la plus grande, et ses bras se sont ouverts comme des pétales.' },
